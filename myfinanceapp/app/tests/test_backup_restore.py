@@ -164,8 +164,10 @@ def test_a_backup_can_be_exported_and_imported_back(workspace):
 def test_a_backup_includes_changes_still_in_the_write_ahead_log(workspace):
     """Copying the file missed them: the app keeps writing while a backup runs."""
     import sqlite3
-    keeper = sqlite3.connect(workspace["db_path"])   # an open connection: no checkpoint yet
-    keeper.execute("SELECT 1").fetchone()
+    # An open connection that has read the database: the log is not folded back
+    # in while it is there. (SELECT 1 alone does not open the file everywhere.)
+    keeper = sqlite3.connect(workspace["db_path"])
+    keeper.execute("SELECT COUNT(*) FROM accounts").fetchone()
     add_account(workspace["db"], "Just added")
     assert os.path.getsize(workspace["db_path"] + "-wal") > 0
 
