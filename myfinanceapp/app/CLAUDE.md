@@ -164,7 +164,7 @@ Each page is self-contained with its own data fetching (TanStack Query) and loca
 
 **Multi-Owner System**: Transactions tracked by owner (Me, Wife, Investor, Kids). Each account has an owner.
 
-**Multi-Currency**: Supports EUR, USD, GBP, SEK, DKK, CHF. Each account has a base currency. Cross-currency transactions handled.
+**Multi-Currency**: Supports EUR, USD, GBP, SEK, DKK, CHF. Each account has a base currency. Cross-currency transactions handled. In a loop, read the rates once (`get_exchange_rates_map`, then `convert_with_rates`; `_converter` in `api/reports.py`): `convert_currency` opens a connection for every amount, which made the reports slow down with each year of history.
 
 **Category Hierarchy**: Transaction types (Income, Expense, Transfer) → Subtypes (Groceries, Salary, etc.)
 
@@ -448,6 +448,7 @@ The suite lives in `app/tests/` and covers the money paths specifically:
 - `test_transfer_sides.py` — editing either row of a transfer, and the repair for transfers booked the other way round
 - `test_account_edits.py` — account edits keep the balance, fix the currency, and rebuild after an opening change
 - `test_sign_in_security.py` — lockout per address, MFA codes, token versions, the 30-day cap and phone keys, through the real auth routes
+- `test_report_conversions.py` — the reports read the exchange rates once per request, not once per amount, and still convert
 - `frontend/e2e/` — Playwright against the real API on invented data: `cd frontend && npm run test:e2e` (uses the installed Chrome, and `.venv-dev`)
 
 Any change touching balances must keep these green. They exist because the

@@ -97,16 +97,25 @@ def _format_breakdown(breakdown: Dict[str, Any], amount_key: str = 'total') -> L
 
 
 
+def _converter(display_currency: str):
+    """Converts an amount from a currency into the display currency, with the
+    rates read once. convert_currency reads them for every amount, one
+    connection each: a report over the years opened thousands."""
+    rates = db.get_exchange_rates_map()
+    return lambda amount, currency: db.convert_with_rates(amount, currency, display_currency, rates)
+
+
 def _totals(transactions, display_currency):
     """Income and expenses of a list of transactions, in the display currency,
     by category and signed (see utils.income_and_expense)."""
+    convert = _converter(display_currency)
     income = expenses = 0.0
     for t in transactions:
         inc, exp = income_and_expense(t.get('category'), t['amount'])
         if inc or exp:
             currency = t.get('account_currency', 'EUR')
-            income += db.convert_currency(inc, currency, display_currency)
-            expenses += db.convert_currency(exp, currency, display_currency)
+            income += convert(inc, currency)
+            expenses += convert(exp, currency)
     return income, expenses
 
 def _where_money_went(start_date: Optional[str], end_date: Optional[str],
@@ -175,21 +184,22 @@ def net_worth(
 
     accounts = db.get_accounts(owner_id=owner_id)
     debts = db.debts_of_owner(owner_id)
+    convert = _converter(display_currency)
 
     # Convert all account balances to display currency
     total_investments = sum(
-        db.convert_currency(a['balance'], a.get('currency', 'EUR'), display_currency)
+        convert(a['balance'], a.get('currency', 'EUR'))
         for a in accounts if a.get('account_type') == 'investment'
     )
     total_cash = sum(
-        db.convert_currency(a['balance'], a.get('currency', 'EUR'), display_currency)
+        convert(a['balance'], a.get('currency', 'EUR'))
         for a in accounts if a.get('account_type') != 'investment'
     )
     total_assets = total_cash + total_investments
 
     # Convert all debt balances to display currency
     total_debts = sum(
-        db.convert_currency(d['current_balance'], d.get('currency', 'EUR'), display_currency)
+        convert(d['current_balance'], d.get('currency', 'EUR'))
         for d in debts
     )
 
@@ -226,13 +236,14 @@ def spending_by_category(
     transactions = db.get_transactions(filters=filters if filters else None)
 
     # Group by category and subcategory (exclude transfers)
+    convert = _converter(display_currency)
     category_spending = {}
     for t in transactions:
         if t.get('category') == 'expense':  # refunds included: they lower their category
             # Convert transaction amount to display currency
             account_currency = t.get('account_currency', 'EUR')
             spent = income_and_expense('expense', t['amount'])[1]
-            converted_amount = db.convert_currency(spent, account_currency, display_currency)
+            converted_amount = convert(spent, account_currency)
             _accumulate_category(category_spending, t, converted_amount)
 
     return {
@@ -267,11 +278,12 @@ def income_vs_expenses(
     income, expenses = _totals(transactions, display_currency)
 
     # Also group income by category and subcategory
+    convert = _converter(display_currency)
     income_categories = {}
     for t in transactions:
         if t.get('category') == 'income':
             account_currency = t.get('account_currency', 'EUR')
-            converted_amount = db.convert_currency(t['amount'], account_currency, display_currency)
+            converted_amount = convert(t['amount'], account_currency)
             _accumulate_category(income_categories, t, converted_amount)
 
     return {
@@ -489,10 +501,11 @@ def monthly_summary(
         income, expenses = _totals(transactions, display_currency)
 
         # Spending by category and subcategory, refunds lowering their category
+        convert = _converter(display_currency)
         category_spending = {}
         for t in transactions:
             if t.get('category') == 'expense':
-                converted_amount = db.convert_currency(-t['amount'], t.get('account_currency', 'EUR'), display_currency)
+                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'))
                 _accumulate_category(category_spending, t, converted_amount)
 
         return {
@@ -560,10 +573,11 @@ def tag_report(
         total_income, total_expenses = _totals(tagged_transactions, display_currency)
 
         # Spending by category and subcategory, refunds lowering their category
+        convert = _converter(display_currency)
         category_spending = {}
         for t in tagged_transactions:
             if t.get('category') == 'expense':
-                converted_amount = db.convert_currency(-t['amount'], t.get('account_currency', 'EUR'), display_currency)
+                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'))
                 _accumulate_category(category_spending, t, converted_amount)
 
         # Distribution by account with currency conversion
@@ -572,7 +586,7 @@ def tag_report(
             account = t.get('account_name', 'Unknown')
             if account not in account_distribution:
                 account_distribution[account] = 0
-            converted_amount = db.convert_currency(abs(t['amount']), t.get('account_currency', 'EUR'), display_currency)
+            converted_amount = convert(abs(t['amount']), t.get('account_currency', 'EUR'))
             account_distribution[account] += converted_amount
 
         # Monthly trend with currency conversion (exclude transfers)
@@ -584,8 +598,8 @@ def tag_report(
                 continue
             month_key = t['transaction_date'][:7]  # YYYY-MM
             currency = t.get('account_currency', 'EUR')
-            monthly_data[month_key]['income'] += db.convert_currency(income, currency, display_currency)
-            monthly_data[month_key]['expenses'] += db.convert_currency(expense, currency, display_currency)
+            monthly_data[month_key]['income'] += convert(income, currency)
+            monthly_data[month_key]['expenses'] += convert(expense, currency)
 
         monthly_trend = [
             {
@@ -725,6 +739,7 @@ def spending_trends(
         range_start, range_end = _resolve_period(months, start_date, end_date)
         today = datetime.now().date()
 
+        convert = _converter(display_currency)
         # Categories/subcategories seen across the whole period
         categories_set = set()
         subcategories_map = {}
@@ -768,7 +783,7 @@ def spending_trends(
                     if category and cat != category:
                         continue
 
-                    converted_amount = db.convert_currency(-t['amount'], account_currency, display_currency)
+                    converted_amount = convert(-t['amount'], account_currency)
                     month_data["categories"][cat] = month_data["categories"].get(cat, 0) + converted_amount
                     month_subcats = month_data["subcategories"].setdefault(cat, {})
                     month_subcats[subcat] = month_subcats.get(subcat, 0) + converted_amount
@@ -778,7 +793,7 @@ def spending_trends(
 
                 # Calculate income
                 elif t.get('category') == 'income':
-                    converted_amount = db.convert_currency(t['amount'], account_currency, display_currency)
+                    converted_amount = convert(t['amount'], account_currency)
                     total_income += converted_amount
 
             month_data["total_expenses"] = total_expenses
@@ -878,12 +893,11 @@ def category_breakdown(
         monthly = {key: {'total': 0, 'subcategories': {}} for key in month_keys}
         total = 0
 
+        convert = _converter(display_currency)
         for t in transactions:
             income_part, expense_part = income_and_expense(t.get('category'), t['amount'])
-            amount = db.convert_currency(
-                income_part or expense_part or abs(t['amount']),
-                t.get('account_currency', 'EUR'), display_currency
-            )
+            amount = convert(income_part or expense_part or abs(t['amount']),
+                             t.get('account_currency', 'EUR'))
             subcategory = t.get('subtype_name') or NO_SUBCATEGORY
 
             entry = subcategory_totals.setdefault(
@@ -1009,6 +1023,7 @@ def year_by_year_stats(
         total_income = 0
         total_expenses = 0
 
+        convert = _converter(display_currency)
         for t in transactions:
             # Skip transfers
             if t.get('category') == 'transfer':
@@ -1018,7 +1033,7 @@ def year_by_year_stats(
             # expense category instead of adding to it.
             account_currency = t.get('account_currency', 'EUR')
             income_part, expense_part = income_and_expense(t.get('category'), t['amount'])
-            amount = db.convert_currency(income_part or expense_part, account_currency, display_currency)
+            amount = convert(income_part or expense_part, account_currency)
 
             category_name = t.get('type_name', 'Uncategorized')
             category_id = t.get('type_id')

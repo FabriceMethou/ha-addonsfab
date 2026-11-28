@@ -5880,13 +5880,14 @@ class FinanceDatabase:
 
         # Get all accounts
         accounts = self.get_accounts()
+        rates = self.get_exchange_rates_map()
 
         # Convert each account balance to dashboard currency
         accounts_converted = []
         total_assets = 0
         for a in accounts:
             original_balance = a['balance']
-            converted_balance = self.convert_currency(original_balance, a['currency'], display_currency)
+            converted_balance = self.convert_with_rates(original_balance, a['currency'], display_currency, rates)
             total_assets += converted_balance
             accounts_converted.append({
                 'name': a['name'],
@@ -5903,7 +5904,7 @@ class FinanceDatabase:
         for d in debts:
             original_balance = d['current_balance']
             debt_currency = d.get('currency', 'EUR')
-            converted_balance = self.convert_currency(original_balance, debt_currency, display_currency)
+            converted_balance = self.convert_with_rates(original_balance, debt_currency, display_currency, rates)
             total_debts += converted_balance
             debts_converted.append({
                 'name': d['name'],
@@ -5990,12 +5991,13 @@ class FinanceDatabase:
         trend_data = []
         accounts = self.get_accounts(owner_id=owner_id)
         debts = self.debts_of_owner(owner_id, include_inactive=True)
+        rates = self.get_exchange_rates_map()
         with self.db_connection(commit=False) as conn:
             cursor = conn.cursor()
             for calc_date in calculation_dates:
                 trend_data.append({
                     'date': calc_date,
-                    **self._net_worth_on(cursor, calc_date, accounts, debts, display_currency),
+                    **self._net_worth_on(cursor, calc_date, accounts, debts, display_currency, rates),
                 })
 
         return {
@@ -6012,8 +6014,9 @@ class FinanceDatabase:
         display_currency = self.get_preference('display_currency', 'EUR')
         accounts = self.get_accounts(owner_id=owner_id)
         debts = self.debts_of_owner(owner_id, include_inactive=True)
+        rates = self.get_exchange_rates_map()
         with self.db_connection(commit=False) as conn:
-            return self._net_worth_on(conn.cursor(), as_of, accounts, debts, display_currency)
+            return self._net_worth_on(conn.cursor(), as_of, accounts, debts, display_currency, rates)
 
     def debts_of_owner(self, owner_id: int = None, include_inactive: bool = False) -> List[Dict]:
         """Debts of one owner, or all of them. A debt has no owner of its own:
@@ -6023,8 +6026,11 @@ class FinanceDatabase:
             debts = [d for d in debts if d.get('owner_id') == owner_id]
         return debts
 
-    def _net_worth_on(self, cursor, calc_date: str, accounts, debts, display_currency: str) -> Dict[str, float]:
-        """Assets (cash and investments), debts and net worth at the end of `calc_date`."""
+    def _net_worth_on(self, cursor, calc_date: str, accounts, debts, display_currency: str,
+                      rates: Dict[str, float]) -> Dict[str, float]:
+        """Assets (cash and investments), debts and net worth at the end of `calc_date`.
+
+        `rates` from get_exchange_rates_map, read once by the caller for every date."""
         total_cash = 0
         total_investments = 0
 
@@ -6085,8 +6091,8 @@ class FinanceDatabase:
                 for holding in holdings:
                     held = (holding['quantity'] or 0) * (holding['price'] or 0)
                     if held:
-                        total_investments += self.convert_currency(
-                            held, holding['currency'], display_currency)
+                        total_investments += self.convert_with_rates(
+                            held, holding['currency'], display_currency, rates)
                 # One with no holdings, such as a gold account fed by transfers,
                 # is worth its ledger like any other account.
                 if holdings:
@@ -6095,35 +6101,31 @@ class FinanceDatabase:
             # Start with opening balance
             balance = opening_balance
 
-            # Add all confirmed transactions up to this date
+            # Add all confirmed transactions up to this date. Summed by SQLite:
+            # fetching every row for every date grew with the whole history.
             if opening_date:
                 # If we have an opening date, only count transactions after it
                 cursor.execute("""
-                    SELECT amount
+                    SELECT COALESCE(SUM(amount), 0)
                     FROM transactions
                     WHERE account_id = ?
                       AND transaction_date <= ?
                       AND transaction_date >= ?
                       AND confirmed = 1
-                    ORDER BY transaction_date
                 """, (account['id'], calc_date, opening_date))
             else:
                 # No opening date: count all transactions up to calc_date
                 cursor.execute("""
-                    SELECT amount
+                    SELECT COALESCE(SUM(amount), 0)
                     FROM transactions
                     WHERE account_id = ?
                       AND transaction_date <= ?
                       AND confirmed = 1
-                    ORDER BY transaction_date
                 """, (account['id'], calc_date))
-
-            transactions = cursor.fetchall()
-            for txn in transactions:
-                balance += txn[0]
+            balance += cursor.fetchone()[0]
 
             # Convert to display currency
-            converted_balance = self.convert_currency(balance, account['currency'], display_currency)
+            converted_balance = self.convert_with_rates(balance, account['currency'], display_currency, rates)
             if account.get('account_type') == 'investment':
                 total_investments += converted_balance
             else:
@@ -6159,7 +6161,7 @@ class FinanceDatabase:
             debt_balance = max(0, (debt.get('current_balance') or 0) + repaid_since)
             if debt_balance > 0:
                 debt_currency = debt.get('currency', 'EUR')
-                converted_debt = self.convert_currency(debt_balance, debt_currency, display_currency)
+                converted_debt = self.convert_with_rates(debt_balance, debt_currency, display_currency, rates)
                 total_debts += converted_debt
 
         total_assets = total_cash + total_investments

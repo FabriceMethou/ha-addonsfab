@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.17.1
+
+**Reports stay fast as your history grows**
+- Each amount in a foreign currency (DKK, SEK, NOK) was converted with its own trip to the database, so every report slowed down a little more each year. The rates are now read once per report. On your data, Money Flow for a year drops from about 0.5 s to 0.12 s; with five years of history, Spending Trends goes from 1.7 s to 0.2 s. The figures are the same
+- The net worth trend adds up each account's transactions in the database instead of reading them one by one for every month
+
 ## 2.17.0
 
 **Signing in is harder to attack, and easier on you**
