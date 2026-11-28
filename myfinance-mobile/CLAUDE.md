@@ -29,7 +29,17 @@ and the project needs Dart 3.13 or newer, and the Android SDK is at
 ## Non-negotiable rules
 
 **Read-only, structurally.** `lib/data/finance_api.dart` declares only `GET`
-methods for financial data, plus the three auth `POST`s. Do not add a write path.
+methods for financial data, plus the phone's own sign-in calls (sign in, MFA,
+create its access key, revoke it). Do not add a write path.
+
+**A phone access key, not tokens** (server 2.17+). After sign-in the app asks
+for a key (`POST /api/auth/device-keys`), stores only that, and sends it as the
+bearer. The server makes it read-only and never admin; it does not expire, so
+nothing refreshes. A 401 on a key means it was revoked: the app signs out and
+keeps cached figures marked stale. "Sign out" revokes the key
+(`DELETE /api/auth/device-keys/current`). Against an older server, or if the key
+request fails, the token pair is stored as before, and a later start swaps it
+for a key.
 
 **Never aggregate on the device.** Report and budget endpoints return amounts
 already converted server-side into the display currency. List endpoints

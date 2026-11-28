@@ -31,8 +31,9 @@ Future<T> _unwrapped<T>(Future<T> Function() body) async {
 
 /// The only way this app talks to the backend.
 ///
-/// Financial data is reachable through `GET` alone. The three `POST`s below all
-/// concern authentication, and there is deliberately no method here that could
+/// Financial data is reachable through `GET` alone. The `POST`s and the one
+/// `DELETE` below all concern this phone's own sign-in (and the server refuses
+/// any other write made with a phone key), and there is deliberately no method here that could
 /// create, change or delete a transaction, account or budget — the read-only
 /// promise is held by the shape of this class rather than by remembering to
 /// keep it.
@@ -88,6 +89,33 @@ class FinanceApi {
           options: Options(headers: {'Authorization': 'Bearer $pendingToken'}),
         );
         return AuthTokens.fromJson(r.data ?? const {});
+      });
+
+  /// Asks for this phone's access key, with the session just signed in.
+  ///
+  /// The key is read-only on the server and never expires; it is returned this
+  /// once, so the caller stores it straight away. A server older than 2.17 has
+  /// no such endpoint and answers 404 or 405.
+  Future<String> createDeviceKey({
+    required String accessToken,
+    required String name,
+  }) =>
+      _unwrapped(() async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/api/auth/device-keys',
+          data: {'name': name},
+          options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+        );
+        final key = r.data?['key'];
+        if (key is! String || key.isEmpty) {
+          throw const ApiException(ApiFailure.unknown, 'The server sent no access key.');
+        }
+        return key;
+      });
+
+  /// Revokes the key this phone signs in with: "Sign out" on the phone.
+  Future<void> revokeThisDevice() => _unwrapped(() async {
+        await _dio.delete<Map<String, dynamic>>('/api/auth/device-keys/current');
       });
 
   Future<AuthUser> me() => _unwrapped(() async {

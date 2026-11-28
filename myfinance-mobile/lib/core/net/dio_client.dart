@@ -49,8 +49,8 @@ Dio buildDio({
   return dio;
 }
 
-/// Attaches the bearer token and renews it once when the server says it is
-/// stale.
+/// Attaches the bearer (the phone access key, or a login token) and renews a
+/// login token once when the server says it is stale.
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this.store,
@@ -75,7 +75,9 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (!_isAuthFree(options.path)) {
+    // A call that names its own bearer keeps it: the MFA step and the key
+    // request sign with the token they were just handed, not a stored one.
+    if (!_isAuthFree(options.path) && !options.headers.containsKey('Authorization')) {
       final token = await store.readAccessToken();
       if (token != null) {
         options.headers['Authorization'] = 'Bearer $token';
@@ -92,6 +94,15 @@ class AuthInterceptor extends Interceptor {
     if (response.statusCode != 401 ||
         _isAuthFree(response.requestOptions.path) ||
         response.requestOptions.extra[_retriedKey] == true) {
+      handler.next(response);
+      return;
+    }
+
+    // A phone access key has nothing to refresh: refused means revoked, from
+    // the website or by "Log out everywhere". Signed out, figures kept stale.
+    if (await store.readDeviceKey() != null) {
+      await store.clearTokens();
+      onSessionLost?.call();
       handler.next(response);
       return;
     }

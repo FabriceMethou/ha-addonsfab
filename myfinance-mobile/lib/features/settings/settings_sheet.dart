@@ -83,7 +83,9 @@ class SettingsSheet extends ConsumerWidget {
           ListTile(
             leading: Icon(Icons.logout, color: theme.colorScheme.error),
             title: Text('Sign out', style: TextStyle(color: theme.colorScheme.error)),
-            subtitle: const Text('Keeps the server address for next time.'),
+            subtitle: const Text(
+                'Disconnects this phone (its access key is revoked). '
+                'Keeps the server address for next time.'),
             onTap: () {
               Navigator.of(context).pop();
               ref.read(sessionProvider.notifier).signOut();

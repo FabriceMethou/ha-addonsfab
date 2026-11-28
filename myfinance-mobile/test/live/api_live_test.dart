@@ -109,4 +109,44 @@ void main() {
     expect(session.accessToken, isNot('not-a-valid-token'),
         reason: 'the renewed token should have been written back');
   });
+
+  // Server 2.17 and later: the phone keeps an access key instead of tokens.
+
+  test('a fresh sign-in gets a phone key that reads and never refreshes', () async {
+    final tokens = await api.signIn(username: username, password: password);
+    final key = await api.createDeviceKey(
+        accessToken: tokens.accessToken, name: 'Live test phone');
+    expect(key, startsWith('mfk_'));
+    await store.writeDeviceKey(key, tokens.user);
+
+    final session = await store.read();
+    expect(session.accessToken, key);
+    expect(session.refreshToken, isNull);
+    expect((await api.me()).username, username);
+  });
+
+  test('the key cannot be used to make another one', () async {
+    final key = (await store.readDeviceKey())!;
+    try {
+      await api.createDeviceKey(accessToken: key, name: 'Second');
+      fail('a phone key must not write');
+    } on ApiException catch (e) {
+      expect(e.failure, ApiFailure.forbidden);
+    }
+  });
+
+  test('signing out revokes the key, and a revoked key signs the phone out', () async {
+    final key = (await store.readDeviceKey())!;
+    await api.revokeThisDevice();
+    // The revoked key, as a phone that missed the news would still send it.
+    await store.writeDeviceKey(key, null);
+    try {
+      await api.me();
+      fail('a revoked key must be refused');
+    } on ApiException catch (e) {
+      expect(e.needsSignIn, isTrue);
+    }
+    expect(await store.readAccessToken(), isNull,
+        reason: 'the refused key is dropped instead of retried');
+  });
 }

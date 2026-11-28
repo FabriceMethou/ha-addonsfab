@@ -9,10 +9,12 @@ import '../../domain/models/auth.dart';
 /// isolate, where nothing the app built at start-up exists. Everything from
 /// here to a written snapshot has to be constructible cold.
 ///
-/// It stores **tokens only**. The password is never written to the device, by
-/// decision. The consequence is deliberate and visible: the refresh token lasts
-/// 24 hours, so a widget left alone for longer cannot renew itself and says so
-/// rather than showing stale figures as current.
+/// It stores **credentials only**, never the password. Since server 2.17 that
+/// is a phone access key: created once at sign-in, read-only on the server,
+/// valid until revoked, so the widget never has to renew anything. A sign-in
+/// against an older server still stores the token pair, whose refresh token
+/// lasts 24 hours; a widget left alone longer then says so rather than showing
+/// stale figures as current.
 class SessionStore {
   SessionStore({FlutterSecureStorage? storage})
       : _storage = storage ??
@@ -31,6 +33,7 @@ class SessionStore {
   static const _kBaseUrl = 'base_url';
   static const _kAccess = 'access_token';
   static const _kRefresh = 'refresh_token';
+  static const _kDeviceKey = 'device_key';
   static const _kUsername = 'username';
   static const _kIsAdmin = 'is_admin';
 
@@ -43,14 +46,24 @@ class SessionStore {
     final baseUrl = await _storage.read(key: _kBaseUrl);
     if (baseUrl == null || baseUrl.isEmpty) return Session.empty();
 
+    final username = await _storage.read(key: _kUsername) ?? '';
+    final isAdmin = (await _storage.read(key: _kIsAdmin)) == 'true';
+
+    final key = await _storage.read(key: _kDeviceKey);
+    if (key != null) {
+      return Session(
+        stage: SessionStage.signedIn,
+        baseUrl: baseUrl,
+        accessToken: key,
+        user: AuthUser(username: username, isAdmin: isAdmin),
+      );
+    }
+
     final access = await _storage.read(key: _kAccess);
     final refresh = await _storage.read(key: _kRefresh);
     if (access == null || refresh == null) {
       return Session(stage: SessionStage.signedOut, baseUrl: baseUrl);
     }
-
-    final username = await _storage.read(key: _kUsername) ?? '';
-    final isAdmin = (await _storage.read(key: _kIsAdmin)) == 'true';
 
     return Session(
       stage: SessionStage.signedIn,
@@ -73,7 +86,24 @@ class SessionStore {
   /// make attaching a token depend on the server address also being on disk,
   /// which is a coupling with no reason to exist and one more way for a
   /// half-written session to produce unauthenticated requests.
-  Future<String?> readAccessToken() => _storage.read(key: _kAccess);
+  ///
+  /// The phone access key when there is one: it is the bearer from then on.
+  Future<String?> readAccessToken() async =>
+      await _storage.read(key: _kDeviceKey) ?? await _storage.read(key: _kAccess);
+
+  /// The phone access key, when this phone has one.
+  Future<String?> readDeviceKey() => _storage.read(key: _kDeviceKey);
+
+  /// Stores the phone access key and drops the token pair it replaces.
+  Future<void> writeDeviceKey(String key, AuthUser? user) async {
+    await _storage.write(key: _kDeviceKey, value: key);
+    await _storage.delete(key: _kAccess);
+    await _storage.delete(key: _kRefresh);
+    if (user != null) {
+      await _storage.write(key: _kUsername, value: user.username);
+      await _storage.write(key: _kIsAdmin, value: user.isAdmin.toString());
+    }
+  }
 
   Future<String?> readRefreshToken() => _storage.read(key: _kRefresh);
 
@@ -107,6 +137,7 @@ class SessionStore {
   /// Someone signing out, or a refresh token that has lapsed, should not have
   /// to type their server in again.
   Future<void> clearTokens() async {
+    await _storage.delete(key: _kDeviceKey);
     await _storage.delete(key: _kAccess);
     await _storage.delete(key: _kRefresh);
     await _storage.delete(key: _kUsername);

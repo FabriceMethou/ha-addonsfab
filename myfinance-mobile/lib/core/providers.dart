@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -57,7 +60,19 @@ class SessionController extends AsyncNotifier<Session> {
   SessionStore get _store => ref.read(sessionStoreProvider);
 
   @override
-  Future<Session> build() => _store.read();
+  Future<Session> build() async {
+    final session = await _store.read();
+    // Signed in with a token pair from before server 2.17: swap it for a phone
+    // key in the background, so the widget stops depending on a 24-hour token.
+    if (session.stage == SessionStage.signedIn && session.refreshToken != null) {
+      unawaited(Future.microtask(_upgradeToDeviceKey));
+    }
+    return session;
+  }
+
+  /// What the key is called on the website's Security page.
+  static String get _deviceName =>
+      'MyFinance app on ${Platform.isIOS ? 'iPhone' : 'Android'}';
 
   /// Records a server address after checking something is actually there.
   ///
@@ -134,9 +149,20 @@ class SessionController extends AsyncNotifier<Session> {
     await _adopt(tokens, current!.baseUrl!);
   }
 
-  /// Drops the tokens but keeps the server, so signing back in is one step.
+  /// Drops the credentials but keeps the server, so signing back in is one step.
+  ///
+  /// A phone key is revoked on the server first, so it is not left valid
+  /// somewhere; offline, it is dropped here and can be revoked from the website.
   Future<void> signOut() async {
     _pendingMfaToken = null;
+    final api = ref.read(financeApiProvider);
+    if (api != null && await _store.readDeviceKey() != null) {
+      try {
+        await api.revokeThisDevice();
+      } on ApiException {
+        // Offline or already revoked: the website's Security page lists it.
+      }
+    }
     await _store.clearTokens();
     // Cached figures go with the session: the next person to sign in must not
     // find the previous account's balances waiting behind the lock screen.
@@ -173,9 +199,22 @@ class SessionController extends AsyncNotifier<Session> {
     );
   }
 
+  /// Keeps a completed sign-in: as a phone access key when the server gives
+  /// one (2.17 on), otherwise as the token pair.
   Future<void> _adopt(AuthTokens tokens, String baseUrl) async {
-    await _store.writeTokens(tokens);
     _pendingMfaToken = null;
+    final key = await _requestDeviceKey(tokens.accessToken);
+    if (key != null) {
+      await _store.writeDeviceKey(key, tokens.user);
+      state = AsyncData(Session(
+        stage: SessionStage.signedIn,
+        baseUrl: baseUrl,
+        accessToken: key,
+        user: tokens.user,
+      ));
+      return;
+    }
+    await _store.writeTokens(tokens);
     state = AsyncData(
       Session(
         stage: SessionStage.signedIn,
@@ -185,5 +224,28 @@ class SessionController extends AsyncNotifier<Session> {
         user: tokens.user,
       ),
     );
+  }
+
+  /// A phone key from the session just signed in, or null when the server is
+  /// older than 2.17 or cannot be reached; the token pair then stands in.
+  Future<String?> _requestDeviceKey(String accessToken) async {
+    final api = ref.read(financeApiProvider);
+    if (api == null) return null;
+    try {
+      return await api.createDeviceKey(accessToken: accessToken, name: _deviceName);
+    } on ApiException {
+      return null;
+    }
+  }
+
+  Future<void> _upgradeToDeviceKey() async {
+    final current = state.value;
+    final token = await _store.readAccessToken();
+    if (current == null || current.baseUrl == null || token == null) return;
+    if (await _store.readDeviceKey() != null) return;
+    final key = await _requestDeviceKey(token);
+    if (key == null) return;
+    await _store.writeDeviceKey(key, current.user);
+    state = AsyncData(current.copyWith(accessToken: key, refreshToken: null));
   }
 }
