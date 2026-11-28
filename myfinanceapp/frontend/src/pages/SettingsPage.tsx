@@ -24,7 +24,6 @@ import {
 } from "../components/shadcn";
 import {
   Save,
-  Lock,
   HardDrive,
   Download,
   Plus,
@@ -39,24 +38,18 @@ import {
   Terminal,
 } from "lucide-react";
 import {
-  authAPI,
   backupsAPI,
   currenciesAPI,
   transactionsAPI,
   settingsAPI,
 } from "../services/api";
+import { ChangePasswordCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
 import { reciprocalRate } from "../lib/money";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
-
-  const [passwordForm, setPasswordForm] = useState({
-    oldPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
 
   const [currencyForm, setCurrencyForm] = useState({
     code: "",
@@ -155,43 +148,6 @@ export default function SettingsPage() {
     },
   });
 
-  // Change password mutation
-  const changePasswordMutation = useMutation({
-    mutationFn: ({ oldPassword, newPassword }: any) =>
-      authAPI.changePassword(oldPassword, newPassword),
-    onSuccess: () => {
-      setSuccessMessage("Password changed successfully!");
-      setPasswordForm({
-        oldPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-      setTimeout(() => setSuccessMessage(""), 3000);
-    },
-    onError: (error: any) => {
-      console.error("Failed to change password:", error);
-      let errorMsg = "Failed to change password";
-
-      // Handle Pydantic validation errors (422) which return an array
-      if (error.response?.data?.detail) {
-        const detail = error.response.data.detail;
-        if (Array.isArray(detail)) {
-          // Extract error messages from Pydantic validation errors
-          errorMsg = detail
-            .map((err: any) => err.msg || err.message || "Validation error")
-            .join(", ");
-        } else if (typeof detail === "string") {
-          errorMsg = detail;
-        }
-      } else if (error.message) {
-        errorMsg = error.message;
-      }
-
-      setErrorMessage(errorMsg);
-      setTimeout(() => setErrorMessage(""), 3000);
-    },
-  });
-
   // Backup mutation
   const createBackupMutation = useMutation({
     mutationFn: (data: any) => backupsAPI.create(data),
@@ -271,35 +227,6 @@ export default function SettingsPage() {
       setTimeout(() => setErrorMessage(""), 5000);
     },
   });
-
-  const handlePasswordChange = () => {
-    if (
-      !passwordForm.oldPassword ||
-      !passwordForm.newPassword ||
-      !passwordForm.confirmPassword
-    ) {
-      setErrorMessage("All password fields are required");
-      setTimeout(() => setErrorMessage(""), 3000);
-      return;
-    }
-
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      setErrorMessage("New passwords do not match");
-      setTimeout(() => setErrorMessage(""), 3000);
-      return;
-    }
-
-    if (passwordForm.newPassword.length < 6) {
-      setErrorMessage("New password must be at least 6 characters");
-      setTimeout(() => setErrorMessage(""), 3000);
-      return;
-    }
-
-    changePasswordMutation.mutate({
-      oldPassword: passwordForm.oldPassword,
-      newPassword: passwordForm.newPassword,
-    });
-  };
 
   const handleCreateBackup = () => {
     createBackupMutation.mutate({
@@ -478,83 +405,8 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      {/* Change Password */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Lock className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Change Password
-          </h2>
-        </div>
-        <div className="border-t border-border pt-4 space-y-4">
-          <div>
-            <label
-              htmlFor="current-password"
-              className="text-sm font-medium text-foreground mb-2 block"
-            >
-              Current Password
-            </label>
-            <Input
-              id="current-password"
-              type="password"
-              value={passwordForm.oldPassword}
-              onChange={(e) =>
-                setPasswordForm({
-                  ...passwordForm,
-                  oldPassword: e.target.value,
-                })
-              }
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="new-password"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                New Password
-              </label>
-              <Input
-                id="new-password"
-                type="password"
-                value={passwordForm.newPassword}
-                onChange={(e) =>
-                  setPasswordForm({
-                    ...passwordForm,
-                    newPassword: e.target.value,
-                  })
-                }
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="confirm-password"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Confirm New Password
-              </label>
-              <Input
-                id="confirm-password"
-                type="password"
-                value={passwordForm.confirmPassword}
-                onChange={(e) =>
-                  setPasswordForm({
-                    ...passwordForm,
-                    confirmPassword: e.target.value,
-                  })
-                }
-              />
-            </div>
-          </div>
-          <Button
-            onClick={handlePasswordChange}
-            disabled={changePasswordMutation.isPending}
-          >
-            <Save className="w-4 h-4 mr-2" />
-            Change Password
-          </Button>
-        </div>
-      </Card>
+      {/* Change Password (also on the Security page) */}
+      <ChangePasswordCard />
 
       {/* Backup & Data Management */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">

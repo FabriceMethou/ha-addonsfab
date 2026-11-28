@@ -200,11 +200,21 @@ export const authAPI = {
       },
     ),
   getCurrentUser: () => api.get("/api/auth/me"),
-  changePassword: (oldPassword: string, newPassword: string) =>
+  changePassword: (
+    oldPassword: string,
+    newPassword: string,
+    revokeDeviceKeys: boolean = false,
+  ) =>
     api.post("/api/auth/change-password", {
       old_password: oldPassword,
       new_password: newPassword,
+      revoke_device_keys: revokeDeviceKeys,
     }),
+  /** Ends every session, this one included; optionally the phone keys too. */
+  logoutEverywhere: (revokeDeviceKeys: boolean) =>
+    api.post("/api/auth/logout-all", { revoke_device_keys: revokeDeviceKeys }),
+  listDeviceKeys: () => api.get("/api/auth/device-keys"),
+  revokeDeviceKey: (id: number) => api.delete(`/api/auth/device-keys/${id}`),
   setupMFA: () => api.post("/api/auth/mfa/setup"),
   enableMFA: (token: string) => api.post("/api/auth/mfa/enable", { token }),
   disableMFA: () => api.post("/api/auth/mfa/disable"),

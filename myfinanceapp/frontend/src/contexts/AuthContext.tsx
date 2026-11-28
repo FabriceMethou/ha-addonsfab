@@ -23,6 +23,8 @@ interface AuthContextType {
   verifyMfa: (code: string) => Promise<void>;
   cancelMfa: () => void;
   logout: () => void;
+  /** Store a session the server handed back (after a password change). */
+  applySession: (data: AuthToken) => void;
   isAuthenticated: boolean;
   /** True while the account still owes a password change. */
   mustChangePassword: boolean;
@@ -136,6 +138,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setMfaPending(null);
   };
 
+  const applySession = (data: AuthToken) => {
+    localStorage.setItem("access_token", data.access_token);
+    if (data.refresh_token) {
+      localStorage.setItem("refresh_token", data.refresh_token);
+    }
+    localStorage.setItem("user", JSON.stringify(data.user));
+    setUser(data.user);
+  };
+
   const logout = () => {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
@@ -152,6 +163,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     verifyMfa,
     cancelMfa,
     logout,
+    applySession,
     isAuthenticated: !!user,
     mustChangePassword: !!user?.requires_password_change,
   };

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.17.0
+
+**Signing in is harder to attack, and easier on you**
+- **Wrong passwords lock the address they came from, not your account.** Five wrong attempts lock that address for 15 minutes; you can still sign in from home. Thirty from anywhere within an hour lock the account. Before, anyone could lock you out with five wrong passwords
+- **MFA codes cannot be guessed:** wrong codes count like wrong passwords, and a code works only once
+- **Log out everywhere** (Security page) ends every browser session at once, this one included, optionally disconnecting the phones too. Changing your password does the same for your other sessions, and keeps you signed in here
+- A session lasts at most **30 days**, however active
+- A password change that is owed (a new install, or after an admin reset) is required by the server before any data is shown. **Change Password** is now on the Security page too, where that change is asked for; it could not be done there before
+- Sign-in attempts are limited to about ten a minute per visitor, and the browser refuses scripts from anywhere but the app (Content-Security-Policy)
+- The login history now shows your real address behind the Cloudflare tunnel
+
+**Phone access keys**
+- The phone app gets its own key the next time you sign in from it: created once, never expiring, and **read-only**: it can show your figures but never change them, and never reach admin functions such as backups
+- **Security › Phone access** lists the connected phones with when they were last used, and disconnects any of them
+
 ## 2.16.5
 
 **Backups and restores are safe while the app is running**

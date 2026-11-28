@@ -266,6 +266,8 @@ This pattern ensures backend validation errors (like "Cannot delete security tha
 - **Route functions are `def`, not `async def`**: everything they call is blocking, so FastAPI must run them in its threadpool. An `async def` route without an `await` blocks every other request
 - **PYTHONPATH**: Backend expects PYTHONPATH to include project root for imports to work
 - **Authentication**: All API endpoints (except `/api/auth/*` and `/health`) require JWT authentication
+- **Sign-in security** (2.17): lockout is per address (`AuthManager.lockout`, counted from `login_history`: 5 failures per address in 15 min, 30 per account in an hour; wrong MFA codes count). The client address is `CF-Connecting-IP` (Cloudflare tunnel), else nginx's `X-Real-IP` (`client_ip`). Tokens carry the user's `token_version` (`tv`): a password change or `/auth/logout-all` bumps it. Refresh tokens carry the sign-in time (`sess`), capped at 30 days. A TOTP code is accepted once (`mfa_last_step`). A pending password change is enforced in `get_current_user`.
+- **Phone access keys** (`device_keys`, prefix `mfk_`, only a SHA-256 hash stored): created by the phone app from a signed-in session, read-only (GET only, plus `DELETE /auth/device-keys/current`), never admin, valid until revoked (Security page, or the phone itself). nginx rate-limits `/api/auth/(token|mfa/verify|refresh)` and sends a Content-Security-Policy
 - **Date formats**: Backend expects ISO format strings (YYYY-MM-DD), frontend uses date-fns for parsing/formatting
 - **Error handling**: Backend uses FastAPI HTTPException, frontend uses axios interceptors for global error handling
 - **Database ownership**: The database file (`data/finance.db`) may be owned by root. If encountering "readonly database" errors, run: `sudo chown fab:fab "$DATA_DIR/finance.db"`
@@ -445,6 +447,7 @@ The suite lives in `app/tests/` and covers the money paths specifically:
 - `test_release_2_11_1.py` — loans, locked rows and refunds through the real API routes, using the `api` fixture in `conftest.py`
 - `test_transfer_sides.py` — editing either row of a transfer, and the repair for transfers booked the other way round
 - `test_account_edits.py` — account edits keep the balance, fix the currency, and rebuild after an opening change
+- `test_sign_in_security.py` — lockout per address, MFA codes, token versions, the 30-day cap and phone keys, through the real auth routes
 - `frontend/e2e/` — Playwright against the real API on invented data: `cd frontend && npm run test:e2e` (uses the installed Chrome, and `.venv-dev`)
 
 Any change touching balances must keep these green. They exist because the

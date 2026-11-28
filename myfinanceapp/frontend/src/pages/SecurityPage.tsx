@@ -37,6 +37,7 @@ import {
   KeyRound as KeyRoundIcon,
 } from "lucide-react";
 import { authAPI } from "../services/api";
+import { ChangePasswordCard, SessionsCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
 import { format } from "date-fns";
 
@@ -346,6 +347,10 @@ export default function SecurityPage() {
           {user?.is_admin ? "Administrator" : "User"}
         </Badge>
       </div>
+
+      {/* Your own sign-in: password, sessions, phones */}
+      <ChangePasswordCard />
+      <SessionsCard />
 
       {/* KPI Summary Cards */}
       {user?.is_admin && (
