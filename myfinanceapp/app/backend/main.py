@@ -19,7 +19,6 @@ import os
 
 import price_refresh
 from deps import lazy_db
-from backup_manager import BackupManager
 from alerts import AlertManager
 from categorizer import TransactionCategorizer
 from predictions import SpendingPredictor
@@ -47,7 +46,7 @@ _redoc_url = "/redoc" if os.getenv("ENVIRONMENT", "production") != "production" 
 app = FastAPI(
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.16.4",
+    version="2.16.5",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -68,7 +67,7 @@ app.add_middleware(
 # paths.py via deps, so a stray cwd cannot split them apart.
 from deps import DB_PATH
 db = lazy_db   # built on first use; see backend/deps.py
-backup_mgr = BackupManager()
+backup_mgr = backups.backup_mgr   # one instance, shared with the Backup page
 alert_manager = AlertManager()
 
 # Password hashing

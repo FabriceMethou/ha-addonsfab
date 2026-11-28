@@ -18,6 +18,8 @@ router = APIRouter()
 # These used to recompute it from __file__ + DATABASE_PATH, which ignored
 # DATA_DIR and could point auth at a different file from everything else.
 from deps import DB_PATH
+#: The one backup manager: main.py's daily backup uses it too. Two of them each
+#: kept their own list in memory and wrote it whole, so one dropped the other's.
 backup_mgr = BackupManager(db_path=DB_PATH)
 
 from deps import lazy_db
@@ -56,6 +58,9 @@ def restore_backup(backup_id: str, current_user: User = Depends(get_current_user
         success = backup_mgr.restore_backup(backup_id_int)
         if not success:
             raise HTTPException(status_code=400, detail="Failed to restore backup")
+        # A backup from an older version gets this version's upgrades now,
+        # not at the next restart.
+        db._init_database()
         return {"message": "Backup restored successfully"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

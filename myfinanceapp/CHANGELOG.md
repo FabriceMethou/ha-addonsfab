@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.16.5
+
+**Backups and restores are safe while the app is running**
+- A backup copied the database file while the app could be writing to it. It could catch the file half-written, or miss the latest changes still waiting to be written into it. Backups now take a consistent snapshot through the database itself
+- Restoring wrote the backup over your data first and checked it afterwards: a damaged backup left your data damaged too. The backup is now unpacked and checked first (checksum and database integrity), and your data is only replaced once it passes. A backup from an older version gets this version's upgrades straight away
+- An uploaded backup that is not a valid database is refused
+- Backups no longer disappear from the list: the daily automatic backup and the Backup page kept separate lists, and each saved over the other
+
 ## 2.16.4
 
 **Reconcile: money arriving by transfer is booked the right way round**

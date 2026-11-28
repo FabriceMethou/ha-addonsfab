@@ -157,3 +157,59 @@ def test_a_backup_can_be_exported_and_imported_back(workspace):
     imported = workspace["manager"].import_backup(exported)
     assert imported is not None
     assert imported["id"] != record["id"]
+
+
+# ── a live database (2.16.5) ─────────────────────────────────────────────────
+
+def test_a_backup_includes_changes_still_in_the_write_ahead_log(workspace):
+    """Copying the file missed them: the app keeps writing while a backup runs."""
+    import sqlite3
+    keeper = sqlite3.connect(workspace["db_path"])   # an open connection: no checkpoint yet
+    keeper.execute("SELECT 1").fetchone()
+    add_account(workspace["db"], "Just added")
+    assert os.path.getsize(workspace["db_path"] + "-wal") > 0
+
+    record = workspace["manager"].create_backup("manual", "test")
+    keeper.close()
+    restored = os.path.join(workspace["dir"], "check.db")
+    with gzip.open(record["path"], "rb") as f_in, open(restored, "wb") as f_out:
+        shutil.copyfileobj(f_in, f_out)
+    assert "Just added" in account_names(restored)
+
+
+def test_a_damaged_archive_leaves_the_live_database_untouched(workspace):
+    """It used to be written over the live file before the checksum was compared."""
+    add_account(workspace["db"], "Live")
+    record = workspace["manager"].create_backup("manual", "test")
+    with gzip.open(record["path"], "wb") as f:
+        f.write(b"this is not a database")
+    backups_before = len(workspace["manager"].list_backups())
+
+    with pytest.raises(ValueError, match="nothing was restored"):
+        workspace["manager"].restore_backup(record["id"])
+
+    assert account_names(workspace["db_path"]) == ["Live"]
+    assert len(workspace["manager"].list_backups()) == backups_before   # no safety copy needed
+
+
+def test_a_restore_reaches_a_connection_already_open(workspace):
+    """The app keeps its connections; the restore goes through SQLite, not over the file."""
+    import sqlite3
+    add_account(workspace["db"], "Before")
+    record = workspace["manager"].create_backup("manual", "test")
+    add_account(workspace["db"], "After")
+    open_conn = sqlite3.connect(workspace["db_path"])
+    assert open_conn.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 2
+
+    workspace["manager"].restore_backup(record["id"])
+    assert open_conn.execute("SELECT name FROM accounts").fetchall() == [("Before",)]
+    open_conn.close()
+
+
+def test_an_upload_that_is_not_a_database_is_refused(workspace):
+    bogus = os.path.join(workspace["dir"], "upload.db")
+    with open(bogus, "wb") as f:
+        f.write(b"not sqlite at all" * 100)
+    with pytest.raises(ValueError, match="not a readable database"):
+        workspace["manager"].import_backup(bogus)
+    assert workspace["manager"].list_backups() == []

@@ -12,6 +12,7 @@ import sqlite3
 import hashlib
 import os
 import logging
+import tempfile
 
 import paths
 
@@ -106,12 +107,41 @@ class BackupManager:
                 sha256.update(chunk)
         return sha256.hexdigest()
 
-    def _get_db_stats(self) -> Dict:
+    def _snapshot(self, dest: Path) -> None:
+        """A consistent copy of the live database, taken through SQLite.
+
+        Copying the file while the app writes to it could catch it half
+        written, and leaves out whatever is still in the write-ahead log.
+        """
+        source = sqlite3.connect(self.db_path, timeout=30)
+        target = sqlite3.connect(dest)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+            source.close()
+
+    @staticmethod
+    def _check_integrity(path: Path) -> None:
+        """Refuse a file that is not a sound SQLite database."""
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            finally:
+                conn.close()
+        except sqlite3.DatabaseError as e:
+            raise ValueError(f"The backup is not a readable database: {e}") from e
+        if result != "ok":
+            raise ValueError(f"The backup is damaged: {result}")
+
+    def _get_db_stats(self, db_path: Path = None) -> Dict:
         """Get database statistics."""
-        if not self.db_path.exists():
+        db_path = Path(db_path) if db_path is not None else self.db_path
+        if not db_path.exists():
             return {}
 
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
         stats = {}
@@ -125,7 +155,7 @@ class BackupManager:
                 stats[table] = 0
 
         conn.close()
-        stats['file_size'] = self.db_path.stat().st_size
+        stats['file_size'] = db_path.stat().st_size
         return stats
 
     def create_backup(self, backup_type: str = "manual",
@@ -141,21 +171,22 @@ class BackupManager:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_name = f"finance_backup_{timestamp}_{backup_type}"
 
-        if self.metadata['settings']['compress_backups']:
-            backup_file = self.backup_dir / f"{backup_name}.db.gz"
-            # Compress backup
-            with open(self.db_path, 'rb') as f_in:
-                with gzip.open(backup_file, 'wb', compresslevel=1) as f_out:
-                    shutil.copyfileobj(f_in, f_out)
-        else:
-            backup_file = self.backup_dir / f"{backup_name}.db"
-            shutil.copy2(self.db_path, backup_file)
+        # The checksum and figures describe the snapshot itself, so a restore
+        # checks against exactly what was saved.
+        with tempfile.TemporaryDirectory(dir=self.backup_dir) as work:
+            snapshot = Path(work) / "snapshot.db"
+            self._snapshot(snapshot)
+            original_checksum = self._calculate_checksum(snapshot)
+            db_stats = self._get_db_stats(snapshot)
 
-        # Calculate checksum of original database
-        original_checksum = self._calculate_checksum(self.db_path)
-
-        # Get database stats
-        db_stats = self._get_db_stats()
+            if self.metadata['settings']['compress_backups']:
+                backup_file = self.backup_dir / f"{backup_name}.db.gz"
+                with open(snapshot, 'rb') as f_in:
+                    with gzip.open(backup_file, 'wb', compresslevel=1) as f_out:
+                        shutil.copyfileobj(f_in, f_out)
+            else:
+                backup_file = self.backup_dir / f"{backup_name}.db"
+                shutil.copy2(snapshot, backup_file)
 
         # Create backup record
         backup_record = {
@@ -203,21 +234,35 @@ class BackupManager:
         if not backup_file.exists():
             raise FileNotFoundError(f"Backup file not found: {backup_file}")
 
-        # Create pre-restore backup
-        self.create_backup('pre_restore', f"Before restoring backup #{backup_id}")
+        # Everything is checked on an unpacked copy before the live database is
+        # touched. Restoring used to write over it first and compare afterwards,
+        # so a damaged archive left the live data damaged too.
+        with tempfile.TemporaryDirectory(dir=self.backup_dir) as work:
+            candidate = Path(work) / "restore.db"
+            try:
+                if backup['compressed']:
+                    with gzip.open(backup_file, 'rb') as f_in:
+                        with open(candidate, 'wb') as f_out:
+                            shutil.copyfileobj(f_in, f_out)
+                else:
+                    shutil.copy2(backup_file, candidate)
+            except (OSError, EOFError) as e:
+                raise ValueError(f"The backup file cannot be unpacked: {e}") from e
+            if self._calculate_checksum(candidate) != backup['checksum']:
+                raise ValueError("The backup file does not match its checksum: nothing was restored")
+            self._check_integrity(candidate)
 
-        # Restore
-        if backup['compressed']:
-            with gzip.open(backup_file, 'rb') as f_in:
-                with open(self.db_path, 'wb') as f_out:
-                    shutil.copyfileobj(f_in, f_out)
-        else:
-            shutil.copy2(backup_file, self.db_path)
+            self.create_backup('pre_restore', f"Before restoring backup #{backup_id}")
 
-        # Verify checksum
-        restored_checksum = self._calculate_checksum(self.db_path)
-        if restored_checksum != backup['checksum']:
-            raise ValueError("Checksum mismatch after restore!")
+            # Into the live database through SQLite, so the connections the app
+            # holds and its write-ahead log stay consistent.
+            source = sqlite3.connect(candidate)
+            target = sqlite3.connect(self.db_path, timeout=30)
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+                source.close()
 
         return True
 
@@ -371,12 +416,26 @@ class BackupManager:
         if not source.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
+        # Determine if compressed
+        compressed = source.suffix == '.gz'
+
+        # Only a sound database is kept: restoring one is the point of it.
+        with tempfile.TemporaryDirectory(dir=self.backup_dir) as work:
+            candidate = Path(work) / "upload.db"
+            try:
+                if compressed:
+                    with gzip.open(source, 'rb') as f_in:
+                        with open(candidate, 'wb') as f_out:
+                            shutil.copyfileobj(f_in, f_out)
+                else:
+                    shutil.copy2(source, candidate)
+            except (OSError, EOFError) as e:
+                raise ValueError(f"The file cannot be unpacked: {e}") from e
+            self._check_integrity(candidate)
+
         # Copy to backup directory
         dest = self.backup_dir / f"imported_{source.name}"
         shutil.copy2(source, dest)
-
-        # Determine if compressed
-        compressed = source.suffix == '.gz'
 
         # Calculate checksum
         if compressed:

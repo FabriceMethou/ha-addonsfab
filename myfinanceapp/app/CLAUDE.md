@@ -71,7 +71,7 @@ sqlite3 data/finance.db
 - `database.py` - Database layer with `FinanceDatabase` class and `SimpleCRUD` helper
 - `categorizer.py` - ML-based transaction categorization using scikit-learn
 - `predictions.py` - Spending prediction and budget analysis
-- `backup_manager.py` - Database backup/restore with versioning
+- `backup_manager.py` - Database backup/restore with versioning. Both go through SQLite's online backup (`_snapshot`, `restore_backup`), never a file copy: the database is live and in WAL mode. A restore checks the unpacked copy (checksum, `PRAGMA integrity_check`) before touching the live database. One `BackupManager` instance (`api/backups.py`), shared by `main.py`
 - `cloud_backup.py` - Google Cloud Storage and WebDAV integration
 - `alerts.py` - Budget threshold alerts by SMTP email. The apprise package is
   in requirements.txt but is not used; alerts.py imports only smtplib. There is
