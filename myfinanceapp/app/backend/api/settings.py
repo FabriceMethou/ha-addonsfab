@@ -28,7 +28,7 @@ ALLOWED_PREFERENCE_KEYS = {
     'debug_mode', 'debug_auto_recalculate', 'debug_show_logs',
     'debug_log_api_calls', 'debug_log_transactions',
     'cloud_webdav_url', 'cloud_webdav_username', 'cloud_webdav_path', 'cloud_enabled',
-    'auto_refresh_prices',
+    'auto_refresh_prices', 'auto_refresh_rates',
 }
 
 class SettingUpdate(BaseModel):

@@ -36,6 +36,7 @@ import {
   LogOut,
   Bug,
   Terminal,
+  RefreshCw,
 } from "lucide-react";
 import {
   backupsAPI,
@@ -46,6 +47,9 @@ import {
 import { ChangePasswordCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
 import { reciprocalRate } from "../lib/money";
+
+/** A rate to EUR as the edit form shows it: six significant digits. */
+const rateText = (rate: number) => String(Number(rate.toPrecision(6)));
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
@@ -115,6 +119,41 @@ export default function SettingsPage() {
         return response.data;
       },
     });
+
+  // The daily ECB rates: whether they are on, and how recent they are
+  const { data: rateStatus } = useQuery({
+    queryKey: ["currency-rates"],
+    queryFn: async () => (await currenciesAPI.getRateStatus()).data,
+  });
+  const autoRates = rateStatus?.auto_refresh !== false;
+
+  const refreshRatesMutation = useMutation({
+    mutationFn: () => currenciesAPI.refreshRates(),
+    onSuccess: (response) => {
+      // Every converted figure may have moved.
+      queryClient.invalidateQueries();
+      const { as_of } = response.data;
+      setSuccessMessage(
+        as_of ? `Exchange rates updated to ${as_of}` : "The exchange rates were already up to date",
+      );
+      setTimeout(() => setSuccessMessage(""), 3000);
+    },
+    onError: (error: any) => {
+      setErrorMessage(
+        error.response?.data?.detail || "The exchange rates could not be updated",
+      );
+      setTimeout(() => setErrorMessage(""), 5000);
+    },
+  });
+
+  const autoRatesMutation = useMutation({
+    mutationFn: (on: boolean) => settingsAPI.update("auto_refresh_rates", on),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["currency-rates"] }),
+    onError: (error: any) => {
+      setErrorMessage(error.response?.data?.detail || "Failed to update the setting");
+      setTimeout(() => setErrorMessage(""), 3000);
+    },
+  });
 
   // Update display currency mutation
   const updateDisplayCurrencyMutation = useMutation({
@@ -271,7 +310,8 @@ export default function SettingsPage() {
       code: currency.code,
       name: currency.name,
       symbol: currency.symbol || "",
-      exchange_rate_to_eur: currency.exchange_rate_to_eur.toString(),
+      // An ECB rate is stored inverted (1 / 10.685): show it readably.
+      exchange_rate_to_eur: rateText(currency.exchange_rate_to_eur),
     });
     setCurrencyDialog(true);
   };
@@ -287,7 +327,7 @@ export default function SettingsPage() {
       return;
     }
 
-    const data = {
+    const data: Record<string, unknown> = {
       code: currencyForm.code.toUpperCase(),
       name: currencyForm.name,
       symbol: currencyForm.symbol,
@@ -295,6 +335,11 @@ export default function SettingsPage() {
     };
 
     if (editingCurrency) {
+      // Only a rate that was changed is sent: an unchanged one would be
+      // recorded as typed by hand, in place of the ECB's.
+      if (currencyForm.exchange_rate_to_eur === rateText(editingCurrency.exchange_rate_to_eur)) {
+        delete data.exchange_rate_to_eur;
+      }
       updateCurrencyMutation.mutate({ code: editingCurrency.code, data });
     } else {
       createCurrencyMutation.mutate(data);
@@ -458,9 +503,37 @@ export default function SettingsPage() {
           </Button>
         </div>
         <div className="border-t border-border pt-4">
-          <p className="text-sm text-foreground-muted mb-4">
-            Manage currencies and their exchange rates against EUR
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
+            <div className="min-w-0">
+              <Label className="text-base font-medium text-foreground">
+                Update the rates every day
+              </Label>
+              <p className="text-sm text-foreground-muted">
+                Rates from the European Central Bank, which publishes them on
+                working days. Each transaction is converted at the rate of its
+                own date; balances at the latest rate. This sends only currency
+                codes and dates to api.frankfurter.dev.
+                {rateStatus?.rates_date && ` Latest rates: ${rateStatus.rates_date}.`}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {user?.is_admin && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={refreshRatesMutation.isPending}
+                  onClick={() => refreshRatesMutation.mutate()}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Refresh now
+                </Button>
+              )}
+              <Switch
+                checked={autoRates}
+                onChange={(checked) => autoRatesMutation.mutate(checked)}
+              />
+            </div>
+          </div>
 
           {currenciesLoading ? (
             <div className="flex justify-center p-6">
@@ -475,6 +548,7 @@ export default function SettingsPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Symbol</TableHead>
                     <TableHead className="text-right">Exchange Rate</TableHead>
+                    <TableHead className="text-center">Source</TableHead>
                     <TableHead className="text-center">Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -496,6 +570,13 @@ export default function SettingsPage() {
                                 currency.exchange_rate_to_eur,
                               )}{" "}
                           {currency.code}
+                        </TableCell>
+                        <TableCell className="text-center text-sm text-foreground-muted">
+                          {currency.rate_source === "ecb"
+                            ? "ECB"
+                            : currency.rate_source === "base"
+                              ? "Base"
+                              : "Manual"}
                         </TableCell>
                         <TableCell className="text-center">
                           <Badge
@@ -536,7 +617,8 @@ export default function SettingsPage() {
             <p className="text-sm text-foreground">
               <strong>Note:</strong> Exchange rates represent how many units of
               EUR equal 1 unit of the currency. For example, if 1 € = 7.5 DKK,
-              the exchange rate is 0.134 (1/7.5).
+              the exchange rate is 0.134 (1/7.5). A currency the ECB does not
+              publish keeps the rate you type here.
             </p>
           </div>
         </div>
@@ -1005,6 +1087,12 @@ export default function SettingsPage() {
                 How many EUR equals 1 unit of this currency (e.g., 0.134 means 1
                 DKK = 0.134 EUR)
               </p>
+              {editingCurrency?.rate_source === "ecb" && autoRates && (
+                <p className="text-xs text-warning mt-1">
+                  This rate comes from the European Central Bank: the next daily
+                  update replaces what you type.
+                </p>
+              )}
             </div>
             <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
               <p className="text-xs text-foreground">

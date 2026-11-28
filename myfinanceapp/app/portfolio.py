@@ -12,7 +12,7 @@ def _rows_total(db, where: str, params: list, start_date: Optional[str], end_dat
                 owner_id: Optional[int], display_currency: str) -> float:
     """Confirmed ledger rows `t` matching a condition, in the display currency."""
     query = f"""
-        SELECT t.amount, a.currency FROM transactions t
+        SELECT t.amount, t.transaction_date, a.currency FROM transactions t
           JOIN accounts a ON a.id = t.account_id
          WHERE t.confirmed = 1 AND {where}"""
     params = list(params)
@@ -27,8 +27,9 @@ def _rows_total(db, where: str, params: list, start_date: Optional[str], end_dat
         params.append(owner_id)
     with db.db_connection(commit=False) as conn:
         rows = conn.execute(query, params).fetchall()
-    rates = db.get_exchange_rates_map()
-    return sum(db.convert_with_rates(row['amount'], row['currency'] or 'EUR', display_currency, rates)
+    rates = db.get_rate_book()
+    return sum(rates.convert(row['amount'], row['currency'] or 'EUR', display_currency,
+                             row['transaction_date'])
                for row in rows)
 
 
@@ -54,7 +55,9 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
     gold account (the `invested` flow in database.py).
     """
     display_currency = db.get_preference('display_currency', 'EUR')
-    exchange_rates = db.get_exchange_rates_map()
+    # Flows: each converted at the rate of its own date, like the savings
+    # they are compared with in Money Flow.
+    rates = db.get_rate_book()
     transactions = db.get_investment_transactions()
     if owner_id:
         with db.db_connection(commit=False) as conn:
@@ -82,9 +85,9 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
 
         t_type = t.get('transaction_type')
         t_currency = t.get('currency', 'EUR')
-        amount = db.convert_with_rates(t.get('total_amount', 0) or 0, t_currency, display_currency, exchange_rates)
-        fees   = db.convert_with_rates(t.get('fees', 0) or 0,         t_currency, display_currency, exchange_rates)
-        tax    = db.convert_with_rates(t.get('tax', 0) or 0,          t_currency, display_currency, exchange_rates)
+        amount = rates.convert(t.get('total_amount', 0) or 0, t_currency, display_currency, t_date)
+        fees   = rates.convert(t.get('fees', 0) or 0,         t_currency, display_currency, t_date)
+        tax    = rates.convert(t.get('tax', 0) or 0,          t_currency, display_currency, t_date)
 
         if t_type == 'buy':
             total_invested += amount + fees + tax
@@ -113,8 +116,8 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
     invested_transfers = [t for t in db.get_transactions(transfer_filters)
                           if t.get('transfer_account_id')]
     total_transferred = sum(
-        db.convert_with_rates(abs(t['amount']), t.get('account_currency', 'EUR'),
-                              display_currency, exchange_rates)
+        rates.convert(abs(t['amount']), t.get('account_currency', 'EUR'), display_currency,
+                      t['transaction_date'])
         for t in invested_transfers)
     total_invested += total_transferred
 
@@ -126,7 +129,7 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
     if sale_legs:
         with db.db_connection(commit=False) as conn:
             legs = conn.execute(f"""
-                SELECT t.amount, a.currency
+                SELECT t.amount, t.transaction_date, a.currency
                   FROM transactions t
                   JOIN accounts a ON a.id = t.account_id
                   JOIN transaction_types tt ON tt.id = t.type_id
@@ -134,8 +137,8 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
                    AND tt.category = 'transfer'
             """, sale_legs).fetchall()
         capital_returned = sum(
-            db.convert_with_rates(abs(leg['amount']), leg['currency'] or 'EUR',
-                                  display_currency, exchange_rates)
+            rates.convert(abs(leg['amount']), leg['currency'] or 'EUR', display_currency,
+                          leg['transaction_date'])
             for leg in legs)
 
     # Money taken back out of those accounts. With the capital returned by
@@ -145,8 +148,8 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
     divested_filters = {**transfer_filters, 'flow': 'divested'}
     divested = db.get_transactions(divested_filters)
     total_withdrawn = sum(
-        db.convert_with_rates(abs(t['amount']), t.get('account_currency', 'EUR'),
-                              display_currency, exchange_rates)
+        rates.convert(abs(t['amount']), t.get('account_currency', 'EUR'), display_currency,
+                      t['transaction_date'])
         for t in divested)
 
     return {

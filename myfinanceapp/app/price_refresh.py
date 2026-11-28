@@ -19,23 +19,26 @@ CHECK_EVERY_SECONDS = 3600
 FIRST_CHECK_AFTER_SECONDS = 60
 
 
-def refresh_if_due(db, refresh: Callable[[], None], today: Optional[date] = None) -> bool:
+def refresh_if_due(db, refresh: Callable[[], None], today: Optional[date] = None,
+                   enabled: str = ENABLED_PREFERENCE, last_run: str = LAST_RUN_PREFERENCE,
+                   what: str = "price") -> bool:
     """Run `refresh` if it is on and has not succeeded today. True when it ran.
 
-    A failure is not recorded as done, so the next check tries again.
+    A failure is not recorded as done, so the next check tries again. Also
+    runs the daily exchange rate refresh, with its own preferences.
     """
-    if str(db.get_preference(ENABLED_PREFERENCE, 'true')).lower() == 'false':
+    if str(db.get_preference(enabled, 'true')).lower() == 'false':
         return False
     today_text = (today or date.today()).isoformat()
-    if db.get_preference(LAST_RUN_PREFERENCE, '') == today_text:
+    if db.get_preference(last_run, '') == today_text:
         return False
     try:
         refresh()
     except Exception as e:
-        logger.warning("Daily price refresh failed, trying again at the next check: %s", e)
+        logger.warning("Daily %s refresh failed, trying again at the next check: %s", what, e)
         return False
-    db.set_preference(LAST_RUN_PREFERENCE, today_text)
-    logger.info("Daily price refresh done")
+    db.set_preference(last_run, today_text)
+    logger.info("Daily %s refresh done", what)
     return True
 
 

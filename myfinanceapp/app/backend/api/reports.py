@@ -98,11 +98,12 @@ def _format_breakdown(breakdown: Dict[str, Any], amount_key: str = 'total') -> L
 
 
 def _converter(display_currency: str):
-    """Converts an amount from a currency into the display currency, with the
-    rates read once. convert_currency reads them for every amount, one
-    connection each: a report over the years opened thousands."""
-    rates = db.get_exchange_rates_map()
-    return lambda amount, currency: db.convert_with_rates(amount, currency, display_currency, rates)
+    """Converts an amount from a currency into the display currency: at the
+    rate of the date `on` (a transaction's), or today's rate when no date is
+    given (a balance). The rates are read once, all dates included:
+    convert_currency reads them for every amount, one connection each."""
+    book = db.get_rate_book()
+    return lambda amount, currency, on=None: book.convert(amount, currency, display_currency, on)
 
 
 def _totals(transactions, display_currency):
@@ -114,8 +115,8 @@ def _totals(transactions, display_currency):
         inc, exp = income_and_expense(t.get('category'), t['amount'])
         if inc or exp:
             currency = t.get('account_currency', 'EUR')
-            income += convert(inc, currency)
-            expenses += convert(exp, currency)
+            income += convert(inc, currency, t.get('transaction_date'))
+            expenses += convert(exp, currency, t.get('transaction_date'))
     return income, expenses
 
 def _where_money_went(start_date: Optional[str], end_date: Optional[str],
@@ -243,7 +244,7 @@ def spending_by_category(
             # Convert transaction amount to display currency
             account_currency = t.get('account_currency', 'EUR')
             spent = income_and_expense('expense', t['amount'])[1]
-            converted_amount = convert(spent, account_currency)
+            converted_amount = convert(spent, account_currency, t['transaction_date'])
             _accumulate_category(category_spending, t, converted_amount)
 
     return {
@@ -283,7 +284,7 @@ def income_vs_expenses(
     for t in transactions:
         if t.get('category') == 'income':
             account_currency = t.get('account_currency', 'EUR')
-            converted_amount = convert(t['amount'], account_currency)
+            converted_amount = convert(t['amount'], account_currency, t['transaction_date'])
             _accumulate_category(income_categories, t, converted_amount)
 
     return {
@@ -505,7 +506,7 @@ def monthly_summary(
         category_spending = {}
         for t in transactions:
             if t.get('category') == 'expense':
-                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'))
+                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'), t['transaction_date'])
                 _accumulate_category(category_spending, t, converted_amount)
 
         return {
@@ -577,7 +578,7 @@ def tag_report(
         category_spending = {}
         for t in tagged_transactions:
             if t.get('category') == 'expense':
-                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'))
+                converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'), t['transaction_date'])
                 _accumulate_category(category_spending, t, converted_amount)
 
         # Distribution by account with currency conversion
@@ -586,7 +587,7 @@ def tag_report(
             account = t.get('account_name', 'Unknown')
             if account not in account_distribution:
                 account_distribution[account] = 0
-            converted_amount = convert(abs(t['amount']), t.get('account_currency', 'EUR'))
+            converted_amount = convert(abs(t['amount']), t.get('account_currency', 'EUR'), t['transaction_date'])
             account_distribution[account] += converted_amount
 
         # Monthly trend with currency conversion (exclude transfers)
@@ -598,8 +599,8 @@ def tag_report(
                 continue
             month_key = t['transaction_date'][:7]  # YYYY-MM
             currency = t.get('account_currency', 'EUR')
-            monthly_data[month_key]['income'] += convert(income, currency)
-            monthly_data[month_key]['expenses'] += convert(expense, currency)
+            monthly_data[month_key]['income'] += convert(income, currency, t['transaction_date'])
+            monthly_data[month_key]['expenses'] += convert(expense, currency, t['transaction_date'])
 
         monthly_trend = [
             {
@@ -783,7 +784,7 @@ def spending_trends(
                     if category and cat != category:
                         continue
 
-                    converted_amount = convert(-t['amount'], account_currency)
+                    converted_amount = convert(-t['amount'], account_currency, t['transaction_date'])
                     month_data["categories"][cat] = month_data["categories"].get(cat, 0) + converted_amount
                     month_subcats = month_data["subcategories"].setdefault(cat, {})
                     month_subcats[subcat] = month_subcats.get(subcat, 0) + converted_amount
@@ -793,7 +794,7 @@ def spending_trends(
 
                 # Calculate income
                 elif t.get('category') == 'income':
-                    converted_amount = convert(t['amount'], account_currency)
+                    converted_amount = convert(t['amount'], account_currency, t['transaction_date'])
                     total_income += converted_amount
 
             month_data["total_expenses"] = total_expenses
@@ -897,7 +898,7 @@ def category_breakdown(
         for t in transactions:
             income_part, expense_part = income_and_expense(t.get('category'), t['amount'])
             amount = convert(income_part or expense_part or abs(t['amount']),
-                             t.get('account_currency', 'EUR'))
+                             t.get('account_currency', 'EUR'), t['transaction_date'])
             subcategory = t.get('subtype_name') or NO_SUBCATEGORY
 
             entry = subcategory_totals.setdefault(
@@ -1033,7 +1034,7 @@ def year_by_year_stats(
             # expense category instead of adding to it.
             account_currency = t.get('account_currency', 'EUR')
             income_part, expense_part = income_and_expense(t.get('category'), t['amount'])
-            amount = convert(income_part or expense_part, account_currency)
+            amount = convert(income_part or expense_part, account_currency, t['transaction_date'])
 
             category_name = t.get('type_name', 'Uncategorized')
             category_id = t.get('type_id')

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.18.0
+
+**Real exchange rates, at the date of each transaction**
+- The rates for DKK, SEK and NOK now come from the **European Central Bank**, updated every day. They used to be typed by hand and had not changed in a year: NOK was 6% off
+- Each transaction is converted at the rate of **its own date** (on a weekend, the Friday before). Your account balances and current net worth use the latest rate, and each point of the net worth chart uses the rates of its date
+- The first update loads the rates back to your first transaction. On a copy of your data from 28 November, this moved 2026 income by about +106 € and spending by about +100 €
+- **Settings › Currency Management** shows where each rate comes from (ECB or manual), the date of the latest rates, a **Refresh now** button and a switch to stop the daily update. A currency the ECB does not publish keeps the rate you type. Only currency codes and dates are sent (to api.frankfurter.dev)
+- A currency used by an account can no longer be switched off, and an amount in a currency with no rate is reported in the log instead of silently counting one for one
+
 ## 2.17.1
 
 **Reports stay fast as your history grows**

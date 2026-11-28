@@ -10,6 +10,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
 from api.auth import get_current_user, User
+import exchange_rates
 
 router = APIRouter()
 
@@ -33,9 +34,41 @@ class CurrencyUpdate(BaseModel):
 
 @router.get("/")
 def get_currencies(active_only: bool = True, current_user: User = Depends(get_current_user)):
-    """Get all currencies"""
+    """Get all currencies, each with where its rate comes from: 'ecb' (updated
+    daily) or 'manual' (typed in Settings)."""
     currencies = db.get_currencies(active_only=active_only)
+    sources = db.get_rate_sources()
+    for currency in currencies:
+        currency['rate_source'] = 'base' if currency['code'] == 'EUR' else sources.get(currency['code'], 'manual')
     return {"currencies": currencies}
+
+
+def _rate_status() -> dict:
+    return {
+        "auto_refresh": str(db.get_preference(exchange_rates.ENABLED_PREFERENCE, 'true')).lower() != 'false',
+        "rates_date": db.get_preference('last_rate_date', None),
+        "last_refresh": db.get_preference(exchange_rates.LAST_RUN_PREFERENCE, None),
+        "source": "European Central Bank (api.frankfurter.dev)",
+    }
+
+
+@router.get("/rates/status")
+def rate_status(current_user: User = Depends(get_current_user)):
+    """Whether the daily ECB update is on, and the date of the latest rates."""
+    return _rate_status()
+
+
+@router.post("/rates/refresh")
+def refresh_rates(current_user: User = Depends(get_current_user)):
+    """Fetch the ECB rates now (admin only)."""
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Only an admin can update the exchange rates")
+    try:
+        result = exchange_rates.refresh(db)
+    except Exception as e:
+        raise HTTPException(status_code=502,
+                            detail=f"The exchange rates could not be fetched: {e}")
+    return {**result, **_rate_status()}
 
 @router.get("/{code}")
 def get_currency(code: str, current_user: User = Depends(get_current_user)):
@@ -69,6 +102,14 @@ def update_currency(code: str, currency: CurrencyUpdate, current_user: User = De
     update_data = currency.dict(exclude_unset=True)
     if 'is_active' in update_data:
         update_data['is_active'] = 1 if update_data['is_active'] else 0
+        # An inactive currency has no rate: its accounts would count 1:1.
+        if not update_data['is_active'] and any(
+                acc['currency'] == code.upper() for acc in db.get_accounts()):
+            raise HTTPException(
+                status_code=400,
+                detail="This currency is used by accounts: it cannot be switched off")
+    if update_data.get('exchange_rate_to_eur') is not None and update_data['exchange_rate_to_eur'] <= 0:
+        raise HTTPException(status_code=400, detail="Rate must be greater than zero")
 
     success = db.update_currency(code.upper(), **update_data)
     if not success:

@@ -9,6 +9,7 @@ from typing import Optional, List, Dict, Any, Tuple
 import json
 from pathlib import Path
 import time
+from bisect import bisect_right
 
 import paths
 from utils import normalise_recipient
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 #: Ledger rows whose payee the app writes rather than a person: the cash legs of
 #: investment trades and both legs of a debt payment. Their "payee" is a holding
@@ -363,6 +364,46 @@ class SimpleCRUD:
         except DatabaseError as e:
             logger.error(f"Failed to delete {self.table} {item_id}: {e}")
             raise
+
+
+class RateBook:
+    """Converts amounts at the rate of their own date.
+
+    A transaction is converted at the rate of its date: the latest recorded
+    on or before it (the ECB publishes nothing on weekends and holidays), the
+    oldest one for a date before the history starts, and the currency's
+    current rate when it has no history. A balance is converted at today's
+    rate: `on=None`. Read once per request (FinanceDatabase.get_rate_book):
+    reading the rates for every amount made reports slower with each year.
+
+    A currency with no rate at all is counted 1:1, as it always was, but now
+    with a warning in the log: silently, 1,000 NOK were 1,000 EUR.
+    """
+
+    def __init__(self, current: Dict[str, float],
+                 history: Dict[str, Tuple[List[str], List[float]]]):
+        self.current = current
+        self.history = history
+        self._warned = set()
+
+    def rate(self, code: Optional[str], on: Optional[str] = None) -> float:
+        """What one unit of `code` is worth in EUR on the date `on`, or today."""
+        if on:
+            dates, values = self.history.get(code) or ((), ())
+            if dates:
+                return values[max(bisect_right(dates, str(on)[:10]) - 1, 0)]
+        if code in self.current:
+            return self.current[code]
+        if code not in self._warned:
+            self._warned.add(code)
+            logger.warning(f"No exchange rate for {code!r}: its amounts are counted 1:1")
+        return 1.0
+
+    def convert(self, amount: float, from_currency: Optional[str], to_currency: str,
+                on: Optional[str] = None) -> float:
+        if from_currency == to_currency or not amount:
+            return amount
+        return amount * self.rate(from_currency, on) / self.rate(to_currency, on)
 
 
 class FinanceDatabase:
@@ -1197,6 +1238,16 @@ class FinanceDatabase:
                 """)
                 logger.info(f"Started price history with {cursor.rowcount} current quote(s)")
 
+            # Schema 7: where a recorded rate came from. 'ecb' rows are written
+            # by the daily refresh (exchange_rates.py) and replace the others
+            # for the dates they cover; 'manual' is a rate typed in Settings, or
+            # the copy of the current rate taken when a currency had no history.
+            history_columns = [c[1] for c in cursor.execute(
+                "PRAGMA table_info(exchange_rate_history)").fetchall()]
+            if 'source' not in history_columns:
+                cursor.execute("ALTER TABLE exchange_rate_history "
+                               "ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+
             # Schema 5: an extra payment was stored with an amount of 0 and an
             # interest worked out on the balance, though none was charged. That
             # false interest showed in the loan's totals. Amount 0 with an extra
@@ -1224,13 +1275,14 @@ class FinanceDatabase:
             # PRAGMA table_info check, so they are idempotent and safe to re-run
             # — but there was no way to tell which revision a given database had
             # reached. Bump this whenever a migration is added.
-            # Seed the history with today's rates so lookups have a baseline.
-            # Anything dated earlier falls back to the oldest known rate, which
-            # is the current behaviour — no worse than before, and it improves
-            # on its own as rates get updated over time.
+            # A currency with no history gets today's rate as its baseline.
+            # Only then: copying the current rate at every start filled the
+            # history with the same hand-typed value, weekends included, where
+            # it would shadow the real rates of the days around it.
             cursor.execute("""
                 INSERT OR IGNORE INTO exchange_rate_history (code, rate_to_eur, effective_date)
                 SELECT code, exchange_rate_to_eur, DATE('now') FROM currencies
+                 WHERE code NOT IN (SELECT code FROM exchange_rate_history)
             """)
 
             # Recipient catalogue (schema 2), filled from the payees already in
@@ -1532,22 +1584,23 @@ class FinanceDatabase:
             ).rowcount > 0
 
     def record_exchange_rate(self, code: str, rate_to_eur: float,
-                            effective_date: str = None) -> None:
+                            effective_date: str = None, source: str = 'manual') -> None:
         """Record the rate a currency had on a given date.
 
         Called whenever a rate is updated, so history accumulates from now on.
         Re-recording the same day overwrites, rather than creating duplicates.
+        The ECB rates are written in bulk by exchange_rates.py.
         """
         if effective_date is None:
             effective_date = datetime.now().strftime('%Y-%m-%d')
 
         with self.db_connection(commit=True) as conn:
             conn.execute("""
-                INSERT INTO exchange_rate_history (code, rate_to_eur, effective_date)
-                VALUES (?, ?, ?)
+                INSERT INTO exchange_rate_history (code, rate_to_eur, effective_date, source)
+                VALUES (?, ?, ?, ?)
                 ON CONFLICT(code, effective_date)
-                DO UPDATE SET rate_to_eur = excluded.rate_to_eur
-            """, (code, rate_to_eur, effective_date))
+                DO UPDATE SET rate_to_eur = excluded.rate_to_eur, source = excluded.source
+            """, (code, rate_to_eur, effective_date, source))
         logger.info(f"Recorded exchange rate {code}={rate_to_eur} effective {effective_date}")
 
     def get_rates_at(self, as_of_date: str = None) -> Dict[str, float]:
@@ -1599,6 +1652,16 @@ class FinanceDatabase:
                     "ORDER BY code, effective_date DESC").fetchall()
         return [dict(r) for r in rows]
 
+    def get_rate_sources(self) -> Dict[str, str]:
+        """Where each currency's latest recorded rate came from: 'ecb' or 'manual'."""
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT h.code, h.source FROM exchange_rate_history h
+                 WHERE h.effective_date = (SELECT MAX(effective_date) FROM exchange_rate_history
+                                            WHERE code = h.code)
+            """).fetchall()
+        return {row['code']: row['source'] for row in rows}
+
     def get_exchange_rates_map(self) -> Dict[str, float]:
         """Load all exchange rates in one query for batch conversions.
 
@@ -1636,6 +1699,25 @@ class FinanceDatabase:
         # Convert: amount -> EUR -> target currency
         amount_in_eur = amount * from_rate
         return amount_in_eur / to_rate
+
+    def get_rate_book(self) -> 'RateBook':
+        """Every recorded rate of the active currencies, read in one query, to
+        convert amounts at their own date (see RateBook)."""
+        with self.db_connection(commit=False) as conn:
+            current = {r['code']: r['exchange_rate_to_eur'] for r in conn.execute(
+                "SELECT code, exchange_rate_to_eur FROM currencies WHERE is_active = 1")}
+            rows = conn.execute("""
+                SELECT h.code, h.effective_date, h.rate_to_eur
+                  FROM exchange_rate_history h
+                  JOIN currencies c ON c.code = h.code AND c.is_active = 1
+                 ORDER BY h.code, h.effective_date
+            """).fetchall()
+        history: Dict[str, Tuple[List[str], List[float]]] = {}
+        for row in rows:
+            dates, values = history.setdefault(row['code'], ([], []))
+            dates.append(str(row['effective_date'])[:10])
+            values.append(row['rate_to_eur'])
+        return RateBook(current, history)
 
     # ==================== BANKS ====================
 
@@ -2942,202 +3024,6 @@ class FinanceDatabase:
 
             return sorted(all_tags)  # Sort alphabetically for easier selection
 
-    def get_tag_report(self, tag: str, start_date: str = None, end_date: str = None) -> Dict[str, Any]:
-        """Get detailed report for a specific tag.
-
-        Args:
-            tag: The tag to filter by
-            start_date: Optional start date filter (ISO format)
-            end_date: Optional end date filter (ISO format)
-
-        Returns:
-            Dictionary with tag statistics, transactions breakdown
-        """
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-
-            # Build query
-            query = """
-                SELECT t.*,
-                       tt.name as type_name, tt.category, tt.icon, tt.color,
-                       ts.name as subtype_name,
-                       a.name as account_name,
-                       b.name as bank_name,
-                       o.name as owner_name
-                FROM transactions t
-                JOIN transaction_types tt ON t.type_id = tt.id
-                JOIN transaction_subtypes ts ON t.subtype_id = ts.id
-                JOIN accounts a ON t.account_id = a.id
-                LEFT JOIN banks b ON a.bank_id = b.id
-                JOIN owners o ON a.owner_id = o.id
-                WHERE (t.tags LIKE ? OR t.tags = ?)
-            """
-            params = [f"%{tag}%", tag]
-
-            if start_date:
-                query += " AND t.transaction_date >= ?"
-                params.append(start_date)
-            if end_date:
-                query += " AND t.transaction_date <= ?"
-                params.append(end_date)
-
-            query += " ORDER BY t.transaction_date DESC"
-
-            cursor.execute(query, params)
-            transactions = [dict(row) for row in cursor.fetchall()]
-
-            # Also get envelope transactions for envelopes with this tag
-            env_query = """
-                SELECT et.*, e.name as envelope_name, e.tags,
-                       a.name as account_name, a.currency as account_currency,
-                       'Envelope Allocation' as type_name,
-                       'envelope' as category
-                FROM envelope_transactions et
-                JOIN envelopes e ON et.envelope_id = e.id
-                JOIN accounts a ON et.account_id = a.id
-                WHERE (e.tags LIKE ? OR e.tags = ?)
-            """
-            env_params = [f"%{tag}%", tag]
-
-            if start_date:
-                env_query += " AND et.transaction_date >= ?"
-                env_params.append(start_date)
-            if end_date:
-                env_query += " AND et.transaction_date <= ?"
-                env_params.append(end_date)
-
-            env_query += " ORDER BY et.transaction_date DESC"
-
-            cursor.execute(env_query, env_params)
-            envelope_transactions = [dict(row) for row in cursor.fetchall()]
-
-            # Get envelopes with this tag and calculate budget vs spending
-            cursor.execute("""
-                SELECT id, name, target_amount, current_amount, tags
-                FROM envelopes
-                WHERE (tags LIKE ? OR tags = ?)
-                AND is_active = 1
-            """, [f"%{tag}%", tag])
-            envelopes_with_tag = [dict(row) for row in cursor.fetchall()]
-
-            # Load display currency and exchange rates once for all conversions
-            display_currency = self.get_preference('display_currency', 'EUR')
-            exchange_rates = self.get_exchange_rates_map()
-
-            def _conv(amount, currency):
-                return self.convert_with_rates(amount, currency or 'EUR', display_currency, exchange_rates)
-
-            # Calculate statistics with currency conversion
-            total_transactions = len(transactions) + len(envelope_transactions)
-            total_income = sum(
-                _conv(t['amount'], t.get('currency', 'EUR'))
-                for t in transactions if t['category'] == 'income'
-            )
-            # Signed: a refund lowers expenses (see utils.income_and_expense)
-            total_expenses = sum(
-                _conv(-t['amount'], t.get('currency', 'EUR'))
-                for t in transactions if t['category'] == 'expense'
-            )
-
-            # Envelope allocations are treated as expenses (money moved to savings)
-            envelope_allocations = sum(
-                _conv(et['amount'], et.get('account_currency', 'EUR'))
-                for et in envelope_transactions
-            )
-            total_expenses += envelope_allocations
-
-            net = total_income - total_expenses
-
-            # Breakdown by category
-            by_category = {}
-            by_account = {}
-            by_month = {}
-            by_envelope = {}
-
-            for t in transactions:
-                t_currency = t.get('currency', 'EUR')
-                converted = _conv(t['amount'], t_currency)
-                converted_abs = _conv(abs(t['amount']), t_currency)
-
-                # By category
-                cat = t['type_name']
-                by_category[cat] = by_category.get(cat, 0) + converted
-
-                # By account
-                acc = t['account_name']
-                by_account[acc] = by_account.get(acc, 0) + converted_abs
-
-                # By month
-                from datetime import datetime
-                trans_date = datetime.fromisoformat(t['transaction_date'])
-                month_key = f"{trans_date.year}-{trans_date.month:02d}"
-                if month_key not in by_month:
-                    by_month[month_key] = {'income': 0, 'expenses': 0, 'envelopes': 0}
-
-                if t['category'] == 'income':
-                    by_month[month_key]['income'] += converted
-                elif t['category'] == 'expense':
-                    by_month[month_key]['expenses'] -= converted
-
-            # Process envelope transactions
-            for et in envelope_transactions:
-                et_currency = et.get('account_currency', 'EUR')
-                et_converted = _conv(et['amount'], et_currency)
-                et_converted_abs = _conv(abs(et['amount']), et_currency)
-
-                # By category (add to "Envelope Allocation" category)
-                by_category['Envelope Allocation'] = by_category.get('Envelope Allocation', 0) + et_converted
-
-                # By account
-                acc = et['account_name']
-                by_account[acc] = by_account.get(acc, 0) + et_converted_abs
-
-                # By envelope
-                env = et['envelope_name']
-                by_envelope[env] = by_envelope.get(env, 0) + et_converted
-
-                # By month
-                from datetime import datetime
-                trans_date = datetime.fromisoformat(et['transaction_date'])
-                month_key = f"{trans_date.year}-{trans_date.month:02d}"
-                if month_key not in by_month:
-                    by_month[month_key] = {'income': 0, 'expenses': 0, 'envelopes': 0}
-
-                by_month[month_key]['envelopes'] += et_converted
-
-            # Combine all transactions for display
-            all_transactions = transactions + envelope_transactions
-
-            # Build envelope budget data
-            envelope_budget_data = []
-
-            total_envelope_budget = 0
-            for env in envelopes_with_tag:
-                envelope_budget_data.append({
-                    'name': env['name'],
-                    'budget': env['current_amount'],  # Money available in envelope
-                    'target': env['target_amount']
-                })
-                total_envelope_budget += env['current_amount']
-
-            return {
-                'tag': tag,
-                'start_date': start_date,
-                'end_date': end_date,
-                'total_transactions': total_transactions,
-                'total_income': total_income,
-                'total_expenses': total_expenses,
-                'envelope_allocations': envelope_allocations,
-                'net': net,
-                'by_category': by_category,
-                'by_account': by_account,
-                'by_envelope': by_envelope,
-                'by_month': by_month,
-                'transactions': all_transactions,
-                'envelope_budget_data': envelope_budget_data,
-                'total_envelope_budget': total_envelope_budget
-            }
-
     def add_type(self, name: str, category: str, icon: str = None, color: str = None) -> int:
         """Add a new transaction type."""
         with self.db_connection(commit=True) as conn:
@@ -3937,7 +3823,8 @@ class FinanceDatabase:
             original = self._check_refund(
                 cursor, refund_of, updates.get('amount', old_transaction['amount']),
                 updates.get('account_id', old_transaction['account_id']),
-                refund_id=transaction_id)
+                refund_id=transaction_id,
+                on=updates.get('transaction_date', old_transaction['transaction_date']))
             updates['type_id'], updates['subtype_id'] = original['type_id'], original['subtype_id']
         else:
             refunded = self._refunded_total(cursor, transaction_id)
@@ -4075,16 +3962,18 @@ class FinanceDatabase:
     # here; the refund's own recipient says who paid.
 
     def _to_currency(self, amount: float, from_currency: str, to_currency: str,
-                     rates: Dict[str, float]) -> float:
+                     rates: 'RateBook', on: Optional[str] = None) -> float:
         if not from_currency or from_currency == to_currency:
             return amount
-        return self.convert_with_rates(amount, from_currency, to_currency, rates)
+        return rates.convert(amount, from_currency, to_currency, on)
 
     def _refunded_total(self, cursor, expense_id: int, exclude_id: Optional[int] = None,
-                        rates: Optional[Dict[str, float]] = None) -> float:
-        """What has been refunded on an expense, in the expense's currency."""
+                        rates: Optional['RateBook'] = None) -> float:
+        """What has been refunded on an expense, in the expense's currency, each
+        refund at the rate of the day it arrived."""
         rows = cursor.execute("""
-            SELECT r.amount, ra.currency AS refund_currency, ea.currency AS expense_currency
+            SELECT r.amount, r.transaction_date, ra.currency AS refund_currency,
+                   ea.currency AS expense_currency
               FROM transactions r
               JOIN accounts ra ON ra.id = r.account_id
               JOIN transactions e ON e.id = r.refund_of_id
@@ -4093,12 +3982,13 @@ class FinanceDatabase:
         """, (expense_id, exclude_id, exclude_id)).fetchall()
         if not rows:
             return 0.0
-        rates = rates or self.get_exchange_rates_map()
-        return sum(self._to_currency(r['amount'], r['refund_currency'], r['expense_currency'], rates)
+        rates = rates or self.get_rate_book()
+        return sum(self._to_currency(r['amount'], r['refund_currency'], r['expense_currency'], rates,
+                                     r['transaction_date'])
                    for r in rows)
 
     def _check_refund(self, cursor, expense_id: int, amount: float, account_id: int,
-                      refund_id: Optional[int] = None):
+                      refund_id: Optional[int] = None, on: Optional[str] = None):
         """The expense a refund pays back, once the refund is known to fit it.
 
         Only an expense can be refunded, a refund cannot be, the amount is
@@ -4125,10 +4015,10 @@ class FinanceDatabase:
         if not account:
             raise ValueError("Invalid account for the refund")
 
-        rates = self.get_exchange_rates_map()
+        rates = self.get_rate_book()
         currency = expense['account_currency']
         remaining = -expense['amount'] - self._refunded_total(cursor, expense_id, refund_id, rates)
-        if self._to_currency(amount, account['currency'], currency, rates) > remaining + 0.005:
+        if self._to_currency(amount, account['currency'], currency, rates, on) > remaining + 0.005:
             raise ValueError(
                 f"Only {max(0.0, remaining):.2f} {currency} of this expense is left to refund")
         return expense
@@ -4147,7 +4037,8 @@ class FinanceDatabase:
             # For new refunds only: an old one on such a row can still be edited.
             if self._is_app_written_row(cursor, expense_id):
                 raise ValueError("A loan payment or a trade cannot take a refund: correct it on its own page")
-            expense = self._check_refund(cursor, expense_id, amount, refund['account_id'])
+            expense = self._check_refund(cursor, expense_id, amount, refund['account_id'],
+                                         on=refund.get('transaction_date'))
             currency = cursor.execute("SELECT currency FROM accounts WHERE id = ?",
                                       (refund['account_id'],)).fetchone()['currency']
             return self._add_transaction(conn, {
@@ -4174,7 +4065,7 @@ class FinanceDatabase:
         info: Dict[int, Dict[str, Any]] = {}
         with self.db_connection(commit=False) as conn:
             cursor = conn.cursor()
-            rates = self.get_exchange_rates_map()
+            rates = self.get_rate_book()
             for row in cursor.execute(f"""
                 SELECT DISTINCT refund_of_id FROM transactions WHERE refund_of_id IN ({marks})
             """, transaction_ids).fetchall():
@@ -4223,7 +4114,7 @@ class FinanceDatabase:
                    AND LOWER(TRIM(t.destinataire)) = LOWER(TRIM(?))
                  ORDER BY t.transaction_date DESC, t.id DESC
             """, ((recipient or ''),)).fetchall()
-            rates = self.get_exchange_rates_map()
+            rates = self.get_rate_book()
             result = []
             for row in rows:
                 refunded = self._refunded_total(cursor, row['id'], rates=rates)
@@ -4246,7 +4137,7 @@ class FinanceDatabase:
                   JOIN transaction_types tt ON tt.id = t.type_id
                  WHERE {self._REFUNDABLE}
             """).fetchall()
-            rates = self.get_exchange_rates_map()
+            rates = self.get_rate_book()
             names: Dict[str, str] = {}
             for row in rows:
                 key = row['name'].lower()
@@ -5549,7 +5440,7 @@ class FinanceDatabase:
         import calendar
 
         display_currency = self.get_preference('display_currency', 'EUR')
-        exchange_rates = self.get_exchange_rates_map()
+        rates = self.get_rate_book()
 
         start_date = date(year, month, 1)
         last_day = calendar.monthrange(year, month)[1]
@@ -5561,10 +5452,8 @@ class FinanceDatabase:
         })
 
         def convert(t, raw_amount):
-            acct_currency = t.get('account_currency', 'EUR')
-            if acct_currency == display_currency:
-                return raw_amount
-            return self.convert_with_rates(raw_amount, acct_currency, display_currency, exchange_rates)
+            return rates.convert(raw_amount, t.get('account_currency', 'EUR'), display_currency,
+                                 t['transaction_date'])
 
         # By category, signed, as every income/expense total in the app (see
         # utils.income_and_expense): a refund lowers its expense category in the
@@ -5608,52 +5497,6 @@ class FinanceDatabase:
             'expense_by_category': expense_by_cat,
             'expense_by_category_detailed': expense_by_cat_detailed,
             'transaction_count': len(transactions),
-            'display_currency': display_currency
-        }
-
-    def get_spending_trends(self, start_date: str, end_date: str, group_by: str = 'month') -> Dict[str, Any]:
-        """Get spending trends over time with all amounts converted to the user's display currency."""
-        from datetime import datetime
-
-        display_currency = self.get_preference('display_currency', 'EUR')
-        exchange_rates = self.get_exchange_rates_map()
-
-        transactions = self.get_transactions({
-            'start_date': start_date,
-            'end_date': end_date
-        })
-
-        trends = {}
-
-        for t in transactions:
-            if t['category'] != 'expense':
-                continue
-
-            acct_currency = t.get('account_currency', 'EUR')
-            amount = abs(t['amount'])
-            if acct_currency != display_currency:
-                amount = self.convert_with_rates(amount, acct_currency, display_currency, exchange_rates)
-
-            trans_date = datetime.fromisoformat(t['transaction_date'])
-            if group_by == 'month':
-                period_key = f"{trans_date.year}-{trans_date.month:02d}"
-            elif group_by == 'quarter':
-                quarter = (trans_date.month - 1) // 3 + 1
-                period_key = f"{trans_date.year}-Q{quarter}"
-            else:
-                period_key = str(trans_date.year)
-
-            if period_key not in trends:
-                trends[period_key] = {'total': 0, 'by_category': {}}
-            trends[period_key]['total'] += amount
-            cat = t['type_name']
-            trends[period_key]['by_category'][cat] = trends[period_key]['by_category'].get(cat, 0) + amount
-
-        return {
-            'start_date': start_date,
-            'end_date': end_date,
-            'group_by': group_by,
-            'trends': trends,
             'display_currency': display_currency
         }
 
@@ -5705,7 +5548,7 @@ class FinanceDatabase:
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT t.type_id, COALESCE(t.owner_id, a.owner_id) AS owner_id,
-                       a.currency as account_currency,
+                       a.currency as account_currency, t.transaction_date,
                        SUM(-t.amount) as total
                 FROM transactions t
                 JOIN transaction_types tt ON t.type_id = tt.id
@@ -5713,12 +5556,13 @@ class FinanceDatabase:
                 WHERE tt.category = 'expense'
                   AND t.transaction_date >= ?
                   AND t.transaction_date < ?
-                GROUP BY t.type_id, COALESCE(t.owner_id, a.owner_id), a.currency
+                GROUP BY t.type_id, COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date
             """, (start_date.isoformat(), next_month_start))
             rows = cursor.fetchall()
 
-            # Load exchange rates once for efficient batch conversion
-            exchange_rates = self.get_exchange_rates_map()
+            # Rates read once: spending converts at the rate of its day, the
+            # budget amounts at today's.
+            rates = self.get_rate_book()
 
             # Group budgets by (type_id, owner_id) for currency lookup
             budget_currency_map = {(b['type_id'], b.get('owner_id')): b.get('currency', 'EUR') for b in budgets}
@@ -5736,15 +5580,15 @@ class FinanceDatabase:
 
                 # Convert to budget currency for owner-scoped bucket
                 budget_currency_owner = budget_currency_map.get((type_id, owner_id), display_currency)
-                converted_owner = self.convert_with_rates(amount, account_currency, budget_currency_owner, exchange_rates) \
-                    if account_currency != budget_currency_owner else amount
+                converted_owner = rates.convert(amount, account_currency, budget_currency_owner,
+                                                row['transaction_date'])
                 key = (type_id, owner_id)
                 actual_by_type_and_owner[key] = actual_by_type_and_owner.get(key, 0) + converted_owner
 
                 # Convert to budget currency for all-owners bucket
                 budget_currency_all = budget_currency_map.get((type_id, None), display_currency)
-                converted_all = self.convert_with_rates(amount, account_currency, budget_currency_all, exchange_rates) \
-                    if account_currency != budget_currency_all else amount
+                converted_all = rates.convert(amount, account_currency, budget_currency_all,
+                                              row['transaction_date'])
                 actual_by_type_all[type_id] = actual_by_type_all.get(type_id, 0) + converted_all
 
             # Compare budgets vs actual
@@ -5773,9 +5617,9 @@ class FinanceDatabase:
                 actual_display = actual
                 difference_display = difference
                 if budget_currency != display_currency:
-                    budget_display = self.convert_with_rates(budget_amount, budget_currency, display_currency, exchange_rates)
-                    actual_display = self.convert_with_rates(actual, budget_currency, display_currency, exchange_rates)
-                    difference_display = self.convert_with_rates(difference, budget_currency, display_currency, exchange_rates)
+                    budget_display = rates.convert(budget_amount, budget_currency, display_currency)
+                    actual_display = rates.convert(actual, budget_currency, display_currency)
+                    difference_display = rates.convert(difference, budget_currency, display_currency)
 
                 results.append({
                     'budget_id': budget['id'],
@@ -5799,70 +5643,6 @@ class FinanceDatabase:
                 'categories': results,
                 'display_currency': display_currency
             }
-
-    def get_income_vs_expenses_trend(self, start_date: str, end_date: str, group_by: str = 'month') -> Dict[str, Any]:
-        """Get income vs expenses trend over time.
-
-        All amounts are converted to the user's display currency for consistent
-        comparison across accounts with different currencies.
-        """
-        from datetime import datetime
-
-        # Get user's display currency
-        display_currency = self.get_preference('display_currency', 'EUR')
-
-        transactions = self.get_transactions({
-            'start_date': start_date,
-            'end_date': end_date
-        })
-
-        # Load exchange rates once for efficient batch conversion
-        exchange_rates = self.get_exchange_rates_map()
-
-        trends = {}
-
-        for t in transactions:
-            trans_date = datetime.fromisoformat(t['transaction_date'])
-
-            if group_by == 'month':
-                period_key = f"{trans_date.year}-{trans_date.month:02d}"
-            elif group_by == 'quarter':
-                quarter = (trans_date.month - 1) // 3 + 1
-                period_key = f"{trans_date.year}-Q{quarter}"
-            else:  # year
-                period_key = str(trans_date.year)
-
-            if period_key not in trends:
-                trends[period_key] = {'income': 0, 'expenses': 0, 'net': 0}
-
-            # Convert amount to display currency
-            account_currency = t.get('account_currency', 'EUR')
-            # Signed by category: a refund lowers expenses
-            amount = t['amount'] if t['category'] == 'income' else -t['amount']
-
-            if account_currency != display_currency:
-                amount = self.convert_with_rates(amount, account_currency, display_currency, exchange_rates)
-
-            if t['category'] == 'income':
-                trends[period_key]['income'] += amount
-            elif t['category'] == 'expense':
-                trends[period_key]['expenses'] += amount
-
-            trends[period_key]['net'] = trends[period_key]['income'] - trends[period_key]['expenses']
-
-        # Round all values
-        for period_key in trends:
-            trends[period_key]['income'] = round(trends[period_key]['income'], 2)
-            trends[period_key]['expenses'] = round(trends[period_key]['expenses'], 2)
-            trends[period_key]['net'] = round(trends[period_key]['net'], 2)
-
-        return {
-            'start_date': start_date,
-            'end_date': end_date,
-            'group_by': group_by,
-            'trends': trends,
-            'display_currency': display_currency
-        }
 
     def get_net_worth(self, as_of_date: str = None) -> Dict[str, Any]:
         """Calculate net worth as of a specific date, converted to dashboard currency."""
@@ -5991,7 +5771,7 @@ class FinanceDatabase:
         trend_data = []
         accounts = self.get_accounts(owner_id=owner_id)
         debts = self.debts_of_owner(owner_id, include_inactive=True)
-        rates = self.get_exchange_rates_map()
+        rates = self.get_rate_book()
         with self.db_connection(commit=False) as conn:
             cursor = conn.cursor()
             for calc_date in calculation_dates:
@@ -6014,7 +5794,7 @@ class FinanceDatabase:
         display_currency = self.get_preference('display_currency', 'EUR')
         accounts = self.get_accounts(owner_id=owner_id)
         debts = self.debts_of_owner(owner_id, include_inactive=True)
-        rates = self.get_exchange_rates_map()
+        rates = self.get_rate_book()
         with self.db_connection(commit=False) as conn:
             return self._net_worth_on(conn.cursor(), as_of, accounts, debts, display_currency, rates)
 
@@ -6027,10 +5807,11 @@ class FinanceDatabase:
         return debts
 
     def _net_worth_on(self, cursor, calc_date: str, accounts, debts, display_currency: str,
-                      rates: Dict[str, float]) -> Dict[str, float]:
-        """Assets (cash and investments), debts and net worth at the end of `calc_date`.
+                      rates: 'RateBook') -> Dict[str, float]:
+        """Assets (cash and investments), debts and net worth at the end of `calc_date`,
+        in the display currency at that date's rates: what it was worth then.
 
-        `rates` from get_exchange_rates_map, read once by the caller for every date."""
+        `rates` from get_rate_book, read once by the caller for every date."""
         total_cash = 0
         total_investments = 0
 
@@ -6091,8 +5872,8 @@ class FinanceDatabase:
                 for holding in holdings:
                     held = (holding['quantity'] or 0) * (holding['price'] or 0)
                     if held:
-                        total_investments += self.convert_with_rates(
-                            held, holding['currency'], display_currency, rates)
+                        total_investments += rates.convert(
+                            held, holding['currency'], display_currency, calc_date)
                 # One with no holdings, such as a gold account fed by transfers,
                 # is worth its ledger like any other account.
                 if holdings:
@@ -6125,7 +5906,7 @@ class FinanceDatabase:
             balance += cursor.fetchone()[0]
 
             # Convert to display currency
-            converted_balance = self.convert_with_rates(balance, account['currency'], display_currency, rates)
+            converted_balance = rates.convert(balance, account['currency'], display_currency, calc_date)
             if account.get('account_type') == 'investment':
                 total_investments += converted_balance
             else:
@@ -6161,7 +5942,7 @@ class FinanceDatabase:
             debt_balance = max(0, (debt.get('current_balance') or 0) + repaid_since)
             if debt_balance > 0:
                 debt_currency = debt.get('currency', 'EUR')
-                converted_debt = self.convert_with_rates(debt_balance, debt_currency, display_currency, rates)
+                converted_debt = rates.convert(debt_balance, debt_currency, display_currency, calc_date)
                 total_debts += converted_debt
 
         total_assets = total_cash + total_investments
@@ -7145,7 +6926,7 @@ class FinanceDatabase:
         """
         if not display_currency:
             display_currency = self.get_preference('display_currency', 'EUR')
-        exchange_rates = self.get_exchange_rates_map()
+        rates = self.get_rate_book()
 
         with self.db_connection(commit=False) as conn:
             cursor = conn.cursor()
@@ -7183,13 +6964,10 @@ class FinanceDatabase:
             cursor.execute(query, params)
             rows = [dict(row) for row in cursor.fetchall()]
 
-            # Convert each amount to the display currency
+            # Each amount in the display currency, at the rate of its day
             for row in rows:
                 acct_currency = row.pop('account_currency', 'EUR') or 'EUR'
-                if acct_currency != display_currency:
-                    row['amount'] = self.convert_with_rates(
-                        row['amount'], acct_currency, display_currency, exchange_rates
-                    )
+                row['amount'] = rates.convert(row['amount'], acct_currency, display_currency, row['date'])
 
             return rows
 
@@ -7254,26 +7032,3 @@ class FinanceDatabase:
                 }
                 for row in rows
             ]
-
-    def get_today_spending(self) -> float:
-        """Get total spending for today converted to the user's display currency."""
-        display_currency = self.get_preference('display_currency', 'EUR')
-        exchange_rates = self.get_exchange_rates_map()
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT ABS(t.amount) as amount, a.currency as account_currency
-                FROM transactions t
-                JOIN transaction_types tt ON t.type_id = tt.id
-                JOIN accounts a ON t.account_id = a.id
-                WHERE t.transaction_date = date('now')
-                AND tt.category = 'expense'
-            """)
-            rows = cursor.fetchall()
-            total = sum(
-                self.convert_with_rates(row['amount'], row['account_currency'] or 'EUR', display_currency, exchange_rates)
-                for row in rows
-            )
-            return float(total)
-    
-    

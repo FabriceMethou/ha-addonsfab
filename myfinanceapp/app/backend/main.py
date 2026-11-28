@@ -18,6 +18,7 @@ import jwt
 import os
 
 import price_refresh
+import exchange_rates
 from deps import lazy_db
 from alerts import AlertManager
 from categorizer import TransactionCategorizer
@@ -46,7 +47,7 @@ _redoc_url = "/redoc" if os.getenv("ENVIRONMENT", "production") != "production" 
 app = FastAPI(
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.17.1",
+    version="2.18.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -133,6 +134,9 @@ async def startup_event():
     threading.Thread(target=price_refresh.run_forever,
                      args=(lazy_db, investments.refresh_all_prices_now),
                      daemon=True, name="price-refresh").start()
+    # And the exchange rates, from the ECB.
+    threading.Thread(target=exchange_rates.run_forever, args=(lazy_db,),
+                     daemon=True, name="rate-refresh").start()
 
 @app.on_event("shutdown")
 async def shutdown_event():

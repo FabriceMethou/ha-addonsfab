@@ -254,6 +254,9 @@ export const currenciesAPI = {
       rate_to_eur: rateToEur,
       effective_date: effectiveDate,
     }),
+  // The daily rates from the European Central Bank
+  getRateStatus: () => api.get("/api/currencies/rates/status"),
+  refreshRates: () => api.post("/api/currencies/rates/refresh"),
 };
 
 // Accounts API

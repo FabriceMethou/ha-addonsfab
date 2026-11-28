@@ -725,24 +725,23 @@ def get_transaction_summary(
     # No limit/offset: the summary always covers every matching transaction
     transactions = db.get_transactions(filters=filters if filters else None)
 
-    # Load every exchange rate once instead of hitting the DB per transaction
-    rates = db.get_exchange_rates_map()
+    # Every rate read once, each row converted at the rate of its own date
+    rates = db.get_rate_book()
 
     # By category, signed: a refund lowers expenses; transfers count as neither.
     total_income = total_expense = 0.0
     for t in transactions:
         income, expense = income_and_expense(t.get('category'), t['amount'])
         if income or expense:
-            total_income += db.convert_with_rates(
-                income, t.get('account_currency', 'EUR'), display_currency, rates)
-            total_expense += db.convert_with_rates(
-                expense, t.get('account_currency', 'EUR'), display_currency, rates)
+            currency, day = t.get('account_currency', 'EUR'), t['transaction_date']
+            total_income += rates.convert(income, currency, display_currency, day)
+            total_expense += rates.convert(expense, currency, display_currency, day)
     net_change = total_income - total_expense
     # Every matching row, transfers included: the only total that means
     # anything for a list of transfers such as the investment views.
     total_amount = sum(
-        db.convert_with_rates(t['amount'], t.get('account_currency', 'EUR'),
-                              display_currency, rates)
+        rates.convert(t['amount'], t.get('account_currency', 'EUR'), display_currency,
+                      t['transaction_date'])
         for t in transactions
     )
 
@@ -773,6 +772,7 @@ def get_transaction_summary_by_owner(
             o.id as owner_id,
             o.name as owner_name,
             a.currency as account_currency,
+            t.transaction_date,
             -- By category, signed: a refund lowers expenses (see utils.income_and_expense)
             SUM(CASE WHEN tt.category = 'income' THEN t.amount ELSE 0 END) as income,
             SUM(CASE WHEN tt.category = 'expense' THEN -t.amount ELSE 0 END) as expense
@@ -791,7 +791,8 @@ def get_transaction_summary_by_owner(
         query += " AND t.transaction_date <= ?"
         params.append(end_date)
 
-    query += " GROUP BY o.id, o.name, a.currency"
+    # By day too: each day's amounts convert at that day's rate.
+    query += " GROUP BY o.id, o.name, a.currency, t.transaction_date"
 
     # Opened only around the query itself, not while the query string is being
     # assembled — and closed on every path, including an exception.
@@ -799,6 +800,7 @@ def get_transaction_summary_by_owner(
         rows = conn.execute(query, params).fetchall()
 
     # Aggregate by owner, converting currencies
+    rates = db.get_rate_book()
     owner_totals = {}
     for row in rows:
         owner_id = row['owner_id']
@@ -816,8 +818,9 @@ def get_transaction_summary_by_owner(
             }
 
         # Convert to display currency
-        owner_totals[owner_id]['income'] += db.convert_currency(income, account_currency, display_currency)
-        owner_totals[owner_id]['expense'] += db.convert_currency(expense, account_currency, display_currency)
+        day = row['transaction_date']
+        owner_totals[owner_id]['income'] += rates.convert(income, account_currency, display_currency, day)
+        owner_totals[owner_id]['expense'] += rates.convert(expense, account_currency, display_currency, day)
 
     return {
         "by_owner": list(owner_totals.values()),

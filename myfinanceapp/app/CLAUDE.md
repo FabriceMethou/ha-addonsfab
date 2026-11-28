@@ -99,6 +99,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `portfolio.py` — what investments did and are worth, for the Investments
   page, the dashboard and Reports. `price_refresh.py` — the daily price refresh
   (`auto_refresh_prices`); `price_history` holds prices by date.
+  `exchange_rates.py` — the daily ECB rates (`auto_refresh_rates`), through the
+  same once-a-day check.
 - `predictions.py` — next-month spending prediction (`SpendingPredictor`).
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
@@ -193,14 +195,23 @@ pointing at it, on any account, never more than the expense in total. They
 lower that category's spending in the month they arrive, and keep the
 expense's owner.
 
-**Currencies.** Seeded EUR, SEK and DKK; others are added by the user. Rates
-are `exchange_rate_to_eur`; an unknown currency converts 1:1. Reports convert
-at today's rate (the history in `exchange_rate_history` is recorded, and
-`convert_at_date` exists, but reports do not use it yet). **In a loop, read the
-rates once** (`get_exchange_rates_map` + `convert_with_rates`, or `_converter`
-in `api/reports.py`): `convert_currency` opens a connection per amount, which
-made reports slower with every year of history. The display currency is the
-`display_currency` preference.
+**Currencies.** Seeded EUR, SEK and DKK; others are added by the user. A rate
+is EUR per unit (`exchange_rate_to_eur`, today's) and `exchange_rate_history`
+holds one per date. `exchange_rates.py` fills that history daily from the
+European Central Bank (api.frankfurter.dev, quoted per euro, stored inverted;
+`source` = `ecb`) from before the first transaction on. A currency the ECB does
+not publish keeps its typed rate (`manual`).
+- **A flow converts at its own date, a balance at today's rate.** Every income,
+  expense, refund, investment flow and budget actual goes through
+  `RateBook.convert(amount, from, to, on=transaction_date)` (weekend: the last
+  working day; before the history: its oldest rate). Balances, net worth now
+  and debts pass no date. Each net worth trend point uses its own date's rates.
+- **Read the rates once per request:** `db.get_rate_book()` (or `_converter`
+  in `api/reports.py`). `convert_currency` opens a connection per amount, which
+  made reports slower with every year of history.
+- A currency with no rate counts 1:1 with a logged warning; one used by an
+  account cannot be switched off. The display currency is the
+  `display_currency` preference.
 
 **Recipients** are text on each row (`destinataire`); the `recipients` table is
 a catalogue on top, unique case-insensitively. Rows written by transfers,
@@ -238,7 +249,8 @@ ones to know:
   `test_debt_payments.py`, `test_subcategory_required.py`: the money rules above.
 - `test_release_2_*.py`: what each review release fixed, through the API.
 - `test_backup_restore.py`, `test_sign_in_security.py`,
-  `test_report_conversions.py`, `test_exchange_rate_history.py`.
+  `test_report_conversions.py`, `test_exchange_rates.py` (with a fake ECB: the
+  tests never touch the network), `test_exchange_rate_history.py`.
 - `../frontend/e2e/`: Playwright flows on invented data.
 
 ## Debug settings
