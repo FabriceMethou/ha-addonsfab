@@ -324,6 +324,8 @@ When deleting investment transactions, the system:
 
 **Locked rows**: rows written by a loan payment or a trade (`_linked_row_lock` in `database.py`) refuse changes to `_LOCKED_ROW_COLUMNS` and deletion through `update_transaction` / `delete_transaction`. Their own paths (`delete_debt_payment`, the investment transaction methods) write directly.
 
+**The two rows of a transfer**: the sending row is written first, so it has the lower id; the list reports `transfer_side` ('sending' / 'receiving'). The receiving row is edited through its sending row (`_receiving_side_lock` refuses its `_LOCKED_ROW_COLUMNS`; deleting it still removes both). Editing it as if it were the transfer used to turn the transfer round; the Data check repair `reversed_transfers` turns such pairs back.
+
 ## Core Database Tables
 
 Key tables for reference when implementing features:
@@ -438,6 +440,7 @@ The suite lives in `app/tests/` and covers the money paths specifically:
 - `test_referential_integrity.py` — foreign keys and cascades as actually enforced
 - `test_exchange_rate_history.py` — conversion at the transaction's own date
 - `test_release_2_11_1.py` — loans, locked rows and refunds through the real API routes, using the `api` fixture in `conftest.py`
+- `test_transfer_sides.py` — editing either row of a transfer, and the repair for transfers booked the other way round
 - `frontend/e2e/` — Playwright against the real API on invented data: `cd frontend && npm run test:e2e` (uses the installed Chrome, and `.venv-dev`)
 
 Any change touching balances must keep these green. They exist because the

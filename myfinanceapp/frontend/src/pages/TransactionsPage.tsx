@@ -275,6 +275,25 @@ export default function TransactionsPage() {
 
   const { openAdd, openEdit } = useTransactionDialog();
 
+  // The receiving row of a transfer is edited through its sending row, where
+  // the transfer was entered: editing it on its own turned the transfer round.
+  const editTransaction = async (transaction: any) => {
+    if (transaction.transfer_side !== "receiving") {
+      openEdit(transaction);
+      return;
+    }
+    try {
+      const response = await transactionsAPI.getById(
+        transaction.linked_transfer_id,
+      );
+      openEdit(response.data);
+    } catch (error: any) {
+      toast.error(
+        `Could not open the transfer: ${error.response?.data?.detail || error.message}`,
+      );
+    }
+  };
+
   // The shared window, already on this expense.
   const recordRefund = (expense: any) =>
     openAdd({
@@ -1282,10 +1301,17 @@ export default function TransactionsPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => openEdit(transaction)}
+                      onClick={() => editTransaction(transaction)}
+                      title={
+                        transaction.transfer_side === "receiving"
+                          ? `Opens the transfer as entered from ${transaction.transfer_account_name}`
+                          : undefined
+                      }
                     >
                       <Edit2 className="w-4 h-4 mr-2" />
-                      Edit
+                      {transaction.transfer_side === "receiving"
+                        ? "Edit transfer"
+                        : "Edit"}
                     </Button>
                     <Button
                       size="sm"

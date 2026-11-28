@@ -23,6 +23,8 @@ interface Repair {
   title: string;
   detail: string;
   count: number;
+  /** What the repair applies to, when it lists them before changing anything. */
+  items: string[];
 }
 
 interface DataCheckReport {
@@ -91,6 +93,13 @@ export default function DataCheck() {
                 {repair.title} ({repair.count})
               </h3>
               <p className="text-sm text-foreground-muted mt-1">{repair.detail}</p>
+              {repair.items?.length > 0 && (
+                <ul className="mt-3 space-y-1 text-sm text-foreground list-disc pl-5">
+                  {repair.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              )}
               {repair.id === "balances" && (
                 <ul className="mt-3 space-y-1 text-sm text-foreground">
                   {data.balances.map((b) => (

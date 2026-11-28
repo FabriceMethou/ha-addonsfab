@@ -294,6 +294,61 @@ def repair_refund_owners(db) -> int:
     return len(refunds)
 
 
+#: Transfers whose two rows say the money went the other way. The sending row is
+#: written first, so it has the lower id and a negative amount. Editing the
+#: receiving row used to turn the pair round (fixed in 2.16.1); nothing else
+#: makes the sending row positive.
+_REVERSED_TRANSFERS = """
+    SELECT s.id AS sending_id, r.id AS receiving_id, s.transaction_date,
+           s.amount AS sending_amount, s.transfer_amount AS sending_transfer_amount,
+           s.confirmed AS sending_confirmed, COALESCE(s.is_historical, 0) AS sending_historical,
+           s.account_id AS sending_account, sa.name AS sending_name, sa.currency AS sending_currency,
+           r.amount AS receiving_amount, r.transfer_amount AS receiving_transfer_amount,
+           r.confirmed AS receiving_confirmed, COALESCE(r.is_historical, 0) AS receiving_historical,
+           r.account_id AS receiving_account, ra.name AS receiving_name, ra.currency AS receiving_currency
+      FROM transactions s
+      JOIN transactions r ON r.id = s.linked_transfer_id AND r.linked_transfer_id = s.id
+      JOIN accounts sa ON sa.id = s.account_id
+      JOIN accounts ra ON ra.id = r.account_id
+     WHERE s.id < r.id AND s.amount > 0 AND r.amount < 0
+     ORDER BY s.transaction_date, s.id
+"""
+
+
+def find_reversed_transfers(db) -> List[Dict[str, Any]]:
+    with db.db_connection(commit=False) as conn:
+        return _rows(conn, _REVERSED_TRANSFERS)
+
+
+def describe_reversed_transfer(t: Dict[str, Any]) -> str:
+    return (f"{t['transaction_date']}: {abs(t['sending_amount']):.2f} {t['sending_currency']} "
+            f"from {t['sending_name']} to {t['receiving_name']}, booked the other way round")
+
+
+def repair_reversed_transfers(db) -> int:
+    """Turn each pair back: money leaves the sending account, arrives in the other.
+
+    The amounts stay as they are, by size; only their signs change, and each
+    balance moves by twice the amount. A cross-currency pair also realigns the
+    amount each row records for the other side, which the edit left behind.
+    """
+    transfers = find_reversed_transfers(db)
+    with db.db_connection(commit=True) as conn:
+        for t in transfers:
+            sent, received = abs(t['sending_amount']), abs(t['receiving_amount'])
+            conn.execute("UPDATE transactions SET amount = ?, transfer_amount = ? WHERE id = ?",
+                         (-sent, received if t['sending_transfer_amount'] is not None else None,
+                          t['sending_id']))
+            conn.execute("UPDATE transactions SET amount = ?, transfer_amount = ? WHERE id = ?",
+                         (received, sent if t['receiving_transfer_amount'] is not None else None,
+                          t['receiving_id']))
+            for prefix, change in (('sending', -2 * sent), ('receiving', 2 * received)):
+                if t[f'{prefix}_confirmed'] and not t[f'{prefix}_historical']:
+                    conn.execute("UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?",
+                                 (change, t[f'{prefix}_account']))
+    return len(transfers)
+
+
 #: Tables whose rows carry no money and no position, so can go when their parent has.
 _DISPOSABLE_TABLES = {'login_history', 'balance_validations'}
 
@@ -339,8 +394,18 @@ def repair_dead_rows(db) -> int:
         conn.close()
 
 
-#: id -> (title, what it does, how many it applies to, the repair)
+#: id -> (title, what it does, how many it applies to, the repair; optionally
+#: the items it applies to, listed before anything is changed)
 REPAIRS: Dict[str, Dict[str, Any]] = {
+    'reversed_transfers': {
+        'title': 'Transfers booked the other way round',
+        'detail': 'Editing the receiving side of a transfer turned it round. This turns each one '
+                  'back, so the money leaves the account it was sent from. Check the balances '
+                  'with your bank first.',
+        'count': lambda db: len(find_reversed_transfers(db)),
+        'items': lambda db: [describe_reversed_transfer(t) for t in find_reversed_transfers(db)],
+        'apply': repair_reversed_transfers,
+    },
     'balances': {
         'title': 'Balances that disagree with their transactions',
         'detail': 'Rebuilds every balance from its transactions, including rows wrongly marked as dated '
@@ -390,7 +455,8 @@ def data_check(db) -> Dict[str, Any]:
     return {
         'problems': problems,
         'balances': db.verify_balances(),
-        'repairs': [{'id': key, 'title': r['title'], 'detail': r['detail'], 'count': r['count'](db)}
+        'repairs': [{'id': key, 'title': r['title'], 'detail': r['detail'], 'count': r['count'](db),
+                     'items': r['items'](db) if 'items' in r else []}
                     for key, r in REPAIRS.items()],
     }
 

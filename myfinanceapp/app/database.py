@@ -3584,6 +3584,13 @@ class FinanceDatabase:
                            WHEN t.refund_of_id IS NOT NULL THEN 'refund'
                            WHEN t.linked_transfer_id IS NOT NULL OR COALESCE(t.is_transfer, 0) = 1 THEN 'transfer'
                        END as origin,
+                       -- The sending row of a transfer is written first, so it
+                       -- has the lower id; the receiving row is edited from it.
+                       CASE
+                           WHEN t.linked_transfer_id IS NULL THEN NULL
+                           WHEN t.linked_transfer_id < t.id THEN 'receiving'
+                           ELSE 'sending'
+                       END as transfer_side,
                        COALESCE(ot.name, o.name) as owner_name,
                        ta.name as transfer_account_name, ta.account_type as transfer_account_type,
                        tb.name as transfer_bank_name
@@ -3712,6 +3719,13 @@ class FinanceDatabase:
                            WHEN t.refund_of_id IS NOT NULL THEN 'refund'
                            WHEN t.linked_transfer_id IS NOT NULL OR COALESCE(t.is_transfer, 0) = 1 THEN 'transfer'
                        END as origin,
+                       -- The sending row of a transfer is written first, so it
+                       -- has the lower id; the receiving row is edited from it.
+                       CASE
+                           WHEN t.linked_transfer_id IS NULL THEN NULL
+                           WHEN t.linked_transfer_id < t.id THEN 'receiving'
+                           ELSE 'sending'
+                       END as transfer_side,
                        COALESCE(ot.name, o.name) as owner_name,
                        ta.name as transfer_account_name, ta.account_type as transfer_account_type,
                        tb.name as transfer_bank_name
@@ -3754,6 +3768,26 @@ class FinanceDatabase:
         if trade:
             return {'part_of': f'a {trade["symbol"]} trade',
                     'remedy': "Change the trade on the Investments page."}
+        return None
+
+    def _receiving_side_lock(self, cursor, transaction_id: int) -> Optional[Dict[str, str]]:
+        """The lock on the receiving row of a transfer, edited from its sending row.
+
+        The two rows of a transfer point at each other, and the sending row is
+        always written first, so it has the lower id. Editing the receiving row
+        as if it were the transfer turned the transfer round: its amount became
+        negative, and keeping the other row in step made the sending one
+        positive. Deleting it stays allowed: that removes both sides correctly.
+        """
+        sender = cursor.execute("""
+            SELECT a.name FROM transactions r
+              JOIN transactions s ON s.id = r.linked_transfer_id
+              JOIN accounts a ON a.id = s.account_id
+             WHERE r.id = ? AND s.id < r.id
+        """, (transaction_id,)).fetchone()
+        if sender:
+            return {'part_of': f'a transfer from "{sender["name"]}"',
+                    'remedy': "Edit the transfer from that account, where it was entered."}
         return None
 
     @staticmethod
@@ -3808,7 +3842,8 @@ class FinanceDatabase:
             return False
 
         # The edit form sends every field back, so only a real change is refused.
-        lock = self._linked_row_lock(cursor, transaction_id)
+        lock = (self._linked_row_lock(cursor, transaction_id)
+                or self._receiving_side_lock(cursor, transaction_id))
         if lock:
             changed = [k for k, v in updates.items() if k in _LOCKED_ROW_COLUMNS
                        and not self._same_locked_value(k, old_transaction.get(k), v)]
@@ -3830,6 +3865,16 @@ class FinanceDatabase:
                 updates['destinataire'] = normalise_recipient(updates['destinataire'])
             else:
                 updates['destinataire'] = self._recipient_spelling(cursor, updates['destinataire'])
+
+        # A locked row keeps the columns that move money (checked above), so no
+        # balance changes: write the rest and stop. Going on would run the
+        # transfer sync below, which from a receiving row rewrites the sending
+        # one and turns the transfer round.
+        if lock:
+            cursor.execute(
+                f"UPDATE transactions SET {', '.join(f'{k} = ?' for k in updates)} WHERE id = ?",
+                list(updates.values()) + [transaction_id])
+            return True
 
         # Refunds: a refund keeps the category of the expense it pays back and
         # stays within it; an expense keeps covering the refunds made on it.

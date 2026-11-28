@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.1
+
+**Editing a transfer no longer turns it round**
+- Editing the receiving side of a transfer (the row on the account the money went to) turned the whole transfer round, even when only its description changed: the money then left the account it was sent to, and both balances were off by twice the amount
+- On the receiving side, the button now reads **Edit transfer** and opens the transfer as it was entered, from the account that sent the money. Changing its amount, account, date or category from the receiving side is refused; deleting it still removes both sides
+- **Data check › Transfers booked the other way round** lists the transfers this already happened to, and turns them back after taking a backup. Check the balances with your bank first. On a cross-currency transfer each side keeps its own amount
+
 ## 2.16.0
 
 **Investments page**
