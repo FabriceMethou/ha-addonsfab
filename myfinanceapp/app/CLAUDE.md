@@ -285,6 +285,9 @@ The system uses a **hybrid approach** for account balance tracking:
 - Recalculates by summing all confirmed transactions: `SELECT SUM(amount) FROM transactions WHERE account_id = ? AND confirmed = 1`
 - Script available: `python3 scripts/recalculate_balances.py [--dry-run]`
 
+### Editing an Account
+`update_account` never sets `balance` (the API drops it: the edit form sends back the value it loaded). A new `opening_balance` or `opening_date` rebuilds that account from its ledger (`_rebuild_account_balance`, which also re-flags historical rows); the `currency` cannot change once the account has transactions (`_ACCOUNT_USE`, also returned as `transaction_count`).
+
 ### Transaction Amount Sign Conventions
 **Critical**: Transaction amounts are stored with their sign in the database:
 - **Expenses**: Negative amounts (e.g., -50.00)
@@ -441,6 +444,7 @@ The suite lives in `app/tests/` and covers the money paths specifically:
 - `test_exchange_rate_history.py` — conversion at the transaction's own date
 - `test_release_2_11_1.py` — loans, locked rows and refunds through the real API routes, using the `api` fixture in `conftest.py`
 - `test_transfer_sides.py` — editing either row of a transfer, and the repair for transfers booked the other way round
+- `test_account_edits.py` — account edits keep the balance, fix the currency, and rebuild after an opening change
 - `frontend/e2e/` — Playwright against the real API on invented data: `cd frontend && npm run test:e2e` (uses the installed Chrome, and `.venv-dev`)
 
 Any change touching balances must keep these green. They exist because the

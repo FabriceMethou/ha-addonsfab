@@ -142,8 +142,15 @@ def update_account(
                 detail="Account name cannot be empty"
             )
 
+    # The balance comes from the transactions; the edit form sends back the one
+    # it loaded, which may be out of date by now. It is set only on creation.
+    update_data.pop('balance', None)
+
     if update_data:
-        success = db.update_account(account_id, update_data)
+        try:
+            success = db.update_account(account_id, update_data)
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
         if not success:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

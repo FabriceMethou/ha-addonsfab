@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.16.3
+
+**Editing an account no longer changes its balance**
+- Saving an account wrote back the balance the edit window had loaded. A transaction added while the window was open (by the other person, for example) then disappeared from the balance. The balance is now read-only when editing: it comes from the opening balance and the transactions
+- The **currency** of an account cannot change once it has transactions: they are amounts in that currency, and changing it silently re-read every one of them
+- Changing the **opening balance** or the **opening date** now recalculates the balance from the transactions. Transactions dated before the opening date count as covered by the opening balance
+- Editing an account that has no bank works again
+
 ## 2.16.2
 
 **The spending prediction is about 60 times faster**

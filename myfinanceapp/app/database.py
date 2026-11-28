@@ -75,6 +75,12 @@ _CATEGORY_OF_T = "(SELECT category FROM transaction_types WHERE id = t.type_id)"
 
 #: Investment accounts with no holdings, such as a gold account fed by
 #: transfers. There is no portfolio to price, so their balance is their ledger.
+#: How many transactions are in an account `a`, its own rows and the old
+#: single-row transfers into it, plus its holdings: what its currency is fixed by.
+_ACCOUNT_USE = """(
+    (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id OR t.transfer_account_id = a.id)
+    + (SELECT COUNT(*) FROM investment_holdings h WHERE h.account_id = a.id))"""
+
 _HOLDINGLESS_INVESTMENT_ACCOUNTS = """
     SELECT a.id FROM accounts a
      WHERE a.account_type = 'investment'
@@ -1775,8 +1781,9 @@ class FinanceDatabase:
             cursor = conn.cursor()
         
             if owner_id:
-                cursor.execute("""
-                    SELECT a.*, b.name as bank_name, o.name as owner_name
+                cursor.execute(f"""
+                    SELECT a.*, b.name as bank_name, o.name as owner_name,
+                           {_ACCOUNT_USE} AS transaction_count
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id
@@ -1784,8 +1791,9 @@ class FinanceDatabase:
                     ORDER BY a.name
                 """, (owner_id,))
             else:
-                cursor.execute("""
-                    SELECT a.*, b.name as bank_name, o.name as owner_name
+                cursor.execute(f"""
+                    SELECT a.*, b.name as bank_name, o.name as owner_name,
+                           {_ACCOUNT_USE} AS transaction_count
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id
@@ -1867,28 +1875,74 @@ class FinanceDatabase:
             return account_id
 
     def update_account(self, account_id: int, updates: Dict[str, Any]) -> bool:
-        """
-        Update an existing account.
+        """Update an existing account.
 
-        Args:
-            account_id: ID of the account to update
-            updates: Dictionary of column names and new values
-
-        Returns:
-            True if account was updated, False otherwise
+        The balance is not one of the columns: it is the opening balance plus
+        the transactions, kept up to date by every transaction write. Setting it
+        here wrote back whatever the edit form had loaded, undoing anything
+        saved in between. The currency cannot change once the account has
+        transactions, which are amounts in it. A new opening date or balance
+        changes what the balance should be, so the account is worked out again
+        from its ledger.
 
         Raises:
-            ValueError: If invalid column names are provided
-            DatabaseError: If update fails
+            ValueError: on a column that cannot be set, or a currency in use
         """
-        # Whitelist of allowed columns to prevent SQL injection
         ALLOWED_COLUMNS = {
             'name', 'account_type', 'currency', 'bank_id',
-            'owner_id', 'opening_date', 'balance', 'opening_balance',
-            'linked_account_id'
+            'owner_id', 'opening_date', 'opening_balance', 'linked_account_id'
         }
+        invalid = set(updates) - ALLOWED_COLUMNS
+        if invalid:
+            raise ValueError(f"Invalid columns for accounts update: {invalid}")
+        if not updates:
+            return False
 
-        return self._safe_update('accounts', account_id, updates, ALLOWED_COLUMNS)
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            current = cursor.execute(
+                f"SELECT a.*, {_ACCOUNT_USE} AS used FROM accounts a WHERE a.id = ?",
+                (account_id,)).fetchone()
+            if not current:
+                return False
+            if updates.get('currency', current['currency']) != current['currency'] and current['used']:
+                raise ValueError(
+                    f"This account already has transactions in {current['currency']}: "
+                    f"its currency cannot change")
+
+            cursor.execute(
+                f"UPDATE accounts SET {', '.join(f'{k} = ?' for k in updates)} WHERE id = ?",
+                list(updates.values()) + [account_id])
+            if any(k in updates and updates[k] != current[k]
+                   for k in ('opening_date', 'opening_balance')):
+                self._rebuild_account_balance(cursor, account_id)
+        logger.info(f"Updated accounts {account_id}: {list(updates)}")
+        return True
+
+    def _rebuild_account_balance(self, cursor, account_id: int) -> None:
+        """One account's balance worked out again from its ledger.
+
+        Rows dated before the opening date are flagged historical (left out of
+        the balance, which the opening balance already covers) and the others
+        unflagged, so the flags agree with the new date. An investment account
+        with holdings keeps its market value.
+        """
+        cursor.execute("""
+            UPDATE transactions
+               SET is_historical = CASE
+                       WHEN transaction_date < (SELECT opening_date FROM accounts WHERE id = ?)
+                       THEN 1 ELSE 0 END
+             WHERE account_id = ?
+        """, (account_id, account_id))
+        account_type = cursor.execute(
+            "SELECT account_type FROM accounts WHERE id = ?", (account_id,)).fetchone()[0]
+        if account_type == 'investment':
+            self._sync_investment_account_balance(cursor, account_id)
+        else:
+            cursor.execute(f"""
+                UPDATE accounts SET balance = (SELECT {_REBUILT_BALANCE} FROM accounts a WHERE a.id = ?)
+                 WHERE id = ?
+            """, (account_id, account_id))
 
     def delete_account(self, account_id: int) -> bool:
         """Delete an account if it has no transactions."""

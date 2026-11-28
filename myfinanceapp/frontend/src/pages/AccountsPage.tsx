@@ -140,6 +140,8 @@ export default function AccountsPage() {
   const [bankDialog, setBankDialog] = useState(false);
   const [ownerDialog, setOwnerDialog] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
+  // An account's currency is fixed once it holds transactions in it.
+  const currencyFixed = !!editingItem && editingItem.transaction_count > 0;
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
   const [validationDialog, setValidationDialog] = useState(false);
   const [validatingAccount, setValidatingAccount] = useState<any>(null);
@@ -351,7 +353,7 @@ export default function AccountsPage() {
     setEditingItem(account);
     resetAccountForm({
       name: account.name || "",
-      bank_id: account.bank_id.toString(),
+      bank_id: account.bank_id?.toString() || "",
       owner_id: account.owner_id.toString(),
       account_type: account.account_type,
       balance: account.balance.toString(),
@@ -371,9 +373,11 @@ export default function AccountsPage() {
       bank_id: parseInt(formData.bank_id),
       owner_id: parseInt(formData.owner_id),
       account_type: formData.account_type,
-      balance: parseFloat(formData.balance),
       currency: formData.currency,
     };
+    // The balance is set when the account is created; after that it comes from
+    // the opening balance and the transactions (the server ignores it on edit).
+    if (!editingItem) data.balance = parseFloat(formData.balance);
 
     if (formData.opening_date) data.opening_date = formData.opening_date;
     if (formData.opening_balance)
@@ -1356,12 +1360,21 @@ export default function AccountsPage() {
                 label="Currency"
                 error={accountErrors.currency?.message}
                 required
+                helperText={
+                  currencyFixed
+                    ? "Fixed: the account already has transactions in it"
+                    : undefined
+                }
               >
                 <Controller
                   name="currency"
                   control={accountControl}
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={currencyFixed}
+                    >
                       <SelectTrigger>
                         <SelectValue placeholder="Select currency" />
                       </SelectTrigger>
@@ -1382,9 +1395,11 @@ export default function AccountsPage() {
                 error={accountErrors.balance?.message}
                 required
                 helperText={
-                  accountFormValues.account_type !== "investment"
-                    ? "Limited to 2 decimal places"
-                    : undefined
+                  editingItem
+                    ? "Comes from the opening balance and the transactions"
+                    : accountFormValues.account_type !== "investment"
+                      ? "Limited to 2 decimal places"
+                      : undefined
                 }
               >
                 <Input
@@ -1394,6 +1409,9 @@ export default function AccountsPage() {
                       ? "any"
                       : "0.01"
                   }
+                  // Read-only rather than disabled: the form still needs its value.
+                  readOnly={!!editingItem}
+                  className={editingItem ? "opacity-60 cursor-not-allowed" : undefined}
                   {...accountRegister("balance")}
                   onBlur={() => handleBalanceBlur("balance")}
                 />
@@ -1401,6 +1419,11 @@ export default function AccountsPage() {
               <FormField
                 label="Opening Balance"
                 error={accountErrors.opening_balance?.message}
+                helperText={
+                  editingItem
+                    ? "Changing it, or the opening date, recalculates the balance"
+                    : undefined
+                }
               >
                 <Input
                   type="number"
