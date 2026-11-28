@@ -23,6 +23,7 @@ error, not a formula, is what the dashboard shows.
 """
 from calendar import monthrange
 from datetime import date
+from statistics import median
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -73,6 +74,7 @@ class SpendingPredictor:
             self.df['date'] = pd.to_datetime(self.df[date_column])
 
         self.expenses = self._prepare_expenses()
+        self._household_forecasts: Dict[pd.Period, Dict] = {}
         self.first_month = self.expenses['month'].min() if not self.expenses.empty else None
 
     # ------------------------------------------------------------------
@@ -160,7 +162,11 @@ class SpendingPredictor:
         `expenses` narrows the forecast to a subset, such as one owner's.
         """
         if expenses is None:
-            expenses = self.expenses
+            # The household forecast of a month is asked for more than once in
+            # a request (the forecast and its category breakdown).
+            if target not in self._household_forecasts:
+                self._household_forecasts[target] = self._forecast(target, self.expenses)
+            return self._household_forecasts[target]
         cutoff = min(target, self.current_month)
         history = expenses[expenses['month'] < cutoff]
 
@@ -227,25 +233,38 @@ class SpendingPredictor:
         window = [cutoff - k for k in range(self.RECURRING_WINDOW, 0, -1)
                   if cutoff - k >= self.first_month]
 
-        for (payee, category), group in history.groupby(['payee', 'category']):
-            per_month = group.groupby('month').agg(
-                spending=('spending', 'sum'), count=('spending', 'size'), day=('day', 'median'))
-            per_month = per_month[per_month['spending'] > 0]
-            if per_month.empty or per_month['count'].median() > 1:
+        # One aggregation for every recipient at once; the rules below then run
+        # on plain lists. Aggregating each recipient separately cost about 3 ms
+        # apiece, times every recipient, times every forecast in a request.
+        per_month = (history.groupby(['payee', 'category', 'month'])
+                     .agg(spending=('spending', 'sum'), count=('spending', 'size'),
+                          day=('day', 'median')))
+        per_month = per_month[per_month['spending'] > 0]
+        recipients: Dict[Tuple[str, str], List[Tuple[pd.Period, float, int, float]]] = {}
+        for (payee, category, month), spending, count, day in zip(
+                per_month.index, per_month['spending'], per_month['count'], per_month['day']):
+            recipients.setdefault((payee, category), []).append(
+                (month, float(spending), int(count), float(day)))
+
+        for (payee, category), months in recipients.items():
+            if median(count for _, _, count, _ in months) > 1:
                 continue
-            paid = list(per_month.index)
+            paid = [month for month, _, _, _ in months]
+            spending = {month: amount for month, amount, _, _ in months}
+            days = {month: day for month, _, _, day in months}
 
             # Monthly: nearly every recent month, still being paid.
             considered = [m for m in window if m >= paid[0]]
-            present = [m for m in considered if m in per_month.index]
+            present = [m for m in considered if m in spending]
             if (len(present) >= self.RECURRING_MIN_MONTHS
                     and len(present) >= len(considered) - 1
                     and present[-1] >= cutoff - 2):
-                recent = per_month.loc[present[-3:]]
-                amount = float(recent['spending'].median())
-                if self._steady(recent['spending'], amount):
+                recent = present[-3:]
+                amount = float(median(spending[m] for m in recent))
+                if self._steady([spending[m] for m in recent], amount):
                     monthly.append({'payee': payee, 'category': category, 'amount': amount,
-                                    'day': int(round(recent['day'].median())), 'kind': 'monthly'})
+                                    'day': int(round(median(days[m] for m in recent))),
+                                    'kind': 'monthly'})
                     continue
 
             # Periodic: a steady gap of about a quarter or a year.
@@ -253,16 +272,16 @@ class SpendingPredictor:
                 gaps = [(later - earlier).n for earlier, later in zip(paid, paid[1:])]
                 for period, kind in self.PERIODS.items():
                     if all(abs(gap - period) <= 1 for gap in gaps):
-                        last = per_month.iloc[-1]
-                        amount = float(last['spending'])
-                        if self._steady(per_month['spending'], float(per_month['spending'].median())):
+                        amounts = [spending[m] for m in paid]
+                        if self._steady(amounts, float(median(amounts))):
                             periodic.append({'payee': payee, 'category': category,
-                                             'amount': amount, 'day': int(round(last['day'])),
+                                             'amount': spending[paid[-1]],
+                                             'day': int(round(days[paid[-1]])),
                                              'kind': kind, 'due_month': paid[-1] + period})
                         break
         return monthly, periodic
 
-    def _steady(self, amounts: pd.Series, reference: float) -> bool:
+    def _steady(self, amounts, reference: float) -> bool:
         return reference > 0 and all(
             abs(float(a) - reference) <= self.AMOUNT_TOLERANCE * reference for a in amounts)
 

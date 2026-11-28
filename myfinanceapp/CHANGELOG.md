@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.2
+
+**The spending prediction is about 60 times faster**
+- The next-month prediction on the dashboard took around 10 seconds with a year of transactions, on every visit and after every save. It now takes a fraction of a second
+- The figures are exactly the same: the bills are found the same way, only in one pass over your transactions instead of one per recipient
+
 ## 2.16.1
 
 **Editing a transfer no longer turns it round**
