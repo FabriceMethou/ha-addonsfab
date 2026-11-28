@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.16.4
+
+**Reconcile: money arriving by transfer is booked the right way round**
+- On the Reconcile page, a bank line for money **received** by transfer was booked as money leaving the account, so both accounts ended up off by twice the amount. For an incoming line the window now asks **From Account** (where the money came from) and records the transfer from there. Between two currencies, each account keeps its own amount
+
+**A transfer always has its other account**
+- A transfer saved without the account on the other side left the money nowhere: it left one account and counted neither as spending nor anywhere else. The account is now required, and it must be a different account. Between accounts in two currencies, the amount in the other currency is required too
+
+**Data check: transactions before the opening date**
+- **Transactions before the opening date that still count when edited** finds rows dated before their account opened that were never marked as such (an opening date set after they were entered). The balance already leaves them out, but editing or deleting one would have changed it. The repair marks them; no balance changes
+
 ## 2.16.3
 
 **Editing an account no longer changes its balance**

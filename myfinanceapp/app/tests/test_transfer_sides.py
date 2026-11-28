@@ -179,3 +179,18 @@ def test_a_transfer_entered_the_other_way_is_not_reversed(api):
         "subtype_id": subtype_id, "description": "", "destinataire": "",
         "transfer_account_id": checking})
     assert reversed_repair(api)["count"] == 0
+
+
+# ── a transfer needs its other side ──────────────────────────────────────────
+
+def test_a_transfer_without_the_other_account_is_refused(api):
+    db = api.db
+    checking = add_account(db, "Checking", 1000.0)
+    type_id, subtype_id = transfer_type(db)
+    base = {"account_id": checking, "date": "2026-11-03", "amount": 100, "type_id": type_id,
+            "subtype_id": subtype_id, "description": "", "destinataire": ""}
+    nowhere = api.post("/api/transactions/", json=base)
+    to_itself = api.post("/api/transactions/", json={**base, "transfer_account_id": checking})
+    assert (nowhere.status_code, nowhere.json()["detail"]) == (400, "Choose the account the money goes to")
+    assert (to_itself.status_code, to_itself.json()["detail"]) == (400, "A transfer goes to another account")
+    assert balances(db) == {"Checking": 1000.0}

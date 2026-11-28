@@ -111,3 +111,34 @@ def test_a_new_opening_date_leaves_earlier_rows_to_the_opening_balance(api):
     api.put(f"/api/accounts/{card}", json=form(account(api, card), opening_date="2026-01-01"))
     assert account(api, card)["balance"] == 930.0
     assert api.db.verify_balances() == []
+
+
+# ── rows dated before the opening date ───────────────────────────────────────
+
+def test_rows_before_the_opening_date_are_flagged_by_the_data_check(api):
+    """Found in real data: 45 rows from 2025 on accounts opened 29 Dec 2025, unflagged.
+
+    The balance already leaves them out, by date; deleting one moved it anyway.
+    """
+    db = api.db
+    card = add_account(db, opening_date="2026-02-01")
+    spend(api, card, 30, date="2026-03-01")                # 970
+    type_id, subtype_id = expense_type(db)
+    with db.db_connection(commit=True) as conn:            # as an opening date set later left it
+        early = conn.execute("""
+            INSERT INTO transactions (account_id, transaction_date, amount, currency, description,
+                                      destinataire, type_id, subtype_id, confirmed, is_historical)
+            VALUES (?, '2026-01-10', -50, 'EUR', '', 'Shop', ?, ?, 1, 0)
+        """, (card, type_id, subtype_id)).lastrowid
+    assert db.verify_balances() == [] and account(api, card)["balance"] == 970.0
+
+    report = api.get("/api/settings/data-check").json()
+    repair = next(r for r in report["repairs"] if r["id"] == "unflagged_before_opening")
+    assert repair["count"] == 1
+    assert repair["items"] == ["Card: 1 transaction from 2026-01-10 to 2026-01-10, opened 2026-02-01"]
+
+    api.post("/api/settings/data-check/repair", json={"repair": "unflagged_before_opening"})
+    assert account(api, card)["balance"] == 970.0          # nothing moves
+    assert api.delete(f"/api/transactions/{early}").status_code == 200
+    assert account(api, card)["balance"] == 970.0          # and deleting it no longer does
+    assert db.verify_balances() == []

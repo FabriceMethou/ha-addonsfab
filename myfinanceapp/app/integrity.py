@@ -349,6 +349,38 @@ def repair_reversed_transfers(db) -> int:
     return len(transfers)
 
 
+#: Rows dated before their account opened that are not flagged historical. The
+#: balance already leaves them out (it judges by the date, and the opening
+#: balance covers them), but saving and deleting go by the flag: editing or
+#: deleting one would move the balance by its amount. An opening date set after
+#: the rows were entered left them like this (rebuilt on edit since 2.16.3).
+_UNFLAGGED_BEFORE_OPENING = """
+    SELECT a.name, a.opening_date, COUNT(*) AS rows, MIN(t.transaction_date) AS first,
+           MAX(t.transaction_date) AS last
+      FROM transactions t
+      JOIN accounts a ON a.id = t.account_id
+     WHERE a.opening_date IS NOT NULL AND t.transaction_date < a.opening_date
+       AND COALESCE(t.is_historical, 0) = 0
+     GROUP BY a.id
+     ORDER BY a.name
+"""
+
+
+def find_unflagged_before_opening(db) -> List[Dict[str, Any]]:
+    with db.db_connection(commit=False) as conn:
+        return _rows(conn, _UNFLAGGED_BEFORE_OPENING)
+
+
+def repair_unflagged_before_opening(db) -> int:
+    """Flag them historical. No balance moves: it already leaves them out."""
+    with db.db_connection(commit=True) as conn:
+        return conn.execute("""
+            UPDATE transactions SET is_historical = 1
+             WHERE COALESCE(is_historical, 0) = 0
+               AND transaction_date < (SELECT opening_date FROM accounts WHERE id = transactions.account_id)
+        """).rowcount
+
+
 #: Tables whose rows carry no money and no position, so can go when their parent has.
 _DISPOSABLE_TABLES = {'login_history', 'balance_validations'}
 
@@ -405,6 +437,17 @@ REPAIRS: Dict[str, Dict[str, Any]] = {
         'count': lambda db: len(find_reversed_transfers(db)),
         'items': lambda db: [describe_reversed_transfer(t) for t in find_reversed_transfers(db)],
         'apply': repair_reversed_transfers,
+    },
+    'unflagged_before_opening': {
+        'title': 'Transactions before the opening date that still count when edited',
+        'detail': 'They are covered by the opening balance and the balance already leaves them '
+                  'out, but editing or deleting one would change it. This marks them as before '
+                  'the opening date. No balance changes.',
+        'count': lambda db: sum(r['rows'] for r in find_unflagged_before_opening(db)),
+        'items': lambda db: [f"{r['name']}: {r['rows']} transaction{'s' if r['rows'] != 1 else ''} "
+                             f"from {r['first']} to {r['last']}, opened {r['opening_date']}"
+                             for r in find_unflagged_before_opening(db)],
+        'apply': repair_unflagged_before_opening,
     },
     'balances': {
         'title': 'Balances that disagree with their transactions',

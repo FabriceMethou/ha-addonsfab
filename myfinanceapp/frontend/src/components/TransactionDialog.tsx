@@ -68,6 +68,9 @@ export interface AddTransactionOptions {
   lockAccount?: boolean;
   /** Close after saving, instead of staying open for the next one. */
   closeOnSave?: boolean;
+  /** The money arrives on the preset account (an incoming bank line): a
+   * transfer then comes from the other account to this one. */
+  incoming?: boolean;
   /** Replaces "Enter the details for your new transaction." */
   description?: string;
   /** After a transaction or loan payment has been saved. */
@@ -446,6 +449,8 @@ function TransactionDialog({
     sourceAccount &&
     destinationAccount &&
     sourceAccount.currency !== destinationAccount.currency;
+  // An incoming bank line booked as a transfer: the money came from the other account.
+  const incomingTransfer = isTransfer && !!options.incoming && !editingTransaction;
 
   // A refund cannot exceed what is left on its expense: said as the
   // placeholder ("Max €20.00") and checked as soon as an amount is typed.
@@ -524,6 +529,20 @@ function TransactionDialog({
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
     if (mode === "refund") return submitRefund(formValues);
+    if (isTransfer && !formValues.transfer_account_id) {
+      setError("transfer_account_id", {
+        message: incomingTransfer
+          ? "Choose the account the money came from"
+          : "Choose the account the money goes to",
+      });
+      return;
+    }
+    if (isDifferentCurrency && !formValues.transfer_amount) {
+      setError("transfer_amount", {
+        message: `Enter the amount in ${destinationAccount?.currency}: the accounts are in different currencies`,
+      });
+      return;
+    }
     const data = {
       account_id: parseInt(formValues.account_id),
       date: formValues.date,
@@ -547,6 +566,18 @@ function TransactionDialog({
       tags: formValues.tags || null,
       owner_id: selectedFormOwner ? parseInt(selectedFormOwner) : null,
     };
+
+    // Money arriving on this account: the transfer is entered from the account
+    // it came from, so the two rows go the right way round. Each amount stays
+    // in its own account's currency.
+    if (incomingTransfer && !editingTransaction) {
+      Object.assign(data, {
+        account_id: data.transfer_account_id,
+        transfer_account_id: data.account_id,
+        amount: data.transfer_amount ?? data.amount,
+        transfer_amount: data.transfer_amount === null ? null : data.amount,
+      });
+    }
 
     if (editingTransaction) {
       updateMutation.mutate({ id: editingTransaction.id, data });
@@ -918,10 +949,17 @@ function TransactionDialog({
               </div>
             )}
 
-            {/* Transfer Destination Account */}
+            {/* Transfer Destination Account (the source, for an incoming line) */}
             {isTransfer && (
               <FormField
-                label="Destination Account"
+                label={incomingTransfer ? "From Account" : "Destination Account"}
+                required
+                error={errors.transfer_account_id?.message}
+                helperText={
+                  incomingTransfer
+                    ? "The money arrived on this account; it came from there"
+                    : undefined
+                }
                 className="sm:col-span-2"
               >
                 <Controller
@@ -930,10 +968,19 @@ function TransactionDialog({
                   render={({ field }) => (
                     <Select
                       value={field.value || ""}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        clearErrors("transfer_account_id");
+                      }}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select destination account" />
+                        <SelectValue
+                          placeholder={
+                            incomingTransfer
+                              ? "Select the account it came from"
+                              : "Select destination account"
+                          }
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         {accountsData
@@ -960,9 +1007,19 @@ function TransactionDialog({
             {/* Cross-currency Transfer Amount */}
             {isDifferentCurrency && (
               <FormField
-                label={`Amount in ${destinationAccount?.currency || "destination currency"}`}
+                label={
+                  incomingTransfer
+                    ? `Amount sent, in ${destinationAccount?.currency || "its currency"}`
+                    : `Amount in ${destinationAccount?.currency || "destination currency"}`
+                }
                 className="sm:col-span-2"
-                helperText={`Source: ${formData.amount} ${sourceAccount?.currency || ""} → Destination: ${destinationAccount?.currency || ""}`}
+                required
+                error={errors.transfer_amount?.message}
+                helperText={
+                  incomingTransfer
+                    ? `Received: ${formData.amount} ${sourceAccount?.currency || ""}`
+                    : `Source: ${formData.amount} ${sourceAccount?.currency || ""} → Destination: ${destinationAccount?.currency || ""}`
+                }
               >
                 <Input
                   type="number"

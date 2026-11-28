@@ -339,6 +339,8 @@ export default function ReconcilePage() {
       },
       lockAccount: true,
       closeOnSave: true,
+      // The line's sign says which way the money went; the amount loses it.
+      incoming: csvTx.amount > 0,
       bankAmount: csvTx.amount,
       description: 'Add the missing transaction to your system.',
       onSaved: () => setAddedCsvIndices((prev) => new Set(prev).add(csvIndex)),

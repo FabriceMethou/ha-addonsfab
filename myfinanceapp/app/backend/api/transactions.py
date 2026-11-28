@@ -255,6 +255,16 @@ def create_transaction(
 
             category = result['category']
 
+            # A transfer moves money between two of your accounts. Without the
+            # other one it would leave this account and count nowhere.
+            if category == 'transfer':
+                if not transaction.transfer_account_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                        detail="Choose the account the money goes to")
+                if transaction.transfer_account_id == transaction.account_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                        detail="A transfer goes to another account")
+
             # Validate account exists
             cursor.execute("SELECT currency FROM accounts WHERE id = ?", (transaction.account_id,))
             account_result = cursor.fetchone()
