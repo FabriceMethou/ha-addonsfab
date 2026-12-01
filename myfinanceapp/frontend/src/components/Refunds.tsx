@@ -62,6 +62,32 @@ export function expenseLabel(e: {
 /** Form-only category values: they switch the form into a mode. */
 export const REFUND_CATEGORY = "refund";
 export const LOAN_CATEGORY = "loan";
+export const INVESTMENT_CATEGORY = "investment";
+
+/**
+ * Every special entry of the category list, once. The transaction form and the
+ * Categories page both read it: a new mode is added here and shows in both.
+ */
+export const SPECIAL_ENTRIES = [
+  {
+    value: REFUND_CATEGORY,
+    label: "Refund / Reimbursement",
+    description:
+      "money paid back on an expense; it takes that expense's category and subcategory.",
+  },
+  {
+    value: LOAN_CATEGORY,
+    label: "Loan payment",
+    description:
+      "a payment on a debt; it is filed under the debt's own subcategory. Offered once a loan exists.",
+  },
+  {
+    value: INVESTMENT_CATEGORY,
+    label: "Investment trade",
+    description:
+      "a buy, sell or dividend on a security of an investment account.",
+  },
+] as const;
 
 /** The entries at the bottom of a category list. */
 export function SpecialCategoryItems({ loan = false }: { loan?: boolean }) {
@@ -70,8 +96,13 @@ export function SpecialCategoryItems({ loan = false }: { loan?: boolean }) {
       <SelectSeparator />
       <SelectGroup>
         <SelectLabel>Special</SelectLabel>
-        <SelectItem value={REFUND_CATEGORY}>Refund / Reimbursement</SelectItem>
-        {loan && <SelectItem value={LOAN_CATEGORY}>Loan payment</SelectItem>}
+        {SPECIAL_ENTRIES.filter((e) => e.value !== LOAN_CATEGORY || loan).map(
+          (e) => (
+            <SelectItem key={e.value} value={e.value}>
+              {e.label}
+            </SelectItem>
+          ),
+        )}
       </SelectGroup>
     </>
   );
@@ -93,7 +124,8 @@ export function refundAmountError(
   accountCurrency?: string,
 ): string | null {
   if (!(amount > 0)) return null;
-  if (remaining == null || (accountCurrency && accountCurrency !== currency)) return null;
+  if (remaining == null || (accountCurrency && accountCurrency !== currency))
+    return null;
   return amount > remaining + 0.005
     ? `At most ${formatCurrency(remaining, currency)} is left to refund on this expense`
     : null;

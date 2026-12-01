@@ -47,7 +47,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./shadcn";
+import { AccountOptions } from "./AccountOptions";
+import { useInvestments } from "./investments/useInvestments";
+import { TradeFields } from "./investments/TradeDialog";
 import {
+  INVESTMENT_CATEGORY,
   LOAN_CATEGORY,
   REFUND_CATEGORY,
   RefundExpensePicker,
@@ -420,7 +424,9 @@ function TransactionDialog({
       ? "refund"
       : formData.type_id === LOAN_CATEGORY
         ? "loan"
-        : null;
+        : formData.type_id === INVESTMENT_CATEGORY
+          ? "investment"
+          : null;
   // The saved sign comes from the category, so a mismatch reverses the bank line.
   const bankLineConflict =
     options.bankAmount !== undefined && !editingTransaction && !mode
@@ -450,7 +456,8 @@ function TransactionDialog({
     destinationAccount &&
     sourceAccount.currency !== destinationAccount.currency;
   // An incoming bank line booked as a transfer: the money came from the other account.
-  const incomingTransfer = isTransfer && !!options.incoming && !editingTransaction;
+  const incomingTransfer =
+    isTransfer && !!options.incoming && !editingTransaction;
 
   // A refund cannot exceed what is left on its expense: said as the
   // placeholder ("Max €20.00") and checked as soon as an amount is typed.
@@ -485,6 +492,49 @@ function TransactionDialog({
             ? refundMaxLabel(refundOf.remaining, refundOf.currency)
             : "0.00"
         }
+      />
+    </FormField>
+  );
+
+  const categoryField = (
+    <FormField label="Category" required error={errors.type_id?.message}>
+      <Controller
+        name="type_id"
+        control={control}
+        render={({ field }) => (
+          <Select
+            value={field.value}
+            // A refund keeps its expense's category: not changed here.
+            disabled={!!editingTransaction?.refund_of}
+            onValueChange={(value) => {
+              field.onChange(value);
+              // A new category needs its own subcategory: checked
+              // now, so "Add" stays off and the field says why.
+              setValue(
+                "subtype_id",
+                value === REFUND_CATEGORY ? REFUND_SUBTYPE : "",
+                { shouldValidate: true },
+              );
+              setRefundOf(null);
+            }}
+          >
+            <SelectTrigger className={errors.type_id ? "border-error" : ""}>
+              <SelectValue placeholder="Select category" />
+            </SelectTrigger>
+            <SelectContent>
+              {pickableCategories?.map((category: any) => (
+                <SelectItem key={category.id} value={category.id.toString()}>
+                  {category.name}
+                </SelectItem>
+              ))}
+              {(!editingTransaction || editingTransaction.refund_of) && (
+                <SpecialCategoryItems
+                  loan={!editingTransaction && activeLoans.length > 0}
+                />
+              )}
+            </SelectContent>
+          </Select>
+        )}
       />
     </FormField>
   );
@@ -656,263 +706,226 @@ function TransactionDialog({
           <DialogDescription>
             {editingTransaction
               ? "Update the transaction details below."
-              : options.description || "Enter the details for your new transaction."}
+              : options.description ||
+                "Enter the details for your new transaction."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleFormSubmit(onSubmit)}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
-            {bankLineConflict && (
-              <p
-                role="alert"
-                className="sm:col-span-2 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-foreground"
-              >
-                {bankLineConflict}
-              </p>
-            )}
-            {/* Owner Field (a loan payment follows its account) */}
-            {mode !== "loan" && (
-              <FormField label="Owner" className="sm:col-span-1">
-                <Select
-                  value={selectedFormOwner}
-                  onValueChange={setSelectedFormOwner}
+        {mode === "investment" ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
+              {categoryField}
+            </div>
+            <InvestmentTradeEntry onClose={onClose} />
+          </>
+        ) : (
+          <form onSubmit={handleFormSubmit(onSubmit)}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
+              {bankLineConflict && (
+                <p
+                  role="alert"
+                  className="sm:col-span-2 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-foreground"
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select owner" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">
-                      {mode === "refund"
-                        ? "None (the expense's owner)"
-                        : "None (account's owner)"}
-                    </SelectItem>
-                    {ownersData?.map((owner: any) => (
-                      <SelectItem key={owner.id} value={owner.id.toString()}>
-                        {owner.name}
+                  {bankLineConflict}
+                </p>
+              )}
+              {/* Owner Field (a loan payment follows its account) */}
+              {mode !== "loan" && (
+                <FormField label="Owner" className="sm:col-span-1">
+                  <Select
+                    value={selectedFormOwner}
+                    onValueChange={setSelectedFormOwner}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select owner" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">
+                        {mode === "refund"
+                          ? "None (the expense's owner)"
+                          : "None (account's owner)"}
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-
-            {/* Account Field */}
-            <FormField
-              label="Account"
-              required
-              error={errors.account_id?.message}
-              className="sm:col-span-1"
-            >
-              <Controller
-                name="account_id"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    disabled={options.lockAccount}
-                  >
-                    <SelectTrigger
-                      className={errors.account_id ? "border-error" : ""}
-                    >
-                      <SelectValue placeholder="Select account" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {accountsData?.map((account: any) => (
-                        <SelectItem
-                          key={account.id}
-                          value={account.id.toString()}
-                        >
-                          {account.name} - {account.bank_name} (
-                          {account.currency})
+                      {ownersData?.map((owner: any) => (
+                        <SelectItem key={owner.id} value={owner.id.toString()}>
+                          {owner.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                )}
-              />
-            </FormField>
+                </FormField>
+              )}
 
-            {/* Date Field */}
-            <FormField label="Date" required error={errors.date?.message}>
-              <Input
-                type="date"
-                {...register("date")}
-                className={errors.date ? "border-error" : ""}
-              />
-            </FormField>
-
-            {/* Due Date Field */}
-            {!mode && (
-              <FormField label="Due Date (Optional)">
-                <Input type="date" {...register("due_date")} />
-              </FormField>
-            )}
-
-            {/* Amount: after the expense or loan it is for, in those modes */}
-            {!mode && amountField}
-
-            {/* Category Field */}
-            <FormField
-              label="Category"
-              required
-              error={errors.type_id?.message}
-            >
-              <Controller
-                name="type_id"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    // A refund keeps its expense's category: not changed here.
-                    disabled={!!editingTransaction?.refund_of}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      // A new category needs its own subcategory: checked
-                      // now, so "Add" stays off and the field says why.
-                      setValue(
-                        "subtype_id",
-                        value === REFUND_CATEGORY ? REFUND_SUBTYPE : "",
-                        { shouldValidate: true },
-                      );
-                      setRefundOf(null);
-                    }}
-                  >
-                    <SelectTrigger
-                      className={errors.type_id ? "border-error" : ""}
-                    >
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {pickableCategories?.map((category: any) => (
-                        <SelectItem
-                          key={category.id}
-                          value={category.id.toString()}
-                        >
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                      {(!editingTransaction || editingTransaction.refund_of) && (
-                        <SpecialCategoryItems
-                          loan={!editingTransaction && activeLoans.length > 0}
-                        />
-                      )}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-
-            {/* Refund or reimbursement: the expense it pays back, then how much */}
-            {mode === "refund" && (
-              <RefundExpensePicker
-                value={refundOf}
-                onChange={handleRefundOf}
-                editing={!!editingTransaction}
-              />
-            )}
-            {mode === "refund" && (refundOf || editingTransaction) && amountField}
-
-            {/* Loan payment: which loan, then booked like the Debts page */}
-            {mode === "loan" && (
+              {/* Account Field */}
               <FormField
-                label="Loan"
+                label="Account"
                 required
-                error={errors.subtype_id && "Choose the loan"}
+                error={errors.account_id?.message}
+                helperText={
+                  isTransfer
+                    ? "The account the money leaves"
+                    : selectedType?.category === "income"
+                      ? "The account the money arrives on"
+                      : selectedType?.category === "expense"
+                        ? "The account the money was paid from"
+                        : "The account the money left or arrived on"
+                }
+                className="sm:col-span-1"
               >
                 <Controller
-                  name="subtype_id"
+                  name="account_id"
                   control={control}
                   render={({ field }) => (
                     <Select
-                      value={field.value || ""}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        clearErrors("subtype_id");
-                        // Paid from the loan's account unless changed.
-                        const picked = activeLoans.find(
-                          (d: any) => String(d.id) === value,
-                        );
-                        if (picked?.linked_account_id && !options.lockAccount)
-                          setValue(
-                            "account_id",
-                            String(picked.linked_account_id),
-                            { shouldValidate: true },
-                          );
-                      }}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={options.lockAccount}
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Choose the loan" />
+                      <SelectTrigger
+                        className={errors.account_id ? "border-error" : ""}
+                      >
+                        <SelectValue placeholder="Select account" />
                       </SelectTrigger>
                       <SelectContent>
-                        {activeLoans.map((debt: any) => (
-                          <SelectItem key={debt.id} value={String(debt.id)}>
-                            {debt.creditor} —{" "}
-                            {formatCurrencyUtil(
-                              debt.current_balance,
-                              debt.currency,
-                            )}{" "}
-                            remaining
-                          </SelectItem>
-                        ))}
+                        <AccountOptions accounts={accountsData} />
                       </SelectContent>
                     </Select>
                   )}
                 />
               </FormField>
-            )}
-            {loan && amountField}
-            {loan && (
-              <FormField label="Payment type">
-                <Select
-                  value={loanPaymentType}
-                  onValueChange={(value) =>
-                    setLoanPaymentType(value as "monthly" | "extra")
+
+              {/* Date Field */}
+              <FormField label="Date" required error={errors.date?.message}>
+                <Input
+                  type="date"
+                  {...register("date")}
+                  className={errors.date ? "border-error" : ""}
+                />
+              </FormField>
+
+              {/* Due Date Field */}
+              {!mode && (
+                <FormField label="Due Date (Optional)">
+                  <Input type="date" {...register("due_date")} />
+                </FormField>
+              )}
+
+              {/* Amount: after the expense or loan it is for, in those modes */}
+              {!mode && amountField}
+
+              {categoryField}
+
+              {/* Refund or reimbursement: the expense it pays back, then how much */}
+              {mode === "refund" && (
+                <RefundExpensePicker
+                  value={refundOf}
+                  onChange={handleRefundOf}
+                  editing={!!editingTransaction}
+                />
+              )}
+              {mode === "refund" &&
+                (refundOf || editingTransaction) &&
+                amountField}
+
+              {/* Loan payment: which loan, then booked like the Debts page */}
+              {mode === "loan" && (
+                <FormField
+                  label="Loan"
+                  required
+                  error={errors.subtype_id && "Choose the loan"}
+                >
+                  <Controller
+                    name="subtype_id"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          clearErrors("subtype_id");
+                          // Paid from the loan's account unless changed.
+                          const picked = activeLoans.find(
+                            (d: any) => String(d.id) === value,
+                          );
+                          if (picked?.linked_account_id && !options.lockAccount)
+                            setValue(
+                              "account_id",
+                              String(picked.linked_account_id),
+                              { shouldValidate: true },
+                            );
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Choose the loan" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeLoans.map((debt: any) => (
+                            <SelectItem key={debt.id} value={String(debt.id)}>
+                              {debt.creditor} —{" "}
+                              {formatCurrencyUtil(
+                                debt.current_balance,
+                                debt.currency,
+                              )}{" "}
+                              remaining
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              )}
+              {loan && amountField}
+              {loan && (
+                <FormField label="Payment type">
+                  <Select
+                    value={loanPaymentType}
+                    onValueChange={(value) =>
+                      setLoanPaymentType(value as "monthly" | "extra")
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="monthly">Monthly payment</SelectItem>
+                      <SelectItem value="extra">Extra payment</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
+              {loan && (
+                <p className="sm:col-span-2 text-xs text-foreground-muted">
+                  {loanPaymentType === "monthly"
+                    ? "Booked as on the Debts page: this month's interest as an expense (Debt Interest), the rest as capital repaid (Debt Principal)."
+                    : "An extra payment is all capital repaid (Debt Principal): it lowers the loan and is not an expense."}
+                </p>
+              )}
+
+              {/* Subcategory Field (required: every transaction has one) */}
+              {formData.type_id && !mode && (
+                <FormField
+                  label="Subcategory"
+                  required
+                  error={
+                    selectedType && !selectedType.subtypes?.length
+                      ? "This category has no subcategory yet: add one on the Categories page"
+                      : errors.subtype_id?.message
                   }
                 >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="monthly">Monthly payment</SelectItem>
-                    <SelectItem value="extra">Extra payment</SelectItem>
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
-            {loan && (
-              <p className="sm:col-span-2 text-xs text-foreground-muted">
-                {loanPaymentType === "monthly"
-                  ? "Booked as on the Debts page: this month's interest as an expense (Debt Interest), the rest as capital repaid (Debt Principal)."
-                  : "An extra payment is all capital repaid (Debt Principal): it lowers the loan and is not an expense."}
-              </p>
-            )}
-
-            {/* Subcategory Field (required: every transaction has one) */}
-            {formData.type_id && !mode && (
-              <FormField
-                label="Subcategory"
-                required
-                error={
-                  selectedType && !selectedType.subtypes?.length
-                    ? "This category has no subcategory yet: add one on the Categories page"
-                    : errors.subtype_id?.message
-                }
-              >
-                <Controller
-                  name="subtype_id"
-                  control={control}
-                  render={({ field }) => (
-                    <Select
-                      value={field.value || ""}
-                      onValueChange={field.onChange}
-                    >
-                      <SelectTrigger
-                        className={errors.subtype_id ? "border-error" : ""}
+                  <Controller
+                    name="subtype_id"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={field.onChange}
                       >
-                        <SelectValue placeholder="Select subcategory" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {pickableSubtypes?.map((subtype: any) => (
+                        <SelectTrigger
+                          className={errors.subtype_id ? "border-error" : ""}
+                        >
+                          <SelectValue placeholder="Select subcategory" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {pickableSubtypes?.map((subtype: any) => (
                             <SelectItem
                               key={subtype.id}
                               value={subtype.id.toString()}
@@ -920,235 +933,259 @@ function TransactionDialog({
                               {subtype.name}
                             </SelectItem>
                           ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-            )}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              )}
 
-            {/* Auto-categorizer confidence feedback */}
-            {autoCategorizerConfidence !== null && (
-              <div className="sm:col-span-2 flex items-center gap-2 text-xs">
-                <span className="text-foreground-muted">
-                  Based on history:
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full font-medium ${
-                    autoCategorizerConfidence >= 0.7
-                      ? "bg-success/15 text-success"
-                      : autoCategorizerConfidence >= 0.4
-                        ? "bg-warning/15 text-warning"
-                        : "bg-error/15 text-error"
-                  }`}
+              {/* Auto-categorizer confidence feedback */}
+              {autoCategorizerConfidence !== null && (
+                <div className="sm:col-span-2 flex items-center gap-2 text-xs">
+                  <span className="text-foreground-muted">
+                    Based on history:
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-medium ${
+                      autoCategorizerConfidence >= 0.7
+                        ? "bg-success/15 text-success"
+                        : autoCategorizerConfidence >= 0.4
+                          ? "bg-warning/15 text-warning"
+                          : "bg-error/15 text-error"
+                    }`}
+                  >
+                    {Math.round(autoCategorizerConfidence * 100)}% of past
+                    transactions
+                    {autoCategorizerConfidence < 0.4 && " — verify manually"}
+                  </span>
+                </div>
+              )}
+
+              {/* Transfer Destination Account (the source, for an incoming line) */}
+              {isTransfer && (
+                <FormField
+                  label={
+                    incomingTransfer ? "From Account" : "Destination Account"
+                  }
+                  required
+                  error={errors.transfer_account_id?.message}
+                  helperText={
+                    incomingTransfer
+                      ? "The money arrived on this account; it came from there"
+                      : "The account the money goes to"
+                  }
+                  className="sm:col-span-2"
                 >
-                  {Math.round(autoCategorizerConfidence * 100)}% of past
-                  transactions
-                  {autoCategorizerConfidence < 0.4 && " — verify manually"}
-                </span>
-              </div>
-            )}
+                  <Controller
+                    name="transfer_account_id"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          clearErrors("transfer_account_id");
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue
+                            placeholder={
+                              incomingTransfer
+                                ? "Select the account it came from"
+                                : "Select destination account"
+                            }
+                          />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <AccountOptions
+                            accounts={accountsData}
+                            exclude={formData.account_id}
+                          />
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              )}
 
-            {/* Transfer Destination Account (the source, for an incoming line) */}
-            {isTransfer && (
-              <FormField
-                label={incomingTransfer ? "From Account" : "Destination Account"}
-                required
-                error={errors.transfer_account_id?.message}
-                helperText={
-                  incomingTransfer
-                    ? "The money arrived on this account; it came from there"
-                    : undefined
-                }
-                className="sm:col-span-2"
-              >
-                <Controller
-                  name="transfer_account_id"
-                  control={control}
-                  render={({ field }) => (
-                    <Select
-                      value={field.value || ""}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        clearErrors("transfer_account_id");
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue
-                          placeholder={
-                            incomingTransfer
-                              ? "Select the account it came from"
-                              : "Select destination account"
-                          }
+              {/* Cross-currency Transfer Amount */}
+              {isDifferentCurrency && (
+                <FormField
+                  label={
+                    incomingTransfer
+                      ? `Amount sent, in ${destinationAccount?.currency || "its currency"}`
+                      : `Amount in ${destinationAccount?.currency || "destination currency"}`
+                  }
+                  className="sm:col-span-2"
+                  required
+                  error={errors.transfer_amount?.message}
+                  helperText={
+                    incomingTransfer
+                      ? `Received: ${formData.amount} ${sourceAccount?.currency || ""}`
+                      : `Source: ${formData.amount} ${sourceAccount?.currency || ""} → Destination: ${destinationAccount?.currency || ""}`
+                  }
+                >
+                  <Input
+                    type="number"
+                    step="0.01"
+                    {...register("transfer_amount")}
+                    placeholder={`Amount in ${destinationAccount?.currency || ""}`}
+                  />
+                </FormField>
+              )}
+
+              {/* Recipient Field (non-transfer). On a refund, whoever paid it back. */}
+              {!isTransfer &&
+                (!mode ||
+                  (mode === "refund" && (refundOf || editingTransaction))) && (
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label htmlFor="transaction-recipient">
+                      {mode ? "Paid back by" : "Recipient"}
+                    </Label>
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <Controller
+                          name="recipient"
+                          control={control}
+                          render={({ field }) => (
+                            <Autocomplete
+                              id="transaction-recipient"
+                              options={recipientsData || []}
+                              value={field.value || ""}
+                              onChange={field.onChange}
+                              placeholder={
+                                mode
+                                  ? "The shop, insurer or employer who paid you back"
+                                  : "Select or enter recipient"
+                              }
+                              freeSolo
+                              helperText="Select from previous recipients or enter a new one"
+                            />
+                          )}
                         />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {accountsData
-                          ?.filter(
-                            (account: any) =>
-                              account.id !== parseInt(formData.account_id),
-                          )
-                          ?.map((account: any) => (
-                            <SelectItem
-                              key={account.id}
-                              value={account.id.toString()}
-                            >
-                              {account.name} - {account.bank_name} (
-                              {account.currency})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-            )}
+                        {errors.recipient && (
+                          <p className="text-xs text-error mt-1">
+                            {errors.recipient.message}
+                          </p>
+                        )}
+                      </div>
+                      {!mode && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleAutoCategorize}
+                          disabled={
+                            !formData.recipient?.trim() ||
+                            autoCategorizingDescription
+                          }
+                          className="shrink-0"
+                        >
+                          <Sparkles className="w-4 h-4 mr-2" />
+                          {autoCategorizingDescription
+                            ? "Analyzing..."
+                            : "Auto-Categorize"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
-            {/* Cross-currency Transfer Amount */}
-            {isDifferentCurrency && (
+              {/* Description Field */}
               <FormField
                 label={
-                  incomingTransfer
-                    ? `Amount sent, in ${destinationAccount?.currency || "its currency"}`
-                    : `Amount in ${destinationAccount?.currency || "destination currency"}`
+                  mode === "loan"
+                    ? "Notes (Optional)"
+                    : "Description (Optional)"
                 }
+                htmlFor="transaction-description"
                 className="sm:col-span-2"
-                required
-                error={errors.transfer_amount?.message}
-                helperText={
-                  incomingTransfer
-                    ? `Received: ${formData.amount} ${sourceAccount?.currency || ""}`
-                    : `Source: ${formData.amount} ${sourceAccount?.currency || ""} → Destination: ${destinationAccount?.currency || ""}`
-                }
               >
                 <Input
-                  type="number"
-                  step="0.01"
-                  {...register("transfer_amount")}
-                  placeholder={`Amount in ${destinationAccount?.currency || ""}`}
+                  id="transaction-description"
+                  {...register("description")}
+                  placeholder="Additional notes or description"
                 />
               </FormField>
-            )}
 
-            {/* Recipient Field (non-transfer). On a refund, whoever paid it back. */}
-            {!isTransfer &&
-              (!mode || (mode === "refund" && (refundOf || editingTransaction))) && (
-              <div className="sm:col-span-2 space-y-1.5">
-                <Label htmlFor="transaction-recipient">
-                  {mode ? "Paid back by" : "Recipient"}
-                </Label>
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <Controller
-                      name="recipient"
-                      control={control}
-                      render={({ field }) => (
-                        <Autocomplete
-                          id="transaction-recipient"
-                          options={recipientsData || []}
-                          value={field.value || ""}
-                          onChange={field.onChange}
-                          placeholder={
-                            mode
-                              ? "The shop, insurer or employer who paid you back"
-                              : "Select or enter recipient"
-                          }
-                          freeSolo
-                          helperText="Select from previous recipients or enter a new one"
-                        />
-                      )}
-                    />
-                    {errors.recipient && (
-                      <p className="text-xs text-error mt-1">
-                        {errors.recipient.message}
-                      </p>
+              {/* Tags Field (a loan payment is tagged as the Debts page does) */}
+              {mode !== "loan" && (
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label htmlFor="transaction-tags">Tags (Optional)</Label>
+                  <Controller
+                    name="tags"
+                    control={control}
+                    render={({ field }) => (
+                      <Autocomplete
+                        id="transaction-tags"
+                        options={tagsData || []}
+                        value={field.value || ""}
+                        onChange={field.onChange}
+                        placeholder="Select or type tags (comma-separated)"
+                        freeSolo
+                        helperText="E.g., grocery, monthly, vacation"
+                      />
                     )}
-                  </div>
-                  {!mode && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleAutoCategorize}
-                      disabled={
-                        !formData.recipient?.trim() ||
-                        autoCategorizingDescription
-                      }
-                      className="shrink-0"
-                    >
-                      <Sparkles className="w-4 h-4 mr-2" />
-                      {autoCategorizingDescription
-                        ? "Analyzing..."
-                        : "Auto-Categorize"}
-                    </Button>
-                  )}
+                  />
                 </div>
-              </div>
-            )}
-
-            {/* Description Field */}
-            <FormField
-              label={mode === "loan" ? "Notes (Optional)" : "Description (Optional)"}
-              htmlFor="transaction-description"
-              className="sm:col-span-2"
-            >
-              <Input
-                id="transaction-description"
-                {...register("description")}
-                placeholder="Additional notes or description"
-              />
-            </FormField>
-
-            {/* Tags Field (a loan payment is tagged as the Debts page does) */}
-            {mode !== "loan" && (
-              <div className="sm:col-span-2 space-y-1.5">
-                <Label htmlFor="transaction-tags">Tags (Optional)</Label>
-                <Controller
-                  name="tags"
-                  control={control}
-                  render={({ field }) => (
-                    <Autocomplete
-                      id="transaction-tags"
-                      options={tagsData || []}
-                      value={field.value || ""}
-                      onChange={field.onChange}
-                      placeholder="Select or type tags (comma-separated)"
-                      freeSolo
-                      helperText="E.g., grocery, monthly, vacation"
-                    />
-                  )}
-                />
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={!isValid || !!refundTooMuch}
-              loading={
-                createMutation.isPending ||
-                updateMutation.isPending ||
-                refundMutation.isPending ||
-                loanPaymentMutation.isPending
-              }
-            >
-              {editingTransaction
-                ? updateMutation.isPending
-                  ? "Updating..."
-                  : "Update Transaction"
-                : createMutation.isPending
-                  ? "Adding..."
-                  : "Add Transaction"}
-            </Button>
-          </DialogFooter>
-        </form>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={!isValid || !!refundTooMuch}
+                loading={
+                  createMutation.isPending ||
+                  updateMutation.isPending ||
+                  refundMutation.isPending ||
+                  loanPaymentMutation.isPending
+                }
+              >
+                {editingTransaction
+                  ? updateMutation.isPending
+                    ? "Updating..."
+                    : "Update Transaction"
+                  : createMutation.isPending
+                    ? "Adding..."
+                    : "Add Transaction"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The "Investment trade" mode: the Investments page's trade form, in place. */
+function InvestmentTradeEntry({ onClose }: { onClose: () => void }) {
+  const inv = useInvestments();
+  const { createTransactionMutation, handleSubmitTransaction } = inv;
+  const { transactionForm } = inv;
+  const ready =
+    !!transactionForm.holding_id &&
+    parseFloat(transactionForm.price) > 0 &&
+    (transactionForm.transaction_type === "dividend" ||
+      parseFloat(transactionForm.quantity) > 0);
+  return (
+    <>
+      <TradeFields inv={inv} />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+        <Button
+          type="button"
+          onClick={handleSubmitTransaction}
+          disabled={!ready}
+          loading={createTransactionMutation.isPending}
+        >
+          Record trade
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 // Categories Page - Transaction Types and Subtypes Management
 import { useState } from 'react';
+import { SPECIAL_ENTRIES } from '../components/Refunds';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -644,14 +645,12 @@ export default function CategoriesPage() {
             They switch the form into a mode, so they cannot be edited or deleted here.
           </p>
           <ul className="space-y-3 text-sm">
-            <li>
-              <span className="font-medium text-foreground">Refund / Reimbursement</span>
-              <span className="text-foreground-muted"> — money paid back on an expense; it takes that expense's category and subcategory.</span>
-            </li>
-            <li>
-              <span className="font-medium text-foreground">Loan payment</span>
-              <span className="text-foreground-muted"> — a payment on a debt; it is filed under the debt's own subcategory.</span>
-            </li>
+            {SPECIAL_ENTRIES.map((e) => (
+              <li key={e.value}>
+                <span className="font-medium text-foreground">{e.label}</span>
+                <span className="text-foreground-muted"> — {e.description}</span>
+              </li>
+            ))}
           </ul>
         </Card>
       )}

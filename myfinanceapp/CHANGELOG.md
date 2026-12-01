@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.19.0
+
+**Investment trades from anywhere you add a transaction**
+- The category list of the add-transaction dialog has a new special entry, **Investment trade**: it switches the form to the same fields as the Investments page (account, security, buy / sell / dividend, quantity, price, fees, tax) and records the trade the same way
+- The Investments page's trade dialog and this one share one form
+
+**Choosing an account is clearer**
+- Every account picker now looks the same: accounts are grouped (Bank accounts, Savings, Cash, Investment accounts), each named first, then whose it is, the bank and the currency
+- The account field says what it is for: the account the money was paid from, arrives on, or leaves for a transfer
+- In a trade, the security list shows each share or fund by name with how much is held, and the form says what to do when there is no investment account yet, or nothing held in the chosen one
+
+**Categories page**
+- A **Special** card lists the entries that only exist in the transaction form (Refund / Reimbursement, Loan payment, Investment trade) and what each does. Both screens read the same list, so they can no longer disagree
+
 ## 2.18.0
 
 **Real exchange rates, at the date of each transaction**

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { AccountOptions } from "../components/AccountOptions";
 import { Link, useLocation } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -805,11 +806,7 @@ export default function TransactionsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="">All Accounts</SelectItem>
-                  {accountsData?.map((account: any) => (
-                    <SelectItem key={account.id} value={account.id.toString()}>
-                      {account.name} - {account.bank_name} ({account.currency})
-                    </SelectItem>
-                  ))}
+                  <AccountOptions accounts={accountsData} />
                 </SelectContent>
               </Select>
             </div>

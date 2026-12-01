@@ -1,5 +1,6 @@
 // Debts Page - Debt Tracking and Payment History
 import { useState } from "react";
+import { AccountOptions } from "../components/AccountOptions";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
@@ -1029,15 +1030,7 @@ export default function DebtsPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="">None</SelectItem>
-                        {accountsData?.map((account: any) => (
-                          <SelectItem
-                            key={account.id}
-                            value={account.id.toString()}
-                          >
-                            {account.name} - {account.bank_name} (
-                            {account.currency})
-                          </SelectItem>
-                        ))}
+                        <AccountOptions accounts={accountsData} />
                       </SelectContent>
                     </Select>
                   )}

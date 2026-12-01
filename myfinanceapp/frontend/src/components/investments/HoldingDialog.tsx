@@ -1,5 +1,6 @@
 // Add or edit a holding.
 import { Plus } from "lucide-react";
+import { AccountOptions } from "../AccountOptions";
 import { Button, Input, Label, Spinner, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import type { InvestmentsState } from "./useInvestments";
 
@@ -88,12 +89,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
                   <SelectValue placeholder="Select investment account" />
                 </SelectTrigger>
                 <SelectContent>
-                  {investmentAccounts?.map((account: any) => (
-                    <SelectItem key={account.id} value={account.id.toString()}>
-                      {account.bank_name ? `${account.bank_name} - ` : ""}
-                      {account.name} ({account.currency})
-                    </SelectItem>
-                  ))}
+                  <AccountOptions accounts={investmentAccounts} />
                 </SelectContent>
               </Select>
               {accountsLoading ? (

@@ -1,5 +1,6 @@
 // Envelopes Page - Savings Goals with Progress Tracking
 import { useState } from 'react';
+import { AccountOptions } from "../components/AccountOptions";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -797,11 +798,7 @@ export default function EnvelopesPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="">None</SelectItem>
-                  {accountsData?.map((account: any) => (
-                    <SelectItem key={account.id} value={account.id.toString()}>
-                      {account.name} - {account.bank_name} ({formatCurrency(account.balance)})
-                    </SelectItem>
-                  ))}
+                  <AccountOptions accounts={accountsData} showBalance />
                 </SelectContent>
               </Select>
               <p className="text-xs text-foreground-muted">

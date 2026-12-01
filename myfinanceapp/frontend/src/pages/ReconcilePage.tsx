@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { AccountOptions } from "../components/AccountOptions";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { formatCurrency as formatCurrencyUtil } from '../lib/utils';
@@ -27,7 +28,6 @@ import {
   DialogFooter,
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
   Table,
@@ -469,11 +469,7 @@ export default function ReconcilePage() {
                 <SelectValue placeholder="Select account" />
               </SelectTrigger>
               <SelectContent>
-                {accountsData?.map((account: any) => (
-                  <SelectItem key={account.id} value={account.id.toString()}>
-                    {account.bank_name} - {account.name || account.account_type} ({account.currency})
-                  </SelectItem>
-                ))}
+                <AccountOptions accounts={accountsData} />
               </SelectContent>
             </Select>
           </div>
