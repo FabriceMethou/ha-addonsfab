@@ -10,6 +10,7 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
+from database import _APP_MANAGED_TYPE_NAMES as APP_MANAGED_TYPE_NAMES
 from api.auth import get_current_user, User
 
 router = APIRouter()
@@ -112,7 +113,10 @@ def delete_type(
     current_user: User = Depends(get_current_user)
 ):
     """Delete transaction type"""
-    success = db.delete_type(type_id)
+    try:
+        success = db.delete_type(type_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     if not success:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -176,7 +180,10 @@ def update_subtype(
             detail="No fields to update"
         )
 
-    success = db.update_subtype(subtype_id, update_data)
+    try:
+        success = db.update_subtype(subtype_id, update_data)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     if not success:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -191,7 +198,10 @@ def delete_subtype(
     current_user: User = Depends(get_current_user)
 ):
     """Delete transaction subtype"""
-    success = db.delete_subtype(subtype_id)
+    try:
+        success = db.delete_subtype(subtype_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     if not success:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -200,19 +210,42 @@ def delete_subtype(
 
     return {"message": "Transaction subtype deleted successfully"}
 
+class MoveRows(BaseModel):
+    to_subtype_id: int
+
+
+@router.post("/subtypes/{subtype_id}/move-rows")
+def move_subtype_rows(subtype_id: int, move: MoveRows,
+                      current_user: User = Depends(get_current_user)):
+    """Move the lines entered by hand under a subcategory to another one,
+    e.g. before deleting it."""
+    try:
+        moved = db.move_subtype_rows(subtype_id, move.to_subtype_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return {"message": f"Moved {moved} line{'s' if moved != 1 else ''}", "moved": moved}
+
+
 @router.get("/hierarchy")
 def get_category_hierarchy(current_user: User = Depends(get_current_user)):
     """Get full category hierarchy (types with their subtypes)"""
     types = db.get_types()
     subtypes = db.get_subtypes()
     app_owned = db.get_app_owned_subtype_ids()
+    usage = db.category_usage()
 
     hierarchy = []
     for type_obj in types:
-        type_subtypes = [{**s, 'app_owned': s['id'] in app_owned}
+        type_subtypes = [{**s, 'app_owned': s['id'] in app_owned,
+                          'transaction_count': usage.get(s['id'], {}).get('count', 0),
+                          # Entered by hand: what "Move its lines" can move.
+                          'manual_count': usage.get(s['id'], {}).get('manual', 0)}
                          for s in subtypes if s['type_id'] == type_obj['id']]
         hierarchy.append({
             **type_obj,
+            # Looked up by name by the app: no rename, no delete, no kind change.
+            "app_managed": type_obj['name'] in APP_MANAGED_TYPE_NAMES,
+            "transaction_count": sum(s['transaction_count'] for s in type_subtypes),
             "subtypes": type_subtypes
         })
 

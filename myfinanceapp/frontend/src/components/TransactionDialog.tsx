@@ -177,6 +177,8 @@ function TransactionDialog({
   const queryClient = useQueryClient();
 
   const [selectedFormOwner, setSelectedFormOwner] = useState<string>("");
+  // For a category that is neither income nor spending: did the money come in?
+  const [moneyIn, setMoneyIn] = useState(false);
   // The expense the transaction in the form pays back, when it is a refund.
   const [refundOf, setRefundOf] = useState<RefundableExpense | null>(null);
   // A loan payment from the form: monthly (interest + capital) or extra.
@@ -261,6 +263,11 @@ function TransactionDialog({
       });
       setRefundOf(session.options.refundOf ?? null);
     }
+    setMoneyIn(
+      session.editing
+        ? session.editing.amount > 0
+        : (session.options.bankAmount ?? -1) > 0,
+    );
     // Only when the window is opened again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id]);
@@ -411,7 +418,13 @@ function TransactionDialog({
   const selectedType = categoriesData?.find(
     (c: any) => c.id === parseInt(formData.type_id || "0"),
   );
-  const isTransfer = selectedType?.category === "transfer";
+  // "Transfer" moves money between two of your accounts. Another category of
+  // that kind (Work expenses, Money borrowed) counts as neither income nor
+  // spending, has no second account, and says which way the money went.
+  const isTransfer =
+    selectedType?.category === "transfer" && selectedType?.name === "Transfer";
+  const isNeutral =
+    selectedType?.category === "transfer" && selectedType?.name !== "Transfer";
 
   // Subcategories only the app files rows under are not offered: picked by hand
   // they would write a row with no loan payment or trade behind it. The row being
@@ -610,7 +623,9 @@ function TransactionDialog({
       account_id: parseInt(formValues.account_id),
       date: formValues.date,
       due_date: formValues.due_date || null,
-      amount: parseFloat(formValues.amount),
+      amount: isNeutral
+        ? (moneyIn ? 1 : -1) * Math.abs(parseFloat(formValues.amount))
+        : parseFloat(formValues.amount),
       type_id: parseInt(formValues.type_id),
       subtype_id: formValues.subtype_id
         ? parseInt(formValues.subtype_id)
@@ -978,6 +993,28 @@ function TransactionDialog({
                     {autoCategorizerConfidence < 0.4 && " — verify manually"}
                   </span>
                 </div>
+              )}
+
+              {/* Neither income nor spending: which way the money went */}
+              {isNeutral && (
+                <FormField
+                  label="Direction"
+                  helperText="This category counts as neither income nor spending"
+                  className="sm:col-span-2"
+                >
+                  <Select
+                    value={moneyIn ? "in" : "out"}
+                    onValueChange={(value) => setMoneyIn(value === "in")}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="out">Money out of the account</SelectItem>
+                      <SelectItem value="in">Money into the account</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormField>
               )}
 
               {/* Transfer Destination Account (the source, for an incoming line) */}

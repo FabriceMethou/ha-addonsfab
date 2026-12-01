@@ -47,6 +47,24 @@ _APP_OWNED_SUBTYPE_IDS = """
                                   OR ts.name IN (SELECT name || ' (extra)' FROM debts)))
 """
 
+#: Categories the app looks up by name: renaming or deleting one would make it
+#: create a new one at its next use, leaving the old rows under the renamed
+#: copy. "Transfer" is the one whose rows go between two of your accounts.
+_APP_MANAGED_TYPE_NAMES = ('Investments', 'Investment Income', 'Debt Interest',
+                           'Debt Principal', 'Transfer')
+
+#: Seeded by older versions and never written by the app any more; removed at
+#: start while nothing uses them. (category, subcategory)
+_RETIRED_SUBTYPES = (
+    ('Investments', 'Investment Fees'),       # trade fees are part of the trade
+    ('Investments', 'Trading Costs'),
+    ('Investment Income', 'Sale Proceeds'),   # sales before the gain split
+    ('Investment Income', 'Rental Income'),
+    ('Envelope', 'Savings Goal'),             # envelopes write no transactions
+    ('Debt', 'Mortgage'),                     # a loan payment reduces its loan:
+    ('Debt', 'Loan Payment'),                 # the Loan payment entry does that
+)
+
 #: What only the loan payment or trade behind a ledger row may change. These
 #: columns decide the cash and the category, so editing them on the row alone
 #: moves the money without moving the loan or the position.
@@ -1291,6 +1309,28 @@ class FinanceDatabase:
             if cursor.rowcount:
                 logger.info(f"Cleared false interest on {cursor.rowcount} extra debt payment(s)")
 
+            # Retired subcategories (2.23.0), removed while unused; an emptied
+            # category goes with them. Rows filed under one keep it until moved.
+            for type_name, sub_name in _RETIRED_SUBTYPES:
+                try:
+                    cursor.execute("""
+                        DELETE FROM transaction_subtypes
+                         WHERE name = ? AND type_id = (SELECT id FROM transaction_types WHERE name = ?)
+                           AND id NOT IN (SELECT subtype_id FROM transactions)
+                    """, (sub_name, type_name))
+                except sqlite3.IntegrityError as e:
+                    logger.info(f"Kept {type_name} › {sub_name}: still referenced ({e})")
+            try:
+                cursor.execute("""
+                    DELETE FROM transaction_types
+                     WHERE name = 'Envelope'
+                       AND id NOT IN (SELECT type_id FROM transaction_subtypes)
+                       AND id NOT IN (SELECT type_id FROM transactions)
+                       AND id NOT IN (SELECT type_id FROM budgets)
+                """)
+            except sqlite3.IntegrityError as e:
+                logger.info(f"Kept the Envelope category: still referenced ({e})")
+
             # Statement values (schema 8): a savings contract (fonds euros, a gold
             # savings plan) has no market price; its provider says what it is
             # worth, typed now and then, and payments since are added to it.
@@ -1408,7 +1448,7 @@ class FinanceDatabase:
                 "category": "transfer",
                 "icon": "📊",
                 "color": "#6C5CE7",
-                "subtypes": ["Securities Purchase", "Investment Fees", "Trading Costs"]
+                "subtypes": ["Securities Purchase"]
             },
             "Salary": {
                 "category": "income",
@@ -1420,7 +1460,7 @@ class FinanceDatabase:
                 "category": "income",
                 "icon": "📈",
                 "color": "#6C5CE7",
-                "subtypes": ["Dividends", "Interest", "Sale Proceeds", "Rental Income"]
+                "subtypes": ["Dividends", "Interest"]
             },
             "Other Income": {
                 "category": "income",
@@ -1434,17 +1474,11 @@ class FinanceDatabase:
                 "color": "#636E72",
                 "subtypes": ["Between Accounts", "To Savings", "From Savings"]
             },
-            "Envelope": {
-                "category": "expense",
-                "icon": "🐷",
-                "color": "#FD79A8",
-                "subtypes": ["Savings Goal"]
-            },
             "Debt": {
                 "category": "expense",
                 "icon": "💳",
                 "color": "#E17055",
-                "subtypes": ["Loan Payment", "Credit Card", "Mortgage"]
+                "subtypes": ["Credit Card"]
             }
         }
 
@@ -3114,8 +3148,14 @@ class FinanceDatabase:
 
             # A loan's capital filed as an expense would count as spending, and
             # the rows themselves cannot be edited to correct it.
-            current = cursor.execute("SELECT category FROM transaction_types WHERE id = ?",
+            current = cursor.execute("SELECT name, category FROM transaction_types WHERE id = ?",
                                      (type_id,)).fetchone()
+            if current and current['name'] in _APP_MANAGED_TYPE_NAMES and (
+                    updates.get('name', current['name']) != current['name']
+                    or updates.get('category', current['category']) != current['category']):
+                raise ValueError(
+                    f"\"{current['name']}\" is managed by the app: its name and kind cannot "
+                    "change (its icon and colour can)")
             if current and updates.get('category', current['category']) != current['category']:
                 locked = cursor.execute(f"""
                     SELECT 1 FROM transactions t
@@ -3141,6 +3181,10 @@ class FinanceDatabase:
         """Delete a type if not used."""
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
+            row = cursor.execute("SELECT name FROM transaction_types WHERE id = ?",
+                                 (type_id,)).fetchone()
+            if row and row['name'] in _APP_MANAGED_TYPE_NAMES:
+                raise ValueError(f"\"{row['name']}\" is managed by the app and cannot be deleted")
         
             # Check if type has transactions
             cursor.execute("SELECT COUNT(*) FROM transactions WHERE type_id = ?", (type_id,))
@@ -3161,19 +3205,95 @@ class FinanceDatabase:
 
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
+            if self._is_app_owned_subtype(cursor, subtype_id):
+                raise ValueError("This subcategory is managed by the app and cannot be renamed or moved")
+            if 'type_id' in updates and self._type_name(cursor, updates['type_id']) in (
+                    'Investments', 'Debt Interest', 'Debt Principal'):
+                raise ValueError("Only the app files subcategories under that category")
 
             set_clause = ", ".join([f"{key} = ?" for key in updates.keys()])
             values = list(updates.values()) + [subtype_id]
 
             cursor.execute(f"UPDATE transaction_subtypes SET {set_clause} WHERE id = ?", values)
-
             success = cursor.rowcount > 0
+
+            # Moved to another category: its rows go with it. They kept the old
+            # category, so totals and filters still counted them there.
+            if success and 'type_id' in updates:
+                cursor.execute("UPDATE transactions SET type_id = ? WHERE subtype_id = ?",
+                               (updates['type_id'], subtype_id))
             return success
+
+    @staticmethod
+    def _type_name(cursor, type_id) -> Optional[str]:
+        row = cursor.execute("SELECT name FROM transaction_types WHERE id = ?", (type_id,)).fetchone()
+        return row['name'] if row else None
+
+    @staticmethod
+    def _is_app_owned_subtype(cursor, subtype_id) -> bool:
+        return cursor.execute(f"SELECT 1 WHERE ? IN ({_APP_OWNED_SUBTYPE_IDS})",
+                              (subtype_id,)).fetchone() is not None
+
+    def category_usage(self) -> Dict[int, Dict[str, int]]:
+        """Per subcategory: its rows, and those entered by hand (not written by
+        a trade or loan payment)."""
+        with self.db_connection(commit=False) as conn:
+            return {row['subtype_id']: {'count': row['n'], 'manual': row['manual']}
+                    for row in conn.execute(f"""
+                        SELECT subtype_id, COUNT(*) AS n,
+                               SUM(CASE WHEN id IN ({_APP_WRITTEN_ROW_IDS}) THEN 0 ELSE 1 END) AS manual
+                          FROM transactions GROUP BY subtype_id""")}
+
+    def move_subtype_rows(self, from_subtype: int, to_subtype: int) -> int:
+        """Move the rows entered by hand under one subcategory to another.
+
+        Rows written by a trade or loan payment stay: their category is the
+        app's. A refund follows the expense it pays back. A transfer's rows only
+        go to a category that is itself a transfer. Returns the rows moved.
+        """
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            target = cursor.execute("""
+                SELECT ts.id, ts.type_id, tt.category FROM transaction_subtypes ts
+                  JOIN transaction_types tt ON tt.id = ts.type_id WHERE ts.id = ?
+            """, (to_subtype,)).fetchone()
+            if not target:
+                raise ValueError("Choose the subcategory to move them to")
+            if to_subtype == from_subtype:
+                raise ValueError("Choose another subcategory")
+            if self._is_app_owned_subtype(cursor, to_subtype):
+                raise ValueError("Only the app files rows under that subcategory")
+            rows = [r['id'] for r in cursor.execute(f"""
+                SELECT id FROM transactions
+                 WHERE subtype_id = ? AND id NOT IN ({_APP_WRITTEN_ROW_IDS})
+                   AND refund_of_id IS NULL
+            """, (from_subtype,))]
+            if not rows:
+                return 0
+            marks = ",".join("?" * len(rows))
+            transfers = cursor.execute(f"""
+                SELECT COUNT(*) FROM transactions WHERE id IN ({marks})
+                   AND (linked_transfer_id IS NOT NULL OR COALESCE(is_transfer, 0) = 1)
+            """, rows).fetchone()[0]
+            if transfers and target['category'] != 'transfer':
+                raise ValueError(
+                    f"{transfers} of these rows are transfers between your accounts: they "
+                    "can only go to a transfer category")
+            cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE id IN ({marks})",
+                           [target['type_id'], to_subtype, *rows])
+            moved = cursor.rowcount
+            # Refunds take their expense's category.
+            cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE refund_of_id IN ({marks})",
+                           [target['type_id'], to_subtype, *rows])
+            logger.info(f"Moved {moved} row(s) from subtype {from_subtype} to {to_subtype}")
+            return moved
 
     def delete_subtype(self, subtype_id: int) -> bool:
         """Delete a subtype if not used."""
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
+            if self._is_app_owned_subtype(cursor, subtype_id):
+                raise ValueError("This subcategory is managed by the app and cannot be deleted")
         
             # Check if subtype has transactions
             cursor.execute("SELECT COUNT(*) FROM transactions WHERE subtype_id = ?", (subtype_id,))
@@ -4212,6 +4332,42 @@ class FinanceDatabase:
                 'refund_of_id': expense_id,
             })
 
+    def make_refund(self, transaction_id: int, expense_id: int) -> None:
+        """Turn money that came in into a refund of an expense, as if it had
+        been recorded through the refund form.
+
+        Older versions had no refunds: money paid back was filed as income
+        (Other Income › Refund), which counted it as income and left the
+        expense in full. The row keeps its account, date and amount; it takes
+        the expense's category and owner, and lowers that expense instead.
+        """
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            row = cursor.execute("""
+                SELECT t.*, tt.category FROM transactions t
+                  JOIN transaction_types tt ON tt.id = t.type_id WHERE t.id = ?
+            """, (transaction_id,)).fetchone()
+            if not row:
+                raise ValueError("Transaction not found")
+            if self._is_app_written_row(cursor, transaction_id):
+                raise ValueError("A loan payment or a trade cannot become a refund")
+            if row['refund_of_id']:
+                raise ValueError("This is already a refund")
+            if row['linked_transfer_id'] or row['is_transfer']:
+                raise ValueError("A transfer between your accounts cannot become a refund")
+            if row['amount'] <= 0:
+                raise ValueError("Only money coming in can be a refund")
+            if expense_id == transaction_id:
+                raise ValueError("Choose the expense it pays back")
+            expense = self._check_refund(cursor, expense_id, row['amount'], row['account_id'],
+                                         refund_id=transaction_id, on=row['transaction_date'])
+            cursor.execute("""
+                UPDATE transactions SET refund_of_id = ?, type_id = ?, subtype_id = ?, owner_id = ?
+                 WHERE id = ?
+            """, (expense_id, expense['type_id'], expense['subtype_id'],
+                  expense['effective_owner_id'], transaction_id))
+            logger.info(f"Transaction {transaction_id} is now a refund of {expense_id}")
+
     def get_refund_info(self, transaction_ids: List[int]) -> Dict[int, Dict[str, Any]]:
         """For a page of transactions: what each expense has had refunded, and
         which expense each refund pays back."""
@@ -4996,7 +5152,7 @@ class FinanceDatabase:
 
         Required types:
         - Investments (expense) -> Securities Purchase
-        - Investment Income (income) -> Dividends, Sale Proceeds
+        - Investment Income (income) -> Dividends, Realised Gain
         """
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
@@ -5077,19 +5233,6 @@ class FinanceDatabase:
                         "INSERT INTO transaction_subtypes (type_id, name) VALUES (?, 'Realised Gain')",
                         (income_type['id'],))
                     logger.info("Created 'Realised Gain' subtype")
-
-            # Add 'Sale Proceeds' subtype if missing
-            cursor.execute("""
-                SELECT id FROM transaction_subtypes
-                WHERE type_id = ? AND name = 'Sale Proceeds'
-            """, (inv_income_type_id,))
-
-            if not cursor.fetchone():
-                cursor.execute("""
-                    INSERT INTO transaction_subtypes (type_id, name)
-                    VALUES (?, 'Sale Proceeds')
-                """, (inv_income_type_id,))
-                logger.info("Created 'Sale Proceeds' subtype")
 
             # Ensure 'Dividends' subtype exists
             cursor.execute("""

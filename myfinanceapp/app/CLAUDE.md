@@ -242,6 +242,22 @@ balance on delete. A sale's gain alone is income.
 kind, `category` = `income` / `expense` / `transfer`, and subcategories
 (`transaction_subtypes`); every transaction has a subcategory (`subtype_id`
 NOT NULL). Totals classify by the kind, through `income_and_expense`.
+- **The app's own categories** (`_APP_MANAGED_TYPE_NAMES`: Investments,
+  Investment Income, Debt Interest, Debt Principal, Transfer) are looked up by
+  name: they cannot be renamed, deleted or change kind. Subcategories only the
+  app files rows under (`_APP_OWNED_SUBTYPE_IDS`) cannot be renamed, moved or
+  deleted, and no line can be filed under one by hand (that is how gold
+  payments ended up as "Securities Purchase").
+- **Transfer kind ≠ transfer.** "Transfer" moves money between two of your
+  accounts and needs the second account. Any other category of that kind
+  (Work expenses, Money borrowed) counts as **neither income nor spending**,
+  needs no second account and keeps the sign it is given
+  (`_signed_amount` in `api/transactions.py`); the form asks Money in/out.
+- Retired seeded subcategories (`_RETIRED_SUBTYPES`) are deleted at start
+  while unused. `move_subtype_rows` moves the lines entered by hand to another
+  subcategory; a subcategory moved to another category takes its lines along.
+- Money filed as income that pays back an expense becomes a refund through
+  `make_refund` ("Turn into a refund" on the Transactions page).
 
 **Refunds** are positive rows in the expense's category with `refund_of_id`
 pointing at it, on any account, never more than the expense in total. They

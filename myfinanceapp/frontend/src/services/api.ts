@@ -325,6 +325,11 @@ export const transactionsAPI = {
   getAllTags: () => api.get("/api/transactions/tags/all"),
   getAllRecipients: () => api.get("/api/transactions/recipients/all"),
   /** Record a refund or reimbursement of an expense (positive, same category). */
+  /** Turn money that came in (filed as income) into a refund of an expense. */
+  makeRefund: (transactionId: number, expenseId: number) =>
+    api.post(`/api/transactions/${transactionId}/make-refund`, {
+      expense_id: expenseId,
+    }),
   createRefund: (expenseId: number, data: Record<string, unknown>) =>
     api.post(`/api/transactions/${expenseId}/refunds`, data),
   /** Recent expenses that can still take a refund, searched by text or amount. */
@@ -365,6 +370,11 @@ export const categoriesAPI = {
   updateSubtype: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/categories/subtypes/${id}`, data),
   deleteSubtype: (id: number) => api.delete(`/api/categories/subtypes/${id}`),
+  /** Move the lines entered by hand under a subcategory to another one. */
+  moveRows: (id: number, toSubtypeId: number) =>
+    api.post(`/api/categories/subtypes/${id}/move-rows`, {
+      to_subtype_id: toSubtypeId,
+    }),
 };
 
 // Envelopes API

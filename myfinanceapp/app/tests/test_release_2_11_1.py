@@ -759,12 +759,15 @@ def test_type_holding_locked_rows_cannot_change_category(api, loan_rows):
     db = api.db
     row = db.get_transaction(loan_rows["principal"])
 
-    with pytest.raises(ValueError, match="loan payments or trades"):
+    # Debt Principal is also one of the app's own categories (2.23.0), which
+    # is said first; either way its kind does not change.
+    refused = "loan payments or trades|managed by the app"
+    with pytest.raises(ValueError, match=refused):
         db.update_type(row["type_id"], {"category": "expense"})
 
     response = api.put(f"/api/categories/types/{row['type_id']}", json={"category": "expense"})
     assert response.status_code == 400
-    assert "loan payments or trades" in response.json()["detail"]
+    assert "managed by the app" in response.json()["detail"]
 
     db.update_type(row["type_id"], {"category": "transfer"})
 

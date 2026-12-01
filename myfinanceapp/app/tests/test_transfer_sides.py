@@ -32,7 +32,7 @@ def transfer_type(db):
         return tuple(conn.execute("""
             SELECT tt.id, ts.id FROM transaction_types tt
               JOIN transaction_subtypes ts ON ts.type_id = tt.id
-             WHERE tt.category = 'transfer' AND tt.name NOT LIKE 'Debt%' LIMIT 1
+             WHERE tt.name = 'Transfer' LIMIT 1
         """).fetchone())
 
 

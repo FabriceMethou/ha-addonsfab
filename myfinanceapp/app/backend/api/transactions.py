@@ -115,6 +115,24 @@ class AutoCategorizeRequest(BaseModel):
     description: Optional[str] = None  # fallback text context (not used for lookup currently)
 
 
+APP_OWNED_SUBTYPE = ("Only the app files lines under this subcategory: "
+                     "record it as an Investment trade or a Loan payment")
+
+
+def _signed_amount(category: str, amount: float, transfer_account_id) -> float:
+    """The amount as stored: expenses negative, income positive, a transfer
+    negative on the side it leaves. A transfer-kind category used without a
+    second account (Work expenses, Money borrowed) counts as neither income nor
+    spending, and keeps the direction it was given: in positive, out negative."""
+    if category == 'expense':
+        return -abs(amount)
+    if category == 'income':
+        return abs(amount)
+    if category == 'transfer' and transfer_account_id:
+        return -abs(amount)
+    return amount
+
+
 def _check_flow(flow: str) -> str:
     """The flow filter, refused unless it names one of the dashboard cards."""
     if flow not in FLOW_CLAUSES:
@@ -246,12 +264,16 @@ def create_transaction(
     if not transaction.subtype_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Choose a subcategory")
+    # A trade's or loan payment's subcategory, picked by hand, gives a line with
+    # nothing behind it: how three gold payments ended up as "Securities Purchase".
+    if transaction.subtype_id in db.get_app_owned_subtype_ids():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=APP_OWNED_SUBTYPE)
     try:
         # Get transaction type category from database directly
         conn = db._get_connection()
         try:
             cursor = conn.cursor()
-            cursor.execute("SELECT category FROM transaction_types WHERE id = ?", (transaction.type_id,))
+            cursor.execute("SELECT name, category FROM transaction_types WHERE id = ?", (transaction.type_id,))
             result = cursor.fetchone()
 
             if not result:
@@ -263,9 +285,11 @@ def create_transaction(
             category = result['category']
 
             # A transfer moves money between two of your accounts. Without the
-            # other one it would leave this account and count nowhere.
+            # other one it would leave this account and count nowhere. Other
+            # categories of that kind (Work expenses, Money borrowed) are meant
+            # to count nowhere, and need no second account.
             if category == 'transfer':
-                if not transaction.transfer_account_id:
+                if result['name'] == 'Transfer' and not transaction.transfer_account_id:
                     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                                         detail="Choose the account the money goes to")
                 if transaction.transfer_account_id == transaction.account_id:
@@ -284,14 +308,7 @@ def create_transaction(
 
             account_currency = account_result['currency']
 
-            # Determine amount sign based on category
-            amount = transaction.amount
-            if category == 'expense':
-                amount = -abs(amount)  # Expenses are negative
-            elif category == 'income':
-                amount = abs(amount)  # Income is positive
-            elif category == 'transfer':
-                amount = -abs(amount)  # Transfers are negative (money leaving source account)
+            amount = _signed_amount(category, transaction.amount, transaction.transfer_account_id)
 
             # Determine destinataire - priority: explicit destinataire > transfer account name > description
             if transaction.destinataire:
@@ -425,6 +442,9 @@ def create_transactions_bulk(
         if not transaction.subtype_id:
             errors.append({"index": idx, "error": "Choose a subcategory"})
             continue
+        if transaction.subtype_id in db.get_app_owned_subtype_ids():
+            errors.append({"index": idx, "error": APP_OWNED_SUBTYPE})
+            continue
         try:
             # Get transaction type category from database directly
             conn = db._get_connection()
@@ -442,14 +462,7 @@ def create_transactions_bulk(
 
                 category = result['category']
 
-                # Determine amount sign based on category
-                amount = transaction.amount
-                if category == 'expense':
-                    amount = -abs(amount)  # Expenses are negative
-                elif category == 'income':
-                    amount = abs(amount)  # Income is positive
-                elif category == 'transfer':
-                    amount = -abs(amount)  # Transfers are negative (money leaving source account)
+                amount = _signed_amount(category, transaction.amount, transaction.transfer_account_id)
 
                 # Get account currency
                 cursor.execute("SELECT currency FROM accounts WHERE id = ?", (transaction.account_id,))
@@ -537,6 +550,11 @@ def update_transaction(
 
     # Update fields
     update_data = transaction.dict(exclude_unset=True)
+    # A line keeps its own subcategory; it cannot be moved into one of the app's.
+    new_subtype = update_data.get('subtype_id')
+    if (new_subtype and new_subtype != existing.get('subtype_id')
+            and new_subtype in db.get_app_owned_subtype_ids()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=APP_OWNED_SUBTYPE)
 
     # Determine the transaction type category (use new type_id if provided, otherwise existing)
     type_id = update_data.get('type_id', existing.get('type_id'))
@@ -559,12 +577,10 @@ def update_transaction(
         amount = update_data['amount']
         if existing.get('refund_of_id'):
             update_data['amount'] = abs(amount)  # a refund is money coming back
-        elif category == 'expense':
-            update_data['amount'] = -abs(amount)  # Expenses are negative
-        elif category == 'income':
-            update_data['amount'] = abs(amount)  # Income is positive
-        elif category == 'transfer':
-            update_data['amount'] = -abs(amount)  # Transfers are negative (money leaving source account)
+        else:
+            update_data['amount'] = _signed_amount(
+                category, amount,
+                update_data.get('transfer_account_id', existing.get('transfer_account_id')))
 
     # Map API field names to database column names
     if 'date' in update_data:
@@ -617,6 +633,22 @@ def update_transaction(
             )
 
     return {"message": "Transaction updated successfully"}
+
+class MakeRefund(BaseModel):
+    expense_id: int
+
+
+@router.post("/{transaction_id}/make-refund")
+def make_refund(transaction_id: int, body: MakeRefund,
+                current_user: User = Depends(get_current_user)):
+    """Turn money that came in (filed as income by older versions) into a
+    refund of the expense it pays back."""
+    try:
+        db.make_refund(transaction_id, body.expense_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return {"message": "It is now a refund of that expense"}
+
 
 @router.post("/{transaction_id}/refunds")
 def create_refund(

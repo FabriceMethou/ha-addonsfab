@@ -353,6 +353,14 @@ def old_sale(db, api, account):
         "holding_id": holding, "transaction_type": "sell", "quantity": 10, "price": 15,
         "transaction_date": "2026-03-01", "fees": 0, "tax": 0}).status_code == 200
     with db.db_connection(commit=True) as conn:
+        # Old databases have it; new ones no longer seed it (2.23.0).
+        conn.execute("""
+            INSERT INTO transaction_subtypes (type_id, name)
+            SELECT id, 'Sale Proceeds' FROM transaction_types WHERE name = 'Investment Income'
+               AND NOT EXISTS (SELECT 1 FROM transaction_subtypes ts
+                                 JOIN transaction_types tt ON tt.id = ts.type_id
+                                WHERE tt.name = 'Investment Income' AND ts.name = 'Sale Proceeds')
+        """)
         income = conn.execute("""
             SELECT tt.id, ts.id FROM transaction_types tt
               JOIN transaction_subtypes ts ON ts.type_id = tt.id

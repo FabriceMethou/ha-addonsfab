@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.23.0
+
+**Categories tidied up, and tools to finish the job**
+- **The categories the app uses itself** (Investments, Investment Income, Debt Interest, Debt Principal, Transfer, and subcategories such as *Securities Purchase* or *Dividends*) are marked **Managed by the app** on the Categories page: they can no longer be renamed or deleted, and a line can no longer be filed under one by hand. Three gold payments had ended up as *Securities Purchase* that way
+- **Old leftovers removed** when nothing uses them: *Investment Fees*, *Trading Costs*, *Sale Proceeds*, *Rental Income*, *Debt › Mortgage*, *Debt › Loan Payment* and the *Envelope* category (envelopes never create transactions). One still in use stays until its lines are moved
+- The Categories page shows **how many lines** each subcategory holds. New **Move its lines** button (arrows) moves the lines entered by hand to another subcategory; a subcategory can also be moved to another category with its lines (pencil › Category)
+- **Neither income nor spending**: a category of that kind other than *Transfer* no longer asks for a second account, and the form asks **Money in / Money out**. Use it for work expenses your employer pays back, or money borrowed: they move your balance without counting as income or spending
+- **Turn into a refund**: on a line of income, turns money that paid back an expense (filed as *Other Income › Refund* before refunds existed) into a refund of that expense, which then lowers its category instead of counting as income
+
 ## 2.22.0
 
 **Investments: one place for each thing**

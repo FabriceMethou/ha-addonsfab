@@ -141,12 +141,15 @@ export function RefundExpensePicker({
   value,
   onChange,
   editing = false,
+  startWith = "",
 }: {
   value: RefundableExpense | null;
   onChange: (expense: RefundableExpense | null) => void;
   editing?: boolean;
+  /** Who to look under first, e.g. whoever paid the money back. */
+  startWith?: string;
 }) {
-  const [paidTo, setPaidTo] = useState(value?.destinataire || "");
+  const [paidTo, setPaidTo] = useState(value?.destinataire || startWith);
 
   const { data: recipients = [] } = useQuery({
     queryKey: ["refundable", "recipients"],

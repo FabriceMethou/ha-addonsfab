@@ -34,6 +34,8 @@ import {
   DialogDescription,
   Select,
   SelectContent,
+  SelectGroup,
+  SelectLabel,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -139,6 +141,8 @@ export default function CategoriesPage() {
   });
 
   const queryClient = useQueryClient();
+  // The subcategory whose lines entered by hand are being moved.
+  const [movingFrom, setMovingFrom] = useState<{ category: any; subtype: any } | null>(null);
 
   // Fetch categories hierarchy
   const { data: categoriesData, isLoading: categoriesLoading } = useQuery({
@@ -243,7 +247,8 @@ export default function CategoriesPage() {
   const updateSubtypeMutation = useMutation({
     mutationFn: ({ id, data }: any) => categoriesAPI.updateSubtype(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories-hierarchy'] });
+      // Moved to another category, its lines move too: totals change.
+      queryClient.invalidateQueries();
       setSubtypeDialog(false);
       resetSubtypeForm();
       setEditingSubtype(null);
@@ -526,7 +531,10 @@ export default function CategoriesPage() {
                           </Badge>
                           <span className="text-xs text-foreground-muted">
                             {category.subtypes?.length || 0} subcategor{(category.subtypes?.length || 0) !== 1 ? 'ies' : 'y'}
+                            {' · '}
+                            {category.transaction_count || 0} line{category.transaction_count !== 1 ? 's' : ''}
                           </span>
+                          {category.app_managed && <ManagedBadge />}
                         </div>
                       </div>
                     </div>
@@ -538,14 +546,16 @@ export default function CategoriesPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDeleteType(category)}
-                        className="text-error hover:text-error"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {!category.app_managed && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleDeleteType(category)}
+                          className="text-error hover:text-error"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </AccordionTrigger>
@@ -568,6 +578,7 @@ export default function CategoriesPage() {
                           <TableHeader>
                             <TableRow>
                               <TableHead>Subcategory Name</TableHead>
+                              <TableHead className="text-right">Lines</TableHead>
                               <TableHead className="text-right">Actions</TableHead>
                             </TableRow>
                           </TableHeader>
@@ -578,24 +589,51 @@ export default function CategoriesPage() {
                                   <div className="flex items-center gap-2">
                                     <CornerDownRight className="h-4 w-4 text-foreground-muted" />
                                     {subtype.name}
+                                    {subtype.app_owned && <ManagedBadge />}
                                   </div>
                                 </TableCell>
+                                <TableCell className="text-right text-sm text-foreground-muted">
+                                  {subtype.transaction_count || 0}
+                                </TableCell>
                                 <TableCell className="text-right">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleEditSubtype(category, subtype)}
-                                  >
-                                    <Pencil className="h-4 w-4" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleDeleteSubtype(subtype)}
-                                    className="text-error hover:text-error"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
+                                  {/* Lines entered by hand can always move, even
+                                      out of one of the app's subcategories. */}
+                                  {subtype.manual_count > 0 && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => setMovingFrom({ category, subtype })}
+                                      title={`Move its ${subtype.manual_count} line${subtype.manual_count !== 1 ? 's' : ''} entered by hand to another subcategory`}
+                                    >
+                                      <ArrowRightLeft className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                  {!subtype.app_owned && (
+                                    <>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleEditSubtype(category, subtype)}
+                                        title="Rename, or move to another category"
+                                      >
+                                        <Pencil className="h-4 w-4" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleDeleteSubtype(subtype)}
+                                        className="text-error hover:text-error"
+                                        disabled={subtype.transaction_count > 0}
+                                        title={
+                                          subtype.transaction_count > 0
+                                            ? 'Move its lines to another subcategory first'
+                                            : 'Delete'
+                                        }
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    </>
+                                  )}
                                 </TableCell>
                               </TableRow>
                             ))}
@@ -673,7 +711,13 @@ export default function CategoriesPage() {
                 value={typeForm.name}
                 onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })}
                 placeholder="e.g., Income, Food, Transport"
+                disabled={!!editingType?.app_managed}
               />
+              {editingType?.app_managed && (
+                <p className="text-xs text-foreground-muted">
+                  Managed by the app: only its icon and colour can change.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -681,6 +725,7 @@ export default function CategoriesPage() {
               <Select
                 value={typeForm.category}
                 onValueChange={(value) => setTypeForm({ ...typeForm, category: value })}
+                disabled={!!editingType?.app_managed}
               >
                 <SelectTrigger id="category-classification">
                   <SelectValue placeholder="Select classification" />
@@ -701,11 +746,18 @@ export default function CategoriesPage() {
                   <SelectItem value="transfer">
                     <div className="flex items-center gap-2">
                       <ArrowRightLeft className="h-4 w-4 text-info" />
-                      Transfer
+                      Neither income nor spending
                     </div>
                   </SelectItem>
                 </SelectContent>
               </Select>
+              {typeForm.category === 'transfer' && (
+                <p className="text-xs text-foreground-muted">
+                  For money that is yours either way: moved between your accounts,
+                  work expenses paid back by your employer, money borrowed. It
+                  changes your balance but never counts as income or spending.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -852,6 +904,34 @@ export default function CategoriesPage() {
                 placeholder="e.g., Salary, Groceries, Public Transport"
               />
             </div>
+            {editingSubtype && (
+              <div className="space-y-2 mt-4">
+                <Label htmlFor="subtypeCategory">Category</Label>
+                <Select
+                  value={String(subtypeForm.type_id)}
+                  onValueChange={(value) =>
+                    setSubtypeForm({ ...subtypeForm, type_id: Number(value) })
+                  }
+                >
+                  <SelectTrigger id="subtypeCategory">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(categoriesData || [])
+                      .filter((c: any) => !APP_ONLY_CATEGORIES.includes(c.name))
+                      .map((c: any) => (
+                        <SelectItem key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-foreground-muted">
+                  Its {editingSubtype.transaction_count || 0} line
+                  {editingSubtype.transaction_count !== 1 ? 's' : ''} go with it.
+                </p>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
@@ -908,6 +988,109 @@ export default function CategoriesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <MoveLinesDialog
+        from={movingFrom}
+        categories={categoriesData || []}
+        onClose={() => setMovingFrom(null)}
+      />
     </div>
+  );
+}
+
+/** Categories only the app files rows under: nothing is moved into them. */
+const APP_ONLY_CATEGORIES = ['Investments', 'Debt Interest', 'Debt Principal'];
+
+function ManagedBadge() {
+  return (
+    <Badge
+      variant="default"
+      size="sm"
+      title="The app files lines here itself (trades, loan payments, transfers). It cannot be renamed or deleted."
+    >
+      Managed by the app
+    </Badge>
+  );
+}
+
+/** Move the lines entered by hand under a subcategory to another one. Lines
+ * written by a trade or loan payment stay; a refund follows its expense. */
+function MoveLinesDialog({
+  from,
+  categories,
+  onClose,
+}: {
+  from: { category: any; subtype: any } | null;
+  categories: any[];
+  onClose: () => void;
+}) {
+  const [target, setTarget] = useState('');
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutation = useMutation({
+    mutationFn: () => categoriesAPI.moveRows(from!.subtype.id, Number(target)),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries();
+      toast.success(response.data.message);
+      setTarget('');
+      onClose();
+    },
+    onError: (error: any) =>
+      toast.error(`Could not move them: ${error.response?.data?.detail || error.message}`),
+  });
+  const manual = from?.subtype.manual_count || 0;
+
+  return (
+    <Dialog open={!!from} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm">
+        <DialogHeader>
+          <DialogTitle>Move its lines</DialogTitle>
+          <DialogDescription>
+            {from &&
+              `${manual} line${manual !== 1 ? 's' : ''} entered by hand under ${from.category.name} › ${from.subtype.name}.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2 py-4">
+          <Label htmlFor="move-target">Move them to</Label>
+          <Select value={target} onValueChange={setTarget}>
+            <SelectTrigger id="move-target">
+              <SelectValue placeholder="Choose a subcategory" />
+            </SelectTrigger>
+            <SelectContent>
+              {categories
+                .filter((c: any) => !APP_ONLY_CATEGORIES.includes(c.name))
+                .map((c: any) => (
+                  <SelectGroup key={c.id}>
+                    <SelectLabel>{c.name}</SelectLabel>
+                    {c.subtypes
+                      ?.filter((s: any) => !s.app_owned && s.id !== from?.subtype.id)
+                      .map((s: any) => (
+                        <SelectItem key={s.id} value={String(s.id)}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                ))}
+            </SelectContent>
+          </Select>
+          {from?.subtype.app_owned && (
+            <p className="text-xs text-foreground-muted">
+              The lines written by trades or loan payments stay where they are.
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={!target}
+            loading={mutation.isPending}
+          >
+            Move {manual} line{manual !== 1 ? 's' : ''}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

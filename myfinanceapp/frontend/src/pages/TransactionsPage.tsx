@@ -54,7 +54,12 @@ import {
   ArrowDownCircle,
   RotateCcw,
 } from "lucide-react";
-import { REFUND_CATEGORY, expenseLabel } from "../components/Refunds";
+import {
+  REFUND_CATEGORY,
+  RefundExpensePicker,
+  expenseLabel,
+  type RefundableExpense,
+} from "../components/Refunds";
 import { useTransactionDialog } from "../components/TransactionDialog";
 
 // KPI Card Component
@@ -216,6 +221,8 @@ export default function TransactionsPage() {
   const toast = useToast();
   const location = useLocation();
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
+  // Money that came in, filed as income, becoming a refund of an expense.
+  const [turningIntoRefund, setTurningIntoRefund] = useState<any>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   // The expense whose "Record refund" dialog is open.
@@ -1363,6 +1370,20 @@ export default function TransactionsPage() {
                       <Trash2 className="w-4 h-4 mr-2" />
                       Delete
                     </Button>
+                    {transaction.category === "income" &&
+                      transaction.amount > 0 &&
+                      !transaction.refund_of &&
+                      !transaction.origin && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setTurningIntoRefund(transaction)}
+                          title="Money paid back on an expense, filed as income: make it a refund of that expense"
+                        >
+                          <RotateCcw className="w-4 h-4 mr-2" />
+                          Turn into a refund
+                        </Button>
+                      )}
                     {transaction.category === "expense" &&
                       transaction.amount < 0 &&
                       !transaction.refund_of &&
@@ -1506,6 +1527,76 @@ export default function TransactionsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <TurnIntoRefundDialog
+        transaction={turningIntoRefund}
+        onClose={() => setTurningIntoRefund(null)}
+      />
     </div>
+  );
+}
+
+/** Money that came in and was filed as income (older versions had no
+ * refunds) becomes a refund of the expense it pays back: it then lowers that
+ * expense's category instead of counting as income. */
+function TurnIntoRefundDialog({
+  transaction,
+  onClose,
+}: {
+  transaction: any;
+  onClose: () => void;
+}) {
+  const [expense, setExpense] = useState<RefundableExpense | null>(null);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutation = useMutation({
+    mutationFn: () => transactionsAPI.makeRefund(transaction.id, expense!.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      toast.success("It is now a refund of that expense");
+      setExpense(null);
+      onClose();
+    },
+    onError: (error: any) =>
+      toast.error(`Could not change it: ${error.response?.data?.detail || error.message}`),
+  });
+  const close = () => {
+    setExpense(null);
+    onClose();
+  };
+
+  return (
+    <Dialog open={!!transaction} onOpenChange={(open) => !open && close()}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>Turn into a refund</DialogTitle>
+          <DialogDescription>
+            {transaction &&
+              `${formatCurrencyUtil(transaction.amount, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"}. Choose the expense it pays back: it will lower that expense instead of counting as income.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
+          {transaction && (
+            <RefundExpensePicker
+              key={transaction.id}
+              value={expense}
+              onChange={setExpense}
+              startWith={transaction.destinataire || ""}
+            />
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={!expense}
+            loading={mutation.isPending}
+          >
+            Make it a refund
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
