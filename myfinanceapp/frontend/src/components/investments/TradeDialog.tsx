@@ -30,6 +30,11 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
   const accountHoldings = (holdingsData || []).filter(
     (holding: any) => String(holding.account_id) === transactionForm.account_id,
   );
+  // A fonds euros has no units: a payment is "1 unit at the amount paid".
+  const isSavings =
+    accountHoldings.find(
+      (holding: any) => String(holding.id) === transactionForm.holding_id,
+    )?.investment_type === "bond";
 
   return (
     <div className="space-y-4 py-4">
@@ -68,12 +73,16 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
           <Label htmlFor="tx-holding">Security</Label>
           <Select
             value={transactionForm.holding_id}
-            onValueChange={(value) =>
+            onValueChange={(value) => {
+              const savings =
+                accountHoldings.find((h: any) => String(h.id) === value)
+                  ?.investment_type === "bond";
               setTransactionForm({
                 ...transactionForm,
                 holding_id: value,
-              })
-            }
+                ...(savings ? { transaction_type: "buy", quantity: "1" } : {}),
+              });
+            }}
             disabled={
               !transactionForm.account_id || accountHoldings.length === 0
             }
@@ -114,24 +123,30 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="tx-type">Transaction Type</Label>
-          <Select
-            value={transactionForm.transaction_type}
-            onValueChange={(value) =>
-              setTransactionForm({
-                ...transactionForm,
-                transaction_type: value,
-              })
-            }
-          >
-            <SelectTrigger id="tx-type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="buy">Buy</SelectItem>
-              <SelectItem value="sell">Sell</SelectItem>
-              <SelectItem value="dividend">Dividend</SelectItem>
-            </SelectContent>
-          </Select>
+          {isSavings ? (
+            <p id="tx-type" className="py-2 text-sm">
+              Payment into it
+            </p>
+          ) : (
+            <Select
+              value={transactionForm.transaction_type}
+              onValueChange={(value) =>
+                setTransactionForm({
+                  ...transactionForm,
+                  transaction_type: value,
+                })
+              }
+            >
+              <SelectTrigger id="tx-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="buy">Buy</SelectItem>
+                <SelectItem value="sell">Sell</SelectItem>
+                <SelectItem value="dividend">Dividend</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
         </div>
         <div className="space-y-2">
           <Label htmlFor="txDate">Transaction Date</Label>
@@ -149,7 +164,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
         </div>
       </div>
 
-      {transactionForm.transaction_type !== "dividend" && (
+      {transactionForm.transaction_type !== "dividend" && !isSavings && (
         <div className="space-y-2">
           <Label htmlFor="txQuantity">Quantity</Label>
           <Input
@@ -169,9 +184,11 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
 
       <div className="space-y-2">
         <Label htmlFor="txPrice">
-          {transactionForm.transaction_type === "dividend"
-            ? "Amount received (net of tax)"
-            : "Price per Unit"}
+          {isSavings
+            ? "Amount paid"
+            : transactionForm.transaction_type === "dividend"
+              ? "Amount received (net of tax)"
+              : "Price per Unit"}
         </Label>
         <Input
           id="txPrice"
@@ -208,32 +225,34 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
             />
           </div>
         )}
-        <div className="space-y-2">
-          <Label htmlFor="txTax">
-            {transactionForm.transaction_type === "dividend"
-              ? "Tax withheld (Optional)"
-              : "Tax (Optional)"}
-          </Label>
-          <Input
-            id="txTax"
-            type="number"
-            step="0.01"
-            value={transactionForm.tax}
-            onChange={(e) =>
-              setTransactionForm({
-                ...transactionForm,
-                tax: e.target.value,
-              })
-            }
-            placeholder="0.00"
-          />
-          {transactionForm.transaction_type === "dividend" && (
-            <p className="text-xs text-foreground-muted">
-              Already deducted from the amount above; recorded for your tax
-              overview only.
-            </p>
-          )}
-        </div>
+        {!isSavings && (
+          <div className="space-y-2">
+            <Label htmlFor="txTax">
+              {transactionForm.transaction_type === "dividend"
+                ? "Tax withheld (Optional)"
+                : "Tax (Optional)"}
+            </Label>
+            <Input
+              id="txTax"
+              type="number"
+              step="0.01"
+              value={transactionForm.tax}
+              onChange={(e) =>
+                setTransactionForm({
+                  ...transactionForm,
+                  tax: e.target.value,
+                })
+              }
+              placeholder="0.00"
+            />
+            {transactionForm.transaction_type === "dividend" && (
+              <p className="text-xs text-foreground-muted">
+                Already deducted from the amount above; recorded for your tax
+                overview only.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">

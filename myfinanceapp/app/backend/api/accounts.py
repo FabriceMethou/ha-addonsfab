@@ -43,6 +43,29 @@ class AccountUpdate(BaseModel):
     opening_balance: Optional[float] = None
     linked_account_id: Optional[int] = None
 
+class StatementValue(BaseModel):
+    """What a savings contract is worth according to its provider, on a date.
+    A null value clears it: the line goes back to what was paid in."""
+    value: Optional[float] = None
+    date: Optional[str] = None
+
+
+def checked_statement(statement: "StatementValue"):
+    """The value and date to store, or a 400 saying what is wrong."""
+    from datetime import date as _date
+    if statement.value is None:
+        return None, None
+    if statement.value < 0:
+        raise HTTPException(status_code=400, detail="The value cannot be negative")
+    try:
+        on = _date.fromisoformat(statement.date or "")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Give the date of the statement (YYYY-MM-DD)")
+    if on > _date.today():
+        raise HTTPException(status_code=400, detail="The statement date cannot be in the future")
+    return round(statement.value, 2), on.isoformat()
+
+
 class BankCreate(BaseModel):
     name: str
 
@@ -158,6 +181,22 @@ def update_account(
             )
 
     return {"message": "Account updated successfully"}
+
+@router.put("/{account_id}/statement")
+def set_account_statement(
+    account_id: int,
+    statement: StatementValue,
+    current_user: User = Depends(get_current_user)
+):
+    """An investment account without holdings (a gold savings plan): what its
+    provider says it is worth on a date. Payments after it are added to it."""
+    value, on = checked_statement(statement)
+    try:
+        db.set_account_statement(account_id, value, on)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Value saved" if value is not None else "Value cleared",
+            "balance": db.get_account(account_id)["balance"]}
 
 @router.delete("/{account_id}")
 def delete_account(

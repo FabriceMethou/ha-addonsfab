@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 #: Ledger rows whose payee the app writes rather than a person: the cash legs of
 #: investment trades and both legs of a debt payment. Their "payee" is a holding
@@ -1283,6 +1283,17 @@ class FinanceDatabase:
             if cursor.rowcount:
                 logger.info(f"Cleared false interest on {cursor.rowcount} extra debt payment(s)")
 
+            # Statement values (schema 8): a savings contract (fonds euros, a gold
+            # savings plan) has no market price; its provider says what it is
+            # worth, typed now and then, and payments since are added to it.
+            for table in ('investment_holdings', 'accounts'):
+                cursor.execute(f"PRAGMA table_info({table})")
+                columns = [col[1] for col in cursor.fetchall()]
+                if 'statement_value' not in columns:
+                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN statement_value REAL")
+                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN statement_date TEXT")
+                    logger.info(f"Added statement_value and statement_date to {table}")
+
             # Re-value investment accounts at every start. Their balance used to
             # be left at whatever it was created with — almost always zero —
             # because trades move cash on the linked account. Existing databases
@@ -1889,7 +1900,11 @@ class FinanceDatabase:
             if owner_id:
                 cursor.execute(f"""
                     SELECT a.*, b.name as bank_name, o.name as owner_name,
-                           {_ACCOUNT_USE} AS transaction_count
+                           {_ACCOUNT_USE} AS transaction_count,
+                           -- Without holdings, an investment account can take a
+                           -- value from its statement (a gold savings plan).
+                           EXISTS (SELECT 1 FROM investment_holdings h
+                                    WHERE h.account_id = a.id) AS has_holdings
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id
@@ -1899,7 +1914,11 @@ class FinanceDatabase:
             else:
                 cursor.execute(f"""
                     SELECT a.*, b.name as bank_name, o.name as owner_name,
-                           {_ACCOUNT_USE} AS transaction_count
+                           {_ACCOUNT_USE} AS transaction_count,
+                           -- Without holdings, an investment account can take a
+                           -- value from its statement (a gold savings plan).
+                           EXISTS (SELECT 1 FROM investment_holdings h
+                                    WHERE h.account_id = a.id) AS has_holdings
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id
@@ -2174,7 +2193,8 @@ class FinanceDatabase:
                 UPDATE accounts SET balance = (
                     SELECT {_REBUILT_BALANCE} FROM accounts a WHERE a.id = accounts.id)
                  WHERE account_type != 'investment'
-                    OR id IN ({_HOLDINGLESS_INVESTMENT_ACCOUNTS})
+                    OR (id IN ({_HOLDINGLESS_INVESTMENT_ACCOUNTS})
+                        AND statement_date IS NULL)
             """)
 
             # Investment accounts with holdings carry no transactions of their
@@ -3188,6 +3208,81 @@ class FinanceDatabase:
 
         logger.debug(f"Updated balance for account {account_id}: {transaction_category} {amount}")
 
+    # ── Statement values ─────────────────────────────────────────────────
+    #
+    # A savings contract (a fonds euros, a gold savings plan) has no market
+    # price: its provider says what it is worth. That value is typed now and
+    # then with its date; until the next one, what was paid in since is added
+    # to it, so a monthly payment counts the day it is made. Before the first
+    # statement, the usual rule applies (what was paid). Every valuation goes
+    # through these two: the balance, the net worth trend, the holdings list,
+    # portfolio.py.
+
+    @staticmethod
+    def _statement_applies(row, on: str) -> bool:
+        return (row['statement_value'] is not None and row['statement_date'] is not None
+                and row['statement_date'] <= on)
+
+    def _holding_statement_value(self, cursor, holding, on: str) -> Optional[float]:
+        """A holding's statement value plus what was paid into it after that
+        date, up to `on` (sales taken off); None without a statement by then."""
+        if not self._statement_applies(holding, on):
+            return None
+        since = cursor.execute("""
+            SELECT COALESCE(SUM(CASE
+                       WHEN transaction_type = 'buy'  THEN total_amount + COALESCE(fees, 0)
+                       WHEN transaction_type = 'sell' THEN -total_amount
+                       ELSE 0 END), 0)
+              FROM investment_transactions
+             WHERE holding_id = ? AND transaction_date > ? AND transaction_date <= ?
+        """, (holding['id'], holding['statement_date'], on)).fetchone()[0]
+        return holding['statement_value'] + since
+
+    def _account_statement_value(self, cursor, account, on: str) -> Optional[float]:
+        """An account without holdings: its statement value plus its ledger rows
+        (the transfers in, less any out) after that date, up to `on`."""
+        if not self._statement_applies(account, on):
+            return None
+        since = cursor.execute("""
+            SELECT COALESCE(SUM(amount), 0) FROM transactions
+             WHERE account_id = ? AND confirmed = 1
+               AND transaction_date > ? AND transaction_date <= ?
+        """, (account['id'], account['statement_date'], on)).fetchone()[0]
+        return account['statement_value'] + since
+
+    def set_holding_statement(self, holding_id: int, value: Optional[float],
+                              on: Optional[str]) -> None:
+        """Record (or, with None, clear) what a holding is worth on a date."""
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            row = cursor.execute("SELECT account_id FROM investment_holdings WHERE id = ?",
+                                 (holding_id,)).fetchone()
+            if not row:
+                raise ValueError("Holding not found")
+            cursor.execute("""UPDATE investment_holdings
+                                 SET statement_value = ?, statement_date = ? WHERE id = ?""",
+                           (value, on if value is not None else None, holding_id))
+            self._sync_investment_account_balance(cursor, row['account_id'])
+
+    def set_account_statement(self, account_id: int, value: Optional[float],
+                              on: Optional[str]) -> None:
+        """Record (or, with None, clear) what an investment account without
+        holdings is worth on a date."""
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            row = cursor.execute("SELECT account_type FROM accounts WHERE id = ?",
+                                 (account_id,)).fetchone()
+            if not row:
+                raise ValueError("Account not found")
+            if row['account_type'] != 'investment':
+                raise ValueError("Only an investment account takes a value from a statement")
+            if cursor.execute("SELECT 1 FROM investment_holdings WHERE account_id = ? LIMIT 1",
+                              (account_id,)).fetchone():
+                raise ValueError("This account holds securities: give the value of the holding instead")
+            cursor.execute("UPDATE accounts SET statement_value = ?, statement_date = ? WHERE id = ?",
+                           (value, on if value is not None else None, account_id))
+            self._sync_investment_account_balance(cursor, account_id)
+
     def _sync_investment_account_balance(self, cursor, account_id: int) -> None:
         """Set an investment account's balance to the market value it holds.
 
@@ -3200,11 +3295,13 @@ class FinanceDatabase:
         right one.
         """
         cursor.execute(
-            "SELECT account_type, currency FROM accounts WHERE id = ?", (account_id,)
+            "SELECT id, account_type, currency, statement_value, statement_date"
+            " FROM accounts WHERE id = ?", (account_id,)
         )
         account = cursor.fetchone()
         if not account or account['account_type'] != 'investment':
             return
+        today = datetime.now().date().isoformat()
 
         # Quantity and price follow the same rules as get_investment_holdings():
         # the stored columns are only trusted when set, otherwise both are derived
@@ -3225,7 +3322,8 @@ class FinanceDatabase:
                      THEN COALESCE({_BOND_COST_PRICE.format(t="t")}, h.average_cost, 0)
                      ELSE COALESCE({_LATEST_BUY_PRICE}, h.average_cost, 0)
                 END AS price,
-                COALESCE(h.currency, s.currency) AS currency
+                COALESCE(h.currency, s.currency) AS currency,
+                h.id, h.statement_value, h.statement_date
             FROM investment_holdings h
             JOIN securities s ON h.security_id = s.id
             LEFT JOIN investment_transactions t ON t.holding_id = h.id
@@ -3236,10 +3334,13 @@ class FinanceDatabase:
 
         if not holdings:
             # Nothing to price — a gold account fed by transfers, say. Its
-            # balance is what went in and out, which market value would zero.
-            balance = cursor.execute(
-                f"SELECT {_LEDGER_BALANCE} FROM accounts a WHERE a.id = ?",
-                (account_id,)).fetchone()[0]
+            # balance is what went in and out, which market value would zero,
+            # or what its provider last said it is worth plus the payments since.
+            balance = self._account_statement_value(cursor, account, today)
+            if balance is None:
+                balance = cursor.execute(
+                    f"SELECT {_LEDGER_BALANCE} FROM accounts a WHERE a.id = ?",
+                    (account_id,)).fetchone()[0]
             cursor.execute("UPDATE accounts SET balance = ? WHERE id = ?", (balance, account_id))
             logger.debug(f"Investment account {account_id} has no holdings; ledger balance {balance:.2f}")
             return
@@ -3247,7 +3348,9 @@ class FinanceDatabase:
         rates = self.get_exchange_rates_map()
         total = 0.0
         for holding in holdings:
-            value = (holding['quantity'] or 0) * (holding['price'] or 0)
+            value = self._holding_statement_value(cursor, holding, today)
+            if value is None:
+                value = (holding['quantity'] or 0) * (holding['price'] or 0)
             if value:
                 total += self.convert_with_rates(
                     value, holding['currency'], account['currency'], rates)
@@ -3333,8 +3436,11 @@ class FinanceDatabase:
                 -- Investment accounts with holdings are excluded: their balance
                 -- is the market value of what they hold, not a sum of
                 -- transactions, so this comparison would flag every one of them.
+                -- So are those valued from a statement: worth what the
+                -- provider said, plus the payments since.
                 WHERE a.account_type != 'investment'
-                   OR a.id IN ({_HOLDINGLESS_INVESTMENT_ACCOUNTS})
+                   OR (a.id IN ({_HOLDINGLESS_INVESTMENT_ACCOUNTS})
+                       AND a.statement_date IS NULL)
                 ORDER BY a.name
             """).fetchall()
 
@@ -5882,7 +5988,8 @@ class FinanceDatabase:
                                               NULLIF(h.current_price, 0),
                                               h.average_cost, 0)
                            END AS price,
-                           COALESCE(h.currency, s.currency) AS currency
+                           COALESCE(h.currency, s.currency) AS currency,
+                           h.id, h.statement_value, h.statement_date
                       FROM investment_holdings h
                       JOIN securities s ON h.security_id = s.id
                       LEFT JOIN investment_transactions it
@@ -5892,13 +5999,22 @@ class FinanceDatabase:
                 """, (calc_date, calc_date, calc_date, calc_date, calc_date, account['id']))
                 holdings = cursor.fetchall()
                 for holding in holdings:
-                    held = (holding['quantity'] or 0) * (holding['price'] or 0)
+                    held = self._holding_statement_value(cursor, holding, calc_date)
+                    if held is None:
+                        held = (holding['quantity'] or 0) * (holding['price'] or 0)
                     if held:
                         total_investments += rates.convert(
                             held, holding['currency'], display_currency, calc_date)
                 # One with no holdings, such as a gold account fed by transfers,
                 # is worth its ledger like any other account.
                 if holdings:
+                    continue
+                # Or, once its provider has said what it is worth, that value
+                # plus the payments since.
+                stated = self._account_statement_value(cursor, account, calc_date)
+                if stated is not None:
+                    total_investments += rates.convert(
+                        stated, account['currency'], display_currency, calc_date)
                     continue
 
             # Start with opening balance
@@ -6122,6 +6238,20 @@ class FinanceDatabase:
                        COUNT(t.id) AS transaction_count,
                        {_LATEST_BUY_PRICE} AS last_buy_price,
                        {_LATEST_BUY_DATE} AS last_buy_date,
+                       h.statement_value,
+                       h.statement_date,
+                       -- Paid in since the statement (see _holding_statement_value).
+                       CASE WHEN h.statement_date IS NOT NULL THEN COALESCE((
+                           SELECT SUM(CASE
+                                      WHEN ps.transaction_type = 'buy'
+                                      THEN ps.total_amount + COALESCE(ps.fees, 0)
+                                      WHEN ps.transaction_type = 'sell' THEN -ps.total_amount
+                                      ELSE 0 END)
+                             FROM investment_transactions ps
+                            WHERE ps.holding_id = h.id
+                              AND ps.transaction_date > h.statement_date
+                              AND ps.transaction_date <= DATE('now', 'localtime')), 0)
+                       END AS paid_since_statement,
                        CASE
                            WHEN h.quantity IS NOT NULL AND h.quantity > 0 THEN h.quantity
                            ELSE COALESCE(SUM(CASE

@@ -195,7 +195,18 @@ typed), else its **latest purchase price** (`_LAST_BUY_PRICE`, never the
 average cost), else the stored cost of a holding without trades. **A bond
 without a quote is worth what was paid** (`_BOND_COST_PRICE`): the user enters
 a fonds euros as "1 bond = the amount paid" per payment, so its buys share no
-unit price (2.20.0 broke this). Every
+unit price (2.20.0 broke this).
+
+**Statement values** (2.21.0) come before every rule above. A savings
+contract with no market price (a fonds euros holding, shown as "Fonds euros"
+but stored as `bond`; a gold savings plan, i.e. an investment account without
+holdings) can carry `statement_value` + `statement_date`: what its provider
+says it is worth. From that date on it is worth that value plus what moved
+since (buys/sells after the date for a holding, ledger rows for an account),
+through `_holding_statement_value` / `_account_statement_value` in
+`database.py` and `_stated_value` in `portfolio.py`. An account with a
+statement is left out of the ledger rebuild and of `verify_balances`. The UI
+is one shared `StatementValueDialog`. Every
 valuation follows that rule: the account balance, `get_investment_holdings`
 (`_valuation_price` in `api/investments.py`), the net worth trend and
 `portfolio.py`. The cost basis stays the average cost, fees included. `update_account` never writes `balance` (the edit form sends back

@@ -1,6 +1,19 @@
 // Set a price by hand.
-import { Button, Input, Label, Spinner, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription } from "../shadcn";
+import {
+  Button,
+  Input,
+  Label,
+  Spinner,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from "../shadcn";
 import type { InvestmentsState } from "./useInvestments";
+import { StatementValueDialog } from "../StatementValueDialog";
+import { investmentsAPI } from "../../services/api";
 
 export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
   const {
@@ -12,6 +25,36 @@ export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
     setManualPrice,
     updateManualPriceMutation,
   } = inv;
+
+  // A fonds euros has no unit price: its value comes from the statement.
+  if (manualPriceHolding?.investment_type === "bond") {
+    const closeStatement = () => {
+      setManualPriceDialog(false);
+      setManualPriceHolding(null);
+    };
+    return (
+      <StatementValueDialog
+        target={
+          manualPriceDialog
+            ? {
+                name: manualPriceHolding.name,
+                currency: manualPriceHolding.currency || "EUR",
+                value: manualPriceHolding.statement_value,
+                date: manualPriceHolding.statement_date,
+                hint: "The amount of this line on your advisor's statement",
+                save: (value, date) =>
+                  investmentsAPI.setHoldingStatement(
+                    manualPriceHolding.id,
+                    value,
+                    date,
+                  ),
+              }
+            : null
+        }
+        onClose={closeStatement}
+      />
+    );
+  }
 
   return (
     <>
@@ -42,8 +85,8 @@ export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
                 autoFocus
               />
               <p className="text-xs text-foreground-muted">
-                Use this for bonds and crypto, or when automatic price updates
-                are unavailable.
+                Use this for crypto, or a fund Yahoo has no price for (copy the
+                unit value from your statement).
               </p>
             </div>
           </div>

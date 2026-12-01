@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.21.0
+
+**Fonds euros and gold savings plan: the value from your statement**
+- A fonds euros or a gold savings plan has no market price: your advisor or Geiger tells you what it is worth. You can now copy that value, with its date, into the app
+- **Fonds euros** (on the Investments page): the **$** button now asks for the *value from your statement*. "Bond" is renamed **Fonds euros**, and a payment into it only asks for the **amount paid**: no units or price to invent
+- **Gold savings plan** (on the Accounts page): a new **Update value** button (coin icon) on an investment account without securities. Copy Geiger's *Aktueller Rückkaufswert* and its date
+- Until you enter the next value, the payments made after that date are added to it, so your monthly 150 € counts the day it is paid. The line says where its value comes from: *"From your statement of 1 Dec 2026 + 150,00 € paid since"*
+- Your gain is that value minus what you paid in. Before you enter a first value, nothing changes: the line is worth what you paid
+- The same value is used everywhere: account balances, net worth now and over time, the Investments page and the Investments report. A value can be cleared to go back to what was paid
+
 ## 2.20.1
 
 **Bonds and fonds euros are worth what you paid again**

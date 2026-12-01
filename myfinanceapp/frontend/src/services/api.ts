@@ -261,6 +261,9 @@ export const currenciesAPI = {
 
 // Accounts API
 export const accountsAPI = {
+  /** What a savings plan without holdings (gold) is worth on its statement. */
+  setStatement: (id: number, value: number | null, date: string | null) =>
+    api.put(`/api/accounts/${id}/statement`, { value, date }),
   getAll: () => api.get("/api/accounts/"),
   getById: (id: number) => api.get(`/api/accounts/${id}`),
   create: (data: Record<string, unknown>) => api.post("/api/accounts/", data),
@@ -436,6 +439,9 @@ export const investmentsAPI = {
   deleteTransaction: (id: number) =>
     api.delete(`/api/investments/transactions/${id}`),
   lookupISIN: (isin: string) => api.get(`/api/investments/lookup/isin/${isin}`),
+  /** What a fonds euros is worth on its statement; null value clears it. */
+  setHoldingStatement: (id: number, value: number | null, date: string | null) =>
+    api.put(`/api/investments/holdings/${id}/statement`, { value, date }),
   updateHoldingPrice: (holdingId: number) =>
     api.post(`/api/investments/holdings/${holdingId}/update-price`),
   updateAllPrices: () =>

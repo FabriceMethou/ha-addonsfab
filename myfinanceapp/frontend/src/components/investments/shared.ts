@@ -54,7 +54,8 @@ const INVESTMENT_TYPE_LABELS: Record<string, string> = {
   stock: "Stock",
   etf: "ETF",
   mutual_fund: "Mutual fund",
-  bond: "Bond",
+  // Stored as "bond": a savings line with no units or market price.
+  bond: "Fonds euros",
   crypto: "Crypto",
   other: "Other",
 };

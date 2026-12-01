@@ -117,7 +117,7 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
           title={
             autoUpdateableCount === 0
               ? "No holdings that support auto-update (stocks, ETFs, mutual funds)"
-              : `Auto-updates prices for ${autoUpdateableCount} holding${autoUpdateableCount !== 1 ? "s" : ""} via Yahoo Finance.${manualOnlyCount > 0 ? ` ${manualOnlyCount} holding${manualOnlyCount !== 1 ? "s" : ""} (bonds/crypto) require manual price entry.` : ""}`
+              : `Auto-updates prices for ${autoUpdateableCount} holding${autoUpdateableCount !== 1 ? "s" : ""} via Yahoo Finance.${manualOnlyCount > 0 ? ` ${manualOnlyCount} holding${manualOnlyCount !== 1 ? "s" : ""} (fonds euros/crypto) are priced by hand.` : ""}`
           }
         >
           <RefreshCw

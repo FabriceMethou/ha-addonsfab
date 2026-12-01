@@ -14,6 +14,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 import portfolio
 from deps import lazy_db
 from api.auth import get_current_user, User
+from api.accounts import StatementValue, checked_statement
 from isin_lookup import ISINLookup
 import yfinance as yf
 from yfinance.exceptions import YFRateLimitError
@@ -50,8 +51,15 @@ def _valuation_price(holding: dict) -> Tuple[float, str]:
     """The price a holding is valued at, and where it comes from: its quote
     (from Yahoo or typed by hand), else its latest purchase price, else the
     cost stored on a holding without trades. A bond without a quote is worth
-    what was paid. Same rule as database.py's _LAST_BUY_PRICE and
+    what was paid. A value from a statement comes before all of them. Same rule as database.py's _LAST_BUY_PRICE and
     _BOND_COST_PRICE."""
+    # A value from the provider's statement, plus what was paid in since
+    # (database._holding_statement_value): spread over the units held.
+    if holding.get('statement_value') is not None and holding.get('statement_date') \
+            and holding['statement_date'] <= datetime.now().date().isoformat():
+        quantity = holding.get('quantity') or 0
+        stated = holding['statement_value'] + (holding.get('paid_since_statement') or 0)
+        return (stated / quantity if quantity else 0), 'statement'
     if (holding.get('current_price') or 0) > 0:
         return holding['current_price'], 'quote'
     # A bond (a fonds euros entered as "1 bond = the amount paid"): what was paid.
@@ -800,6 +808,18 @@ def update_holding_price(
     except Exception as e:
         logger.error(f"Failed to update price: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to update price: {str(e)}")
+
+@router.put("/holdings/{holding_id}/statement")
+def set_holding_statement(holding_id: int, statement: StatementValue,
+                          current_user: User = Depends(get_current_user)):
+    """A holding with no market price (a fonds euros): what its provider says
+    it is worth on a date. Payments after it are added to it."""
+    value, on = checked_statement(statement)
+    try:
+        db.set_holding_statement(holding_id, value, on)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"message": "Value saved" if value is not None else "Value cleared"}
 
 # ── bulk price update ────────────────────────────────────────────────────────
 #

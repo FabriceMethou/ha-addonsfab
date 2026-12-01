@@ -15,6 +15,11 @@ import {
   type OwnerFormData,
 } from "../lib/validations";
 import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
+import {
+  StatementValueDialog,
+  statementNote,
+  type StatementTarget,
+} from "../components/StatementValueDialog";
 import { sumMoney, roundMoney } from "../lib/money";
 import {
   Card,
@@ -52,6 +57,7 @@ import {
   User,
   Wallet,
   CheckCircle,
+  Coins,
   History,
   AlertTriangle,
   RefreshCw,
@@ -145,6 +151,28 @@ export default function AccountsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
   const [validationDialog, setValidationDialog] = useState(false);
   const [validatingAccount, setValidatingAccount] = useState<any>(null);
+  // A gold savings plan or similar: its value comes from the provider.
+  const [statementTarget, setStatementTarget] =
+    useState<StatementTarget | null>(null);
+  const takesStatement = (account: any) =>
+    account.account_type === "investment" && !account.has_holdings;
+  const openStatement = (account: any) =>
+    setStatementTarget({
+      name: account.name,
+      currency: account.currency,
+      value: account.statement_value,
+      date: account.statement_date,
+      hint: "The value your provider shows, e.g. Geiger's \"Aktueller Rückkaufswert\"",
+      save: (value, date) => accountsAPI.setStatement(account.id, value, date),
+    });
+  const accountStatementNote = (account: any) =>
+    account.statement_date
+      ? statementNote({
+          statement_date: account.statement_date,
+          paid_since_statement: account.balance - account.statement_value,
+          currency: account.currency,
+        })
+      : null;
   const [validationForm, setValidationForm] = useState({
     actual_balance: "",
     notes: "",
@@ -917,7 +945,22 @@ export default function AccountsPage() {
                                 </p>
                               </div>
                             </div>
+                            {accountStatementNote(account) && (
+                              <p className="text-xs text-foreground-muted mb-3">
+                                {accountStatementNote(account)}
+                              </p>
+                            )}
                             <div className="flex gap-1 pt-2 border-t border-border">
+                              {takesStatement(account) && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => openStatement(account)}
+                                >
+                                  <Coins className="w-4 h-4 mr-1 text-warning" />{" "}
+                                  Update value
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -984,6 +1027,11 @@ export default function AccountsPage() {
                           </TableCell>
                           <TableCell className="text-right font-bold">
                             {formatCurrency(account.balance, account.currency)}
+                            {accountStatementNote(account) && (
+                              <span className="block text-xs font-normal text-foreground-muted">
+                                {accountStatementNote(account)}
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell>{account.currency}</TableCell>
                           <TableCell>
@@ -995,6 +1043,16 @@ export default function AccountsPage() {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex gap-1 justify-end">
+                              {takesStatement(account) && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => openStatement(account)}
+                                  title="Update value from your statement"
+                                >
+                                  <Coins className="w-4 h-4 text-warning" />
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1882,6 +1940,10 @@ export default function AccountsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <StatementValueDialog
+        target={statementTarget}
+        onClose={() => setStatementTarget(null)}
+      />
     </div>
   );
 }

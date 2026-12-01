@@ -7,6 +7,7 @@ import { addMoney, subtractMoney, percentOf } from "../../lib/money";
 import { Switch } from "../shadcn";
 import { TAB_HOLDINGS, investmentTypeLabel } from "./shared";
 import type { InvestmentsState } from "./useInvestments";
+import { statementNote } from "../StatementValueDialog";
 
 export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
   const {
@@ -273,7 +274,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               setManualPriceDialog(true);
                                             }}
                                             className="text-primary hover:text-primary"
-                                            title="Manually set price"
+                                            title={holding.investment_type === "bond" ? "Value from your statement" : "Manually set price"}
                                           >
                                             <DollarSign className="h-4 w-4" />
                                           </Button>
@@ -422,7 +423,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                                 setManualPriceDialog(true);
                                               }}
                                               className="text-primary hover:text-primary"
-                                              title="Manually set price"
+                                              title={holding.investment_type === "bond" ? "Value from your statement" : "Manually set price"}
                                             >
                                               <DollarSign className="h-4 w-4" />
                                             </Button>
@@ -501,11 +502,17 @@ function HoldingPrice({ holding }: { holding: any }) {
       {holding.price_source === "cost" && holding.investment_type === "bond" && (
         <span
           className="block text-xs font-normal text-foreground-muted"
-          title="No price for it: valued at what you paid. Use the $ button to type its current value."
+          title="Valued at what you paid. Use the $ button to enter the value from your statement."
         >
           What you paid
+        </span>
+      )}
+      {holding.price_source === "statement" && (
+        <span className="block text-xs font-normal text-foreground-muted">
+          {statementNote(holding)}
         </span>
       )}
     </>
   );
 }
+

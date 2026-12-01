@@ -192,6 +192,15 @@ def _month_end_dates(start: date, end: date) -> List[date]:
     return dates
 
 
+def _stated_value(row: Dict[str, Any], on: str, since) -> Optional[float]:
+    """The provider's statement value plus what moved after its date, up to
+    `on` (database._holding_statement_value); None without a statement by then."""
+    if row.get('statement_value') is None or not row.get('statement_date') \
+            or row['statement_date'] > on:
+        return None
+    return row['statement_value'] + sum(since)
+
+
 class _Position:
     """A holding with its trades and prices, able to value itself on any date."""
 
@@ -210,6 +219,14 @@ class _Position:
         quantity = sum(t['shares'] or 0 for t in buys) - sold
         if quantity <= 0:
             return 0.0
+
+        stated = _stated_value(self.row, on, (
+            ((t['total_amount'] or 0) + (t.get('fees') or 0)) if t['transaction_type'] == 'buy'
+            else -(t['total_amount'] or 0) if t['transaction_type'] == 'sell' else 0
+            for t in self.trades if t['transaction_date'] > (self.row.get('statement_date') or '')
+            and t['transaction_date'] <= on))
+        if stated is not None:
+            return stated
 
         current_price = self.row['current_price'] or 0
         if current_price > 0 and on >= date.today().isoformat():
@@ -247,6 +264,8 @@ class _LedgerAccount(_Position):
         super().__init__({
             'id': None, 'current_price': 0, 'symbol': account['name'], 'name': account['name'],
             'investment_type': 'other', 'currency': account['currency'],
+            'statement_value': account.get('statement_value'),
+            'statement_date': account.get('statement_date'),
         }, trades, [])
         self.opening_balance = account['opening_balance'] or 0
         self.opening_date = account['opening_date']
@@ -255,12 +274,19 @@ class _LedgerAccount(_Position):
     def value_on(self, on: str) -> float:
         if self.opening_date and on < self.opening_date:
             return 0.0
+        stated = _stated_value(self.row, on, (
+            r['amount'] for r in self.rows
+            if r['transaction_date'] > (self.row.get('statement_date') or '')
+            and r['transaction_date'] <= on))
+        if stated is not None:
+            return stated
         return self.opening_balance + sum(r['amount'] for r in self.rows if r['transaction_date'] <= on)
 
 
 def _load_positions(db, owner_id: Optional[int], account_id: Optional[int]) -> List[_Position]:
     query = """
-        SELECT h.id, h.current_price, s.symbol, s.name, s.investment_type,
+        SELECT h.id, h.current_price, h.statement_value, h.statement_date,
+               s.symbol, s.name, s.investment_type,
                COALESCE(h.currency, s.currency) AS currency
           FROM investment_holdings h
           JOIN securities s ON s.id = h.security_id
@@ -290,7 +316,8 @@ def _load_positions(db, owner_id: Optional[int], account_id: Optional[int]) -> L
             positions.append(_Position(dict(row), [dict(t) for t in trades], [dict(p) for p in prices]))
 
         ledger_query = """
-            SELECT a.id, a.name, a.currency, a.opening_balance, a.opening_date FROM accounts a
+            SELECT a.id, a.name, a.currency, a.opening_balance, a.opening_date,
+                   a.statement_value, a.statement_date FROM accounts a
              WHERE a.account_type = 'investment'
                AND NOT EXISTS (SELECT 1 FROM investment_holdings h WHERE h.account_id = a.id)"""
         ledger_params: List[Any] = []

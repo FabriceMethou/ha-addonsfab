@@ -77,7 +77,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                     <SelectItem value="stock">Stock</SelectItem>
                     <SelectItem value="etf">ETF</SelectItem>
                     <SelectItem value="mutual_fund">Mutual Fund</SelectItem>
-                    <SelectItem value="bond">Bond</SelectItem>
+                    <SelectItem value="bond">Fonds euros (savings, no units)</SelectItem>
                     <SelectItem value="crypto">Crypto</SelectItem>
                   </SelectContent>
                 </Select>
@@ -112,7 +112,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                 </div>
                 <p className="text-xs text-foreground-muted mt-1">
                   ISIN lookup works best for stocks, ETFs, and some mutual
-                  funds. For bonds and crypto, enter details manually.
+                  funds. For a fonds euros or crypto, enter details manually.
                 </p>
               </div>
             </div>
