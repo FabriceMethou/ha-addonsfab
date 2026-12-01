@@ -635,6 +635,27 @@ export default function CategoriesPage() {
         )}
       </Card>
 
+      {/* Special entries of the transaction form: modes, not editable categories */}
+      {filterTab === 0 && (
+        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+          <h3 className="text-lg font-semibold text-foreground mb-1">Special</h3>
+          <p className="text-sm text-foreground-muted mb-4">
+            Offered at the bottom of the category list when adding a transaction.
+            They switch the form into a mode, so they cannot be edited or deleted here.
+          </p>
+          <ul className="space-y-3 text-sm">
+            <li>
+              <span className="font-medium text-foreground">Refund / Reimbursement</span>
+              <span className="text-foreground-muted"> — money paid back on an expense; it takes that expense's category and subcategory.</span>
+            </li>
+            <li>
+              <span className="font-medium text-foreground">Loan payment</span>
+              <span className="text-foreground-muted"> — a payment on a debt; it is filed under the debt's own subcategory.</span>
+            </li>
+          </ul>
+        </Card>
+      )}
+
       {/* Add/Edit Type Dialog */}
       <Dialog open={typeDialog} onOpenChange={setTypeDialog}>
         <DialogContent size="md">
