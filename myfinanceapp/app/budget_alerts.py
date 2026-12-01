@@ -118,7 +118,12 @@ def check_budgets(db, today: Optional[date] = None,
 
 def run_forever(db, check: Callable[[], object] = None) -> None:
     """Thread body: an hourly check, so alerts come even when nobody edits."""
-    check = check or (lambda: check_budgets(db))
+    if check is None:
+        def check():
+            check_budgets(db)
+            # Also what waited for the Signal server to come back.
+            import signal_notify
+            signal_notify.deliver_pending(db)
     time.sleep(FIRST_CHECK_AFTER_SECONDS)
     while True:
         try:

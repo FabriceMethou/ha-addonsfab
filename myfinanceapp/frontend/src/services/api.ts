@@ -629,6 +629,11 @@ export const notificationsAPI = {
   list: (limit: number = 20) => api.get(`/api/notifications/?limit=${limit}`),
   markRead: (ids?: number[]) =>
     api.post("/api/notifications/read", ids ? { ids } : {}),
+  getSignal: () => api.get("/api/notifications/signal"),
+  saveSignal: (data: Record<string, unknown>) =>
+    api.put("/api/notifications/signal", data),
+  testSignal: (data: Record<string, unknown>) =>
+    api.post("/api/notifications/signal/test", data),
 };
 
 // Reconciliation API

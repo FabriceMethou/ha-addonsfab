@@ -33,6 +33,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { alertsAPI } from '../services/api';
+import SignalSettings from '../components/SignalSettings';
 import { useToast } from '../contexts/ToastContext';
 import { format } from 'date-fns';
 
@@ -214,7 +215,7 @@ export default function NotificationsPage() {
         <div>
           <h1 className="text-3xl font-bold text-foreground mb-2">Notification Settings</h1>
           <p className="text-foreground-muted">
-            Configure email alerts and notification preferences
+            Where alerts are sent: Signal, and email for the daily spending limit
           </p>
         </div>
         <Badge variant={emailEnabled ? 'success' : 'outline'} className="flex items-center gap-1">
@@ -289,6 +290,8 @@ export default function NotificationsPage() {
           </div>
         </Card>
       </div>
+
+      <SignalSettings />
 
       {/* Email Configuration */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">

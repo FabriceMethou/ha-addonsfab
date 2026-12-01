@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.28.0
+
+**Budget alerts on Signal**
+- The alerts under the bell can now also arrive on **Signal**, on your phone and hers. Set it up on the **Notifications** page, in the new *Signal* section: the address of your signal-cli-rest-api server (e.g. on TrueNAS), the Signal account it is linked to, and who receives the messages (phone numbers or a Signal group). **Send a test** checks it all at once, and says what is wrong if it fails
+- Your own Signal account works: link the server like Signal Desktop (Settings › Linked devices). Messages then come from you: she gets them in your chat, and you get them in *Note to Self*, both with a notification
+- Each alert is sent once. If the server cannot be reached, the alert waits and goes at the next try, for up to a day. Turning Signal on does not send the older alerts
+- The page shows when the last message went out, or why it failed
+- Only an administrator can change the Signal settings
+
 ## 2.27.0
 
 **Budget alerts in the app**

@@ -29,10 +29,20 @@ Come back to these once the current clean-up is finished; ask before starting.
 
 - **Budgets that follow themselves**, what is left of it. Budget alerts are in
   the app since 2.27.0 (`budget_alerts.py`, the bell; the user chose in-app
-  over e-mail). Still to do: alerts through **Signal** too (needs a sender on
-  Home Assistant, e.g. the signal-cli REST API add-on: ask how they want it
-  set up), and lines or budget progress fed from **bank notifications, bank
-  e-mails or shop receipts** instead of typed by hand.
+  over e-mail), and on **Signal** since 2.28.0 (`signal_notify.py`, to the
+  user's own signal-cli-rest-api on TrueNAS, linked to their own account).
+  Still to do, agreed: **everything in our own apps, not through Home
+  Assistant or n8n.**
+  - **Wallet payments** (Google Wallet, and Samsung Wallet on her phone):
+    the phone app reads their notifications and sends the raw text; the
+    server reads amount and shop and adds a line marked *To review*, which
+    counts towards budgets at once; per-shop "add automatically"; the
+    statement import must match these lines, not add them twice. The user
+    agreed the phone key may **add to To review and nothing else**: the one
+    exception to the phone app's read-only rule.
+  - **REWE eBon**: the server reads Gmail over IMAP (app password); the
+    receipt is a text PDF attached to the mail (date, SUMME, payment,
+    items). Attach it to the matching Wallet line, or create the line.
 
 ## Working on this repository
 

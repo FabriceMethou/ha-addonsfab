@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -937,6 +937,10 @@ class FinanceDatabase:
                     UNIQUE (kind, budget_id, period_key, level)
                 )
             """)
+            # When the alert went to Signal (signal_notify.py); NULL = not yet.
+            cursor.execute("PRAGMA table_info(notifications)")
+            if 'signal_sent_at' not in [col[1] for col in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE notifications ADD COLUMN signal_sent_at TIMESTAMP")
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS notification_reads (
                     notification_id INTEGER NOT NULL
@@ -6017,6 +6021,21 @@ class FinanceDatabase:
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (kind, budget_id, period_key, level, title, message, link))
             return cursor.lastrowid if cursor.rowcount else None
+
+    def get_unsent_signal_notifications(self, since: str) -> List[Dict[str, Any]]:
+        """Alerts created at or after `since` (UTC, SQLite format) not sent to Signal."""
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT * FROM notifications
+                WHERE signal_sent_at IS NULL AND created_at >= ?
+                ORDER BY created_at, id
+            """, (since,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_signal_sent(self, notification_id: int):
+        with self.db_connection(commit=True) as conn:
+            conn.execute("UPDATE notifications SET signal_sent_at = CURRENT_TIMESTAMP WHERE id = ?",
+                         (notification_id,))
 
     def get_notifications(self, username: str, limit: int = 20) -> List[Dict[str, Any]]:
         """Most recent alerts first, each saying whether this login has read it."""
