@@ -99,7 +99,23 @@ export const budgetSchema = z.object({
   start_date: z.string().min(1, 'Start date is required'),
   end_date: z.string().optional(),
   is_active: z.boolean(),
+  // Extra alert levels in percent, e.g. "50, 75". Empty for none.
+  alert_levels: z
+    .string()
+    .optional()
+    .refine(
+      (val) => parseAlertLevels(val ?? '') !== null,
+      'Enter percentages between 1 and 1000, separated by commas (e.g. 50, 75)',
+    ),
 });
+
+/** "50, 75%" -> [50, 75]; null when something is not a valid percentage. */
+export function parseAlertLevels(text: string): number[] | null {
+  const parts = text.split(/[,;\s]+/).map((p) => p.replace('%', '').trim()).filter(Boolean);
+  const levels = parts.map(Number);
+  if (levels.some((n) => !Number.isInteger(n) || n < 1 || n > 1000)) return null;
+  return [...new Set(levels)].sort((a, b) => a - b);
+}
 
 export type BudgetFormData = z.infer<typeof budgetSchema>;
 

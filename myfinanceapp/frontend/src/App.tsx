@@ -1,7 +1,7 @@
 // Main App Component with Routing
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastContextProvider } from './contexts/ToastContext';
 
@@ -36,7 +36,14 @@ const PageLoader = () => (
 );
 
 // Create React Query client
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  // After any change (a line added, edited, imported...), the bell asks again,
+  // which runs the budget check: an alert shows up straight away.
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  }),
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,

@@ -27,13 +27,12 @@ to understand and use; a feature she cannot work out on her own is not done.
 
 Come back to these once the current clean-up is finished; ask before starting.
 
-- **Budgets that follow themselves.** Budgets should be used more and kept to,
-  with progress updated as automatically as possible. Ideas from the user:
-  alerts through **Signal** as well as e-mail (the Notifications page sends
-  e-mail budget alerts by SMTP, but nothing triggers them: `POST
-  /api/alerts/check` has to be called; the daily check in `price_refresh.py` is
-  the natural place); and lines or budget progress fed from **bank
-  notifications, bank e-mails or shop receipts** instead of typed by hand.
+- **Budgets that follow themselves**, what is left of it. Budget alerts are in
+  the app since 2.27.0 (`budget_alerts.py`, the bell; the user chose in-app
+  over e-mail). Still to do: alerts through **Signal** too (needs a sender on
+  Home Assistant, e.g. the signal-cli REST API add-on: ask how they want it
+  set up), and lines or budget progress fed from **bank notifications, bank
+  e-mails or shop receipts** instead of typed by hand.
 
 ## Working on this repository
 

@@ -132,59 +132,34 @@ def disable_email_notifications(current_user: User = Depends(get_current_user)):
 
 @router.post("/check")
 def run_alert_checks(current_user: User = Depends(get_current_user)):
-    """Manually trigger budget and daily spending alert checks."""
-    if not alert_manager.config.get('email', {}).get('enabled', False):
-        raise HTTPException(
-            status_code=400,
-            detail="Email alerts are not enabled. Enable email settings first."
-        )
-
+    """Run the checks now: budget alerts in the app, and the daily spending
+    e-mail when e-mail is set up."""
     try:
+        import budget_alerts
         from datetime import date as date_cls
         today = date_cls.today()
 
-        # Check budget alerts
-        budget_data = db.get_budget_vs_actual(today.year, today.month)
-        categories = budget_data.get('categories', [])
+        budget_alerts_created = budget_alerts.check_budgets(db)
 
-        # Transform budget data to format expected by check_budget_alerts
-        budgets = []
-        current_spending = {}
-        for cat in categories:
-            budgets.append({
-                'category': cat['type_name'],
-                'limit': cat['budget']
-            })
-            current_spending[cat['type_name']] = cat['actual']
-
-        # Check and collect budget alerts
-        budget_alerts = alert_manager.check_budget_alerts(budgets, current_spending)
-        sent_count = 0
-        for alert in budget_alerts:
-            alert_manager.send_alert_notification(alert)
-            sent_count += 1
-
-        # Check daily spending
-        today_filters = {
-            'start_date': today.isoformat(),
-            'end_date': today.isoformat()
-        }
-        daily_transactions = db.get_transactions(filters=today_filters)
-        daily_total = sum(
-            income_and_expense(t.get('category'), t['amount'])[1]
-            for t in daily_transactions
-        )
-
-        daily_alert = alert_manager.check_daily_spending(daily_total)
-        if daily_alert:
-            alert_manager.send_alert_notification(daily_alert)
-            sent_count += 1
+        daily_alert = None
+        if alert_manager.config.get('email', {}).get('enabled', False):
+            today_filters = {
+                'start_date': today.isoformat(),
+                'end_date': today.isoformat()
+            }
+            daily_transactions = db.get_transactions(filters=today_filters)
+            daily_total = sum(
+                income_and_expense(t.get('category'), t['amount'])[1]
+                for t in daily_transactions
+            )
+            daily_alert = alert_manager.check_daily_spending(daily_total)
+            if daily_alert:
+                alert_manager.send_alert_notification(daily_alert)
 
         return {
-            "message": f"Alert checks completed. {sent_count} alert(s) sent.",
-            "budget_alerts": len(budget_alerts),
+            "message": f"Alert checks completed. {len(budget_alerts_created)} budget alert(s).",
+            "budget_alerts": len(budget_alerts_created),
             "daily_alert": daily_alert is not None,
-            "total_sent": sent_count
         }
 
     except Exception as e:

@@ -624,6 +624,13 @@ export const alertsAPI = {
   disableEmail: () => api.post("/api/alerts/disable-email"),
 };
 
+// In-app notifications (the bell). Reading the list runs the budget check.
+export const notificationsAPI = {
+  list: (limit: number = 20) => api.get(`/api/notifications/?limit=${limit}`),
+  markRead: (ids?: number[]) =>
+    api.post("/api/notifications/read", ids ? { ids } : {}),
+};
+
 // Reconciliation API
 export const reconciliationAPI = {
   upload: (

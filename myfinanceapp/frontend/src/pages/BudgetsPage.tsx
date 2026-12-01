@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useToast } from "../contexts/ToastContext";
-import { budgetSchema, type BudgetFormData } from "../lib/validations";
+import { budgetSchema, parseAlertLevels, type BudgetFormData } from "../lib/validations";
 import {
   Plus,
   Pencil,
@@ -83,6 +83,7 @@ export default function BudgetsPage() {
       start_date: format(new Date(), "yyyy-MM-dd"),
       end_date: "",
       is_active: true,
+      alert_levels: "",
     },
   });
 
@@ -206,6 +207,7 @@ export default function BudgetsPage() {
       start_date: budget.start_date || format(new Date(), "yyyy-MM-dd"),
       end_date: budget.end_date || "",
       is_active: budget.is_active !== false,
+      alert_levels: (budget.alert_levels || []).join(", "),
     });
     setOpenDialog(true);
     // Trigger validation after reset to enable the Update button
@@ -222,6 +224,7 @@ export default function BudgetsPage() {
       start_date: formData.start_date,
       end_date: formData.end_date || null,
       is_active: formData.is_active,
+      alert_levels: parseAlertLevels(formData.alert_levels ?? "") ?? [],
     };
 
     if (editingBudget) {
@@ -400,6 +403,11 @@ export default function BudgetsPage() {
                       <h3 className="font-medium text-foreground truncate">
                         {item.type_name}
                       </h3>
+                      {item.period === "yearly" && (
+                        <Badge variant="secondary" size="sm" className="shrink-0">
+                          {item.period_key} so far
+                        </Badge>
+                      )}
                       {item.owner_name && (
                         <Badge variant="default" size="sm" className="shrink-0">
                           <User className="w-3 h-3 mr-1" />
@@ -429,6 +437,9 @@ export default function BudgetsPage() {
                   />
                   <p className="text-xs text-foreground-muted mt-1">
                     {progress.toFixed(1)}% used
+                    {item.period === "yearly" && " of the year's budget"}
+                    {item.alert_levels?.length > 0 &&
+                      ` · extra alerts at ${item.alert_levels.map((l: number) => `${l}%`).join(", ")}`}
                   </p>
                 </Card>
               );
@@ -842,6 +853,14 @@ export default function BudgetsPage() {
                   <Input type="date" {...register("end_date")} />
                 </FormField>
               </div>
+
+              <FormField
+                label="Extra alerts (%)"
+                error={errors.alert_levels?.message}
+                helperText="Alerts under the bell come at 90% and when the budget goes over. Add your own levels here, e.g. 50, 75. Each one alerts once per month (or per year for a yearly budget)."
+              >
+                <Input placeholder="e.g. 50, 75" {...register("alert_levels")} />
+              </FormField>
 
               <FormField label="Status">
                 <Controller

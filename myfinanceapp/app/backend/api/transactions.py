@@ -364,29 +364,8 @@ def create_transaction(
                 from datetime import date as date_cls
                 today = date_cls.today()
 
-                # Check budget alerts
-                budget_data = db.get_budget_vs_actual(today.year, today.month)
-                categories = budget_data.get('categories', [])
-
-                # Transform budget data to format expected by check_budget_alerts
-                budgets = []
-                current_spending = {}
-                for cat in categories:
-                    budgets.append({
-                        'category': cat['type_name'],
-                        'limit': cat['budget']
-                    })
-                    current_spending[cat['type_name']] = cat['actual']
-
-                # Check and send budget alerts
-                alerts_list = alert_mgr.check_budget_alerts(budgets, current_spending)
-                for alert in alerts_list:
-                    # Check if already sent today
-                    if not _is_alert_sent_today(alert):
-                        alert_mgr.send_alert_notification(alert)
-                        _mark_alert_sent(alert)
-
-                # Check daily spending
+                # Budget alerts are in the app (budget_alerts.py), not by
+                # e-mail. Check daily spending
                 # Get today's transactions to calculate daily total
                 today_filters = {
                     'start_date': today.isoformat(),

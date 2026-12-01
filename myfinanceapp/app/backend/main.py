@@ -18,6 +18,7 @@ import jwt
 import os
 
 import price_refresh
+import budget_alerts
 import exchange_rates
 from deps import lazy_db
 from alerts import AlertManager
@@ -27,7 +28,7 @@ from predictions import SpendingPredictor
 logger = logging.getLogger(__name__)
 
 # Import API routers
-from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients
+from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients, notifications
 
 # Configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
@@ -47,7 +48,7 @@ _redoc_url = "/redoc" if os.getenv("ENVIRONMENT", "production") != "production" 
 app = FastAPI(
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.26.0",
+    version="2.27.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -90,6 +91,7 @@ app.include_router(backups.router, prefix="/api/backups", tags=["Backups"])
 app.include_router(settings.router, prefix="/api/settings", tags=["Settings"])
 app.include_router(work_profiles.router, prefix="/api/work-profiles", tags=["Work Profiles"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["Alerts"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(reconciliation.router, prefix="/api/reconciliation", tags=["Reconciliation"])
 
 @app.get("/")
@@ -137,6 +139,9 @@ async def startup_event():
     # And the exchange rates, from the ECB.
     threading.Thread(target=exchange_rates.run_forever, args=(lazy_db,),
                      daemon=True, name="rate-refresh").start()
+    # Budget alerts under the bell, even on days nobody edits anything.
+    threading.Thread(target=budget_alerts.run_forever, args=(lazy_db,),
+                     daemon=True, name="budget-alerts").start()
 
 @app.on_event("shutdown")
 async def shutdown_event():

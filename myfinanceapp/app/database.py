@@ -21,7 +21,35 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
+
+
+def parse_alert_levels(raw) -> List[int]:
+    """A budget's own alert levels, in percent: sorted, positive, no repeats."""
+    if raw is None or raw == '':
+        return []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    if not isinstance(raw, (list, tuple)):
+        return []
+    levels = set()
+    for value in raw:
+        try:
+            level = int(round(float(value)))
+        except (TypeError, ValueError):
+            continue
+        if level > 0:
+            levels.add(level)
+    return sorted(levels)
+
+
+def dump_alert_levels(raw) -> Optional[str]:
+    """What is stored for a budget's alert levels: a JSON list, or NULL for none."""
+    levels = parse_alert_levels(raw)
+    return json.dumps(levels) if levels else None
 
 #: Ledger rows whose payee the app writes rather than a person: the cash legs of
 #: investment trades and both legs of a debt payment. Their "payee" is a holding
@@ -887,6 +915,37 @@ class FinanceDatabase:
             if 'owner_id' not in columns:
                 cursor.execute("ALTER TABLE budgets ADD COLUMN owner_id INTEGER REFERENCES owners(id)")
                 logger.info("Added owner_id column to budgets table")
+            # The budget's own alert levels in percent, as a JSON list, on top
+            # of the default warning level and 100%. NULL means none.
+            if 'alert_levels' not in columns:
+                cursor.execute("ALTER TABLE budgets ADD COLUMN alert_levels TEXT")
+
+            # In-app alerts. One row per budget, period and level reached: the
+            # unique key is what stops the same alert coming twice, restarts
+            # included. Read state is per login.
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS notifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    kind TEXT NOT NULL,
+                    budget_id INTEGER REFERENCES budgets(id) ON DELETE CASCADE,
+                    period_key TEXT NOT NULL,
+                    level INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    link TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (kind, budget_id, period_key, level)
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS notification_reads (
+                    notification_id INTEGER NOT NULL
+                        REFERENCES notifications(id) ON DELETE CASCADE,
+                    username TEXT NOT NULL,
+                    read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (notification_id, username)
+                )
+            """)
 
             # Securities master table
             cursor.execute("""
@@ -5854,8 +5913,10 @@ class FinanceDatabase:
                 """
 
             cursor.execute(query)
-            rows = cursor.fetchall()
-            return [dict(row) for row in rows]
+            budgets = [dict(row) for row in cursor.fetchall()]
+            for b in budgets:
+                b['alert_levels'] = parse_alert_levels(b.get('alert_levels'))
+            return budgets
 
     def add_budget(self, budget_data: Dict[str, Any]) -> int:
         """Add a new budget.
@@ -5874,8 +5935,9 @@ class FinanceDatabase:
             cursor = conn.cursor()
 
             cursor.execute("""
-                INSERT INTO budgets (type_id, owner_id, amount, currency, period, start_date, end_date, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO budgets (type_id, owner_id, amount, currency, period, start_date,
+                                     end_date, is_active, alert_levels)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 budget_data['type_id'],
                 budget_data.get('owner_id'),
@@ -5884,7 +5946,8 @@ class FinanceDatabase:
                 budget_data.get('period', 'monthly'),
                 budget_data['start_date'],
                 budget_data.get('end_date'),
-                budget_data.get('is_active', 1)
+                budget_data.get('is_active', 1),
+                dump_alert_levels(budget_data.get('alert_levels')),
             ))
 
             budget_id = cursor.lastrowid
@@ -5896,9 +5959,11 @@ class FinanceDatabase:
         # Whitelist allowed columns to prevent SQL injection
         ALLOWED_COLUMNS = {
             'type_id', 'owner_id', 'subtype_id', 'amount', 'period', 'start_date', 'end_date',
-            'is_active', 'rollover', 'notes'
+            'is_active', 'rollover', 'notes', 'currency', 'alert_levels'
         }
         updates = {k: v for k, v in updates.items() if k in ALLOWED_COLUMNS}
+        if 'alert_levels' in updates:
+            updates['alert_levels'] = dump_alert_levels(updates['alert_levels'])
         if not updates:
             return False
 
@@ -5925,6 +5990,69 @@ class FinanceDatabase:
             cursor.execute("UPDATE budgets SET is_active = 0 WHERE id = ?", (budget_id,))
             success = cursor.rowcount > 0
             return success
+
+    # ==================== IN-APP NOTIFICATIONS ====================
+
+    def get_notified_levels(self, kind: str, period_keys: List[str]) -> Dict[Tuple[int, str], int]:
+        """Highest level already notified per (budget_id, period_key)."""
+        if not period_keys:
+            return {}
+        marks = ",".join("?" for _ in period_keys)
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute(f"""
+                SELECT budget_id, period_key, MAX(level) AS level FROM notifications
+                WHERE kind = ? AND period_key IN ({marks})
+                GROUP BY budget_id, period_key
+            """, [kind, *period_keys]).fetchall()
+        return {(r['budget_id'], r['period_key']): r['level'] for r in rows}
+
+    def add_notification(self, kind: str, budget_id: Optional[int], period_key: str,
+                         level: int, title: str, message: str,
+                         link: Optional[str] = None) -> Optional[int]:
+        """Store an alert. None when that exact alert exists already."""
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.execute("""
+                INSERT OR IGNORE INTO notifications
+                    (kind, budget_id, period_key, level, title, message, link)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (kind, budget_id, period_key, level, title, message, link))
+            return cursor.lastrowid if cursor.rowcount else None
+
+    def get_notifications(self, username: str, limit: int = 20) -> List[Dict[str, Any]]:
+        """Most recent alerts first, each saying whether this login has read it."""
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT n.*, (r.notification_id IS NOT NULL) AS is_read
+                FROM notifications n
+                LEFT JOIN notification_reads r
+                       ON r.notification_id = n.id AND r.username = ?
+                ORDER BY n.created_at DESC, n.id DESC
+                LIMIT ?
+            """, (username, limit)).fetchall()
+        return [{**dict(r), 'is_read': bool(r['is_read'])} for r in rows]
+
+    def count_unread_notifications(self, username: str) -> int:
+        with self.db_connection(commit=False) as conn:
+            return conn.execute("""
+                SELECT COUNT(*) FROM notifications n
+                WHERE NOT EXISTS (SELECT 1 FROM notification_reads r
+                                  WHERE r.notification_id = n.id AND r.username = ?)
+            """, (username,)).fetchone()[0]
+
+    def mark_notifications_read(self, username: str, ids: Optional[List[int]] = None) -> int:
+        """Mark these alerts read for this login; all of them when ids is None."""
+        with self.db_connection(commit=True) as conn:
+            if ids is None:
+                cursor = conn.execute("""
+                    INSERT OR IGNORE INTO notification_reads (notification_id, username)
+                    SELECT id, ? FROM notifications
+                """, (username,))
+            else:
+                cursor = conn.executemany("""
+                    INSERT OR IGNORE INTO notification_reads (notification_id, username)
+                    SELECT id, ? FROM notifications WHERE id = ?
+                """, [(username, i) for i in ids])
+            return cursor.rowcount
 
     # ==================== REPORTING ====================
 
@@ -6037,7 +6165,11 @@ class FinanceDatabase:
         #   day" left the last day of every month out of every budget.
         # - Amounts are signed: a refund reduces spending (ABS counted it).
         # - The owner is the transaction's own when set, as everywhere else.
+        # A yearly budget counts everything since 1 January, against its whole
+        # amount, so the query starts there; monthly ones only take the month.
         next_month_start = (end_date + timedelta(days=1)).isoformat()
+        year_start = date(year, 1, 1)
+        month_start_text = start_date.isoformat()
         with self.db_connection(commit=False) as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -6051,7 +6183,7 @@ class FinanceDatabase:
                   AND t.transaction_date >= ?
                   AND t.transaction_date < ?
                 GROUP BY t.type_id, COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date
-            """, (start_date.isoformat(), next_month_start))
+            """, (year_start.isoformat(), next_month_start))
             rows = cursor.fetchall()
 
             # Rates read once: spending converts at the rate of its day, the
@@ -6065,6 +6197,9 @@ class FinanceDatabase:
             # (type_id, owner_id) -> amount in that budget's currency
             actual_by_type_and_owner = {}  # owner-scoped budgets
             actual_by_type_all = {}        # unscoped budgets (all owners)
+            # The same, since 1 January, for yearly budgets
+            year_by_type_and_owner = {}
+            year_by_type_all = {}
 
             for row in rows:
                 type_id = row['type_id']
@@ -6077,13 +6212,18 @@ class FinanceDatabase:
                 converted_owner = rates.convert(amount, account_currency, budget_currency_owner,
                                                 row['transaction_date'])
                 key = (type_id, owner_id)
-                actual_by_type_and_owner[key] = actual_by_type_and_owner.get(key, 0) + converted_owner
+                year_by_type_and_owner[key] = year_by_type_and_owner.get(key, 0) + converted_owner
+                in_month = row['transaction_date'] >= month_start_text
+                if in_month:
+                    actual_by_type_and_owner[key] = actual_by_type_and_owner.get(key, 0) + converted_owner
 
                 # Convert to budget currency for all-owners bucket
                 budget_currency_all = budget_currency_map.get((type_id, None), display_currency)
                 converted_all = rates.convert(amount, account_currency, budget_currency_all,
                                               row['transaction_date'])
-                actual_by_type_all[type_id] = actual_by_type_all.get(type_id, 0) + converted_all
+                year_by_type_all[type_id] = year_by_type_all.get(type_id, 0) + converted_all
+                if in_month:
+                    actual_by_type_all[type_id] = actual_by_type_all.get(type_id, 0) + converted_all
 
             # Compare budgets vs actual
             results = []
@@ -6091,15 +6231,17 @@ class FinanceDatabase:
                 budget_currency = budget.get('currency', 'EUR')
                 budget_owner_id = budget.get('owner_id')
 
-                if budget['period'] == 'monthly':
-                    budget_amount = budget['amount']
-                else:  # yearly
-                    budget_amount = budget['amount'] / 12
+                # A yearly budget is its whole amount against the year so far,
+                # not a twelfth of it against the month.
+                yearly = budget.get('period') == 'yearly'
+                budget_amount = budget['amount']
+                by_owner = year_by_type_and_owner if yearly else actual_by_type_and_owner
+                by_type = year_by_type_all if yearly else actual_by_type_all
 
                 if budget_owner_id:
-                    actual = actual_by_type_and_owner.get((budget['type_id'], budget_owner_id), 0)
+                    actual = by_owner.get((budget['type_id'], budget_owner_id), 0)
                 else:
-                    actual = actual_by_type_all.get(budget['type_id'], 0)
+                    actual = by_type.get(budget['type_id'], 0)
                 # Refunds larger than the month's spending leave nothing spent.
                 actual = max(0.0, actual)
 
@@ -6123,6 +6265,11 @@ class FinanceDatabase:
                     'color': budget['color'],
                     'owner_id': budget_owner_id,
                     'owner_name': budget.get('owner_name'),
+                    'period': 'yearly' if yearly else 'monthly',
+                    # What the spending covers: "2026-11" for a monthly
+                    # budget, "2026" (January to this month) for a yearly one.
+                    'period_key': str(year) if yearly else f"{year}-{month:02d}",
+                    'alert_levels': parse_alert_levels(budget.get('alert_levels')),
                     'budget': round(budget_display, 2),
                     'actual': round(actual_display, 2),
                     'difference': round(difference_display, 2),

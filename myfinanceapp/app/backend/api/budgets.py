@@ -3,7 +3,7 @@ Budgets API endpoints
 Manage spending budgets by category
 """
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional
 from datetime import datetime
 import sys, os
@@ -20,6 +20,13 @@ router = APIRouter()
 from deps import DB_PATH
 db = lazy_db   # built on first use; see backend/deps.py
 
+def _valid_levels(levels):
+    for level in levels or []:
+        if not 1 <= level <= 1000:
+            raise ValueError("Alert levels are percentages between 1 and 1000")
+    return levels
+
+
 # Pydantic models
 class BudgetCreate(BaseModel):
     type_id: int
@@ -30,6 +37,14 @@ class BudgetCreate(BaseModel):
     start_date: str
     end_date: Optional[str] = None
     is_active: bool = True
+    #: The budget's own alert levels in percent, on top of the default
+    #: warning level and 100%.
+    alert_levels: Optional[List[int]] = None
+
+    @field_validator('alert_levels')
+    @classmethod
+    def _check_levels(cls, v):
+        return _valid_levels(v)
 
 class BudgetUpdate(BaseModel):
     type_id: Optional[int] = None
@@ -40,6 +55,12 @@ class BudgetUpdate(BaseModel):
     start_date: Optional[str] = None
     end_date: Optional[str] = None
     is_active: Optional[bool] = None
+    alert_levels: Optional[List[int]] = None
+
+    @field_validator('alert_levels')
+    @classmethod
+    def _check_levels(cls, v):
+        return _valid_levels(v)
 
 @router.get("/")
 def get_budgets(
@@ -81,7 +102,8 @@ def create_budget(
         'period': budget.period,
         'start_date': budget.start_date,
         'end_date': budget.end_date,
-        'is_active': budget.is_active
+        'is_active': budget.is_active,
+        'alert_levels': budget.alert_levels,
     }
 
     budget_id = db.add_budget(budget_data)

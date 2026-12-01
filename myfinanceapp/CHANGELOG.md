@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.27.0
+
+**Budget alerts in the app**
+- The **bell** at the top of every page now shows your budget alerts, with a red number for the ones you have not read: *"Groceries (Fabrice): 90% used — €270.00 of €300.00, €30.00 left (November 2026)"*. Click one to open the Budgets page, or **Mark all as read**. Each of you has your own read and unread
+- Every budget alerts at **90%** and again when it **goes over**. The 90% can be changed on the Notifications page
+- **Your own levels**: in a budget's window, *Extra alerts (%)* takes more levels for that budget, e.g. *50, 75*
+- **Each alert comes once** per budget, per month (or per year for a yearly budget), even after a restart. When one purchase takes a budget past several levels at once, you get one alert, the highest
+- It works however the spending got in, typed, edited or imported from a bank statement, and the app also checks every hour on its own
+- Budget alerts are no longer sent by e-mail
+
+**Yearly budgets count the whole year**
+- A **yearly** budget is now compared with what was spent **since 1 January**, against its full amount. It used to be a twelfth of it, against the month alone, so a yearly *Holidays* budget looked exceeded the month you booked the trip. Its card on the Budgets page says *"2026 so far"*
+- A monthly budget is unchanged: the month's spending, against its amount
+
+**Fixed**
+- Changing a budget's **currency** in its window was not saved
+
 ## 2.26.0
 
 **Work Hours from your salary**

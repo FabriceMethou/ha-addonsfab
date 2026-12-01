@@ -448,7 +448,7 @@ export default function NotificationsPage() {
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted">%</span>
               </div>
-              <p className="text-xs text-foreground-muted mt-1">Alert when budget reaches this percentage</p>
+              <p className="text-xs text-foreground-muted mt-1">Every budget alerts under the bell at this percentage, and again when it goes over. Each budget can add its own levels on the Budgets page.</p>
             </div>
 
             <div className="flex items-center justify-between pt-2">

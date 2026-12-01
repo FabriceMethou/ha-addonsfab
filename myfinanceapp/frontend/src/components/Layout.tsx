@@ -1,6 +1,6 @@
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   Receipt,
@@ -27,9 +27,9 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { alertsAPI } from "../services/api";
+import { notificationsAPI } from "../services/api";
 import Button from "./shadcn/Button";
-import { Popover, PopoverTrigger, PopoverContent } from "./shadcn";
+import { Popover, PopoverTrigger, PopoverContent, PopoverClose } from "./shadcn";
 import {
   TransactionDialogProvider,
   useTransactionDialog,
@@ -129,74 +129,107 @@ function AddTransactionButton() {
 // ── Notification Bell ─────────────────────────────────────────────────────────
 
 function NotificationBell() {
-  const { data: alertHistory } = useQuery({
-    queryKey: ["alert-history-bell"],
-    queryFn: async () => {
-      const r = await alertsAPI.getHistory(10);
-      return r.data.history || [];
-    },
-    staleTime: 2 * 60 * 1000,
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["notifications"],
+    queryFn: async () => (await notificationsAPI.list(20)).data,
+    // Some changes do not go through a mutation (a statement import), and a
+    // budget can also cross a level overnight: ask again now and then.
+    staleTime: 30 * 1000,
+    refetchInterval: 2 * 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+  const markRead = useMutation({
+    mutationFn: (ids?: number[]) => notificationsAPI.markRead(ids),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
-  const alerts: any[] = alertHistory || [];
-  const recentAlerts = alerts.slice(0, 5);
-  const unreadCount = Math.min(alerts.length, 9);
+  const notes: any[] = data?.notifications || [];
+  const unread: number = data?.unread || 0;
+
+  const open = (note: any) => {
+    if (!note.is_read) markRead.mutate([note.id]);
+    if (note.link) navigate(note.link);
+  };
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           className="relative p-2 rounded-lg hover:bg-surface-hover text-foreground-muted hover:text-foreground transition-colors"
-          aria-label="Notifications"
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         >
           <Bell className="w-5 h-5" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-primary text-[10px] font-bold text-white flex items-center justify-center">
-              {unreadCount}
+          {unread > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-destructive text-[10px] font-bold text-white flex items-center justify-center">
+              {unread > 9 ? "9+" : unread}
             </span>
           )}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0 overflow-hidden">
-        <div className="px-4 py-3 border-b border-border">
-          <p className="text-sm font-semibold text-foreground">Recent Alerts</p>
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+          <p className="text-sm font-semibold text-foreground">Alerts</p>
+          {unread > 0 && (
+            <button
+              type="button"
+              className="text-xs text-primary hover:underline"
+              onClick={() => markRead.mutate(undefined)}
+            >
+              Mark all as read
+            </button>
+          )}
         </div>
-        {recentAlerts.length === 0 ? (
+        {notes.length === 0 ? (
           <div className="px-4 py-6 text-center">
             <Bell className="w-8 h-8 text-foreground-muted mx-auto mb-2" />
-            <p className="text-sm text-foreground-muted">No recent alerts</p>
+            <p className="text-sm text-foreground-muted">No alerts</p>
+            <p className="text-xs text-foreground-subtle mt-1">
+              Budgets alert here at 90% and when they go over.
+            </p>
           </div>
         ) : (
-          <div className="divide-y divide-border">
-            {recentAlerts.map((alert: any, i: number) => (
-              <div key={i} className="px-4 py-3">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-foreground truncate">
-                      {alert.alert_type || "Alert"}
-                    </p>
-                    <p className="text-xs text-foreground-muted mt-0.5 line-clamp-2">
-                      {alert.message || alert.details || "—"}
-                    </p>
-                    {alert.triggered_at && (
-                      <p className="text-[10px] text-foreground-subtle mt-1">
-                        {new Date(alert.triggered_at).toLocaleDateString()}
+          <div className="divide-y divide-border max-h-96 overflow-y-auto">
+            {notes.map((note: any) => (
+              <PopoverClose key={note.id} className="block w-full text-left">
+                <div
+                  className={`px-4 py-3 hover:bg-surface-hover transition-colors ${note.is_read ? "opacity-70" : ""}`}
+                  onClick={() => open(note)}
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      className={`w-4 h-4 flex-shrink-0 mt-0.5 ${note.level >= 100 ? "text-destructive" : "text-warning"}`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs text-foreground ${note.is_read ? "" : "font-semibold"}`}>
+                        {note.title}
                       </p>
+                      <p className="text-xs text-foreground-muted mt-0.5">{note.message}</p>
+                      {note.created_at && (
+                        <p className="text-[10px] text-foreground-subtle mt-1">
+                          {new Date(note.created_at.replace(" ", "T") + "Z").toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                    {!note.is_read && (
+                      <span className="w-2 h-2 rounded-full bg-primary mt-1.5 flex-shrink-0" aria-label="Unread" />
                     )}
                   </div>
                 </div>
-              </div>
+              </PopoverClose>
             ))}
           </div>
         )}
         <div className="px-4 py-2.5 border-t border-border bg-surface-hover/30">
-          <a
-            href="/notifications"
-            className="text-xs text-primary hover:underline"
-          >
-            View all notifications →
-          </a>
+          <PopoverClose className="block">
+            <span
+              className="text-xs text-primary hover:underline"
+              onClick={() => navigate("/notifications")}
+            >
+              Alert settings →
+            </span>
+          </PopoverClose>
         </div>
       </PopoverContent>
     </Popover>
