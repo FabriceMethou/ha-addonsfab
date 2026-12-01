@@ -192,7 +192,10 @@ truth is `opening_balance + SUM(confirmed, non-historical rows)`
 holdings (`_sync_investment_account_balance`); one with no holdings is worth
 its ledger. A holding is valued at its quote (`current_price`, from Yahoo or
 typed), else its **latest purchase price** (`_LAST_BUY_PRICE`, never the
-average cost), else the stored cost of a holding without trades. Every
+average cost), else the stored cost of a holding without trades. **A bond
+without a quote is worth what was paid** (`_BOND_COST_PRICE`): the user enters
+a fonds euros as "1 bond = the amount paid" per payment, so its buys share no
+unit price (2.20.0 broke this). Every
 valuation follows that rule: the account balance, `get_investment_holdings`
 (`_valuation_price` in `api/investments.py`), the net worth trend and
 `portfolio.py`. The cost basis stays the average cost, fees included. `update_account` never writes `balance` (the edit form sends back

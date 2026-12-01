@@ -218,6 +218,12 @@ class _Position:
         if current_price > 0 and known:
             return quantity * known[-1]
         priced = [t for t in buys if (t.get('price_per_share') or 0) > 0]
+        if self.row.get('investment_type') == 'bond':
+            # What was paid (database._BOND_COST_PRICE): its payments have no
+            # common unit price.
+            cost = sum((t['total_amount'] or 0) + (t.get('fees') or 0) for t in buys)
+            shares_bought = sum(t['shares'] or 0 for t in buys)
+            return quantity * (cost / shares_bought) if shares_bought else 0.0
         if priced:
             # Trades come ordered by date then id: the last is the latest buy.
             return quantity * priced[-1]['price_per_share']

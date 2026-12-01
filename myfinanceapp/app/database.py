@@ -163,6 +163,13 @@ _LAST_BUY_DATE = _LAST_BUY_PRICE.replace("SELECT lb.price_per_share", "SELECT lb
 #: Today's valuation takes every purchase, whatever its date.
 _LATEST_BUY_PRICE = _LAST_BUY_PRICE.format(on="'9999-12-31'")
 _LATEST_BUY_DATE = _LAST_BUY_DATE.format(on="'9999-12-31'")
+#: Except a bond (in practice a fonds euros or similar line entered as
+#: "1 bond = the amount paid" per payment): its purchases have no common unit
+#: price, so it is worth what was paid for what is held, fees included. 2.20.0
+#: valued it at the latest payment times the number of payments.
+_BOND_COST_PRICE = """(SUM(CASE WHEN {t}.transaction_type = 'buy'
+                              THEN {t}.total_amount + COALESCE({t}.fees, 0) ELSE 0 END)
+     / NULLIF(SUM(CASE WHEN {t}.transaction_type = 'buy' THEN {t}.shares ELSE 0 END), 0))"""
 
 #: Balance of account `a` from its own ledger, as recalculate_all_balances()
 #: would rebuild it: opening balance plus confirmed transactions since the
@@ -3214,6 +3221,8 @@ class FinanceDatabase:
                 END AS quantity,
                 CASE WHEN h.current_price IS NOT NULL AND h.current_price > 0
                      THEN h.current_price
+                     WHEN s.investment_type = 'bond'
+                     THEN COALESCE({_BOND_COST_PRICE.format(t="t")}, h.average_cost, 0)
                      ELSE COALESCE({_LATEST_BUY_PRICE}, h.average_cost, 0)
                 END AS price,
                 COALESCE(h.currency, s.currency) AS currency
@@ -5865,6 +5874,10 @@ class FinanceDatabase:
                                 THEN (SELECT ph.price FROM price_history ph
                                        WHERE ph.holding_id = h.id AND ph.price_date <= ?
                                        ORDER BY ph.price_date DESC LIMIT 1)
+                                WHEN s.investment_type = 'bond'
+                                THEN COALESCE({_BOND_COST_PRICE.format(t="it")},
+                                              NULLIF(h.current_price, 0),
+                                              h.average_cost, 0)
                                 ELSE COALESCE({_LAST_BUY_PRICE.format(on="?")},
                                               NULLIF(h.current_price, 0),
                                               h.average_cost, 0)

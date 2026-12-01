@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.20.1
+
+**Bonds and fonds euros are worth what you paid again**
+- 2.20.0 valued a bond without a price at your latest payment times the number of payments. A line entered as "1 bond = the amount paid" for each payment (a fonds euros, say) lost most of its value: 5 000 €, then 2 000 €, then 3 000 € showed as 9 000 € instead of 10 000 €, and less still after a small payment. Nothing had been deleted: only the calculation was wrong
+- A bond without a price is now worth what you paid for it, fees included, everywhere (Investments page, account balance, net worth, reports). The page says *"What you paid"* under it. A value you type with the **$** button still comes first
+- Shares, ETFs and funds keep their latest purchase price
+
 ## 2.20.0
 
 **Funds without a market price are valued at your last purchase price**

@@ -498,6 +498,14 @@ function HoldingPrice({ holding }: { holding: any }) {
             ` · ${format(parseISO(holding.last_buy_date), "d MMM yyyy")}`}
         </span>
       )}
+      {holding.price_source === "cost" && holding.investment_type === "bond" && (
+        <span
+          className="block text-xs font-normal text-foreground-muted"
+          title="No price for it: valued at what you paid. Use the $ button to type its current value."
+        >
+          What you paid
+        </span>
+      )}
     </>
   );
 }

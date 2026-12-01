@@ -49,10 +49,14 @@ def _in_main_unit(price: float, currency: Optional[str]) -> Tuple[float, Optiona
 def _valuation_price(holding: dict) -> Tuple[float, str]:
     """The price a holding is valued at, and where it comes from: its quote
     (from Yahoo or typed by hand), else its latest purchase price, else the
-    cost stored on a holding without trades. Same rule as database.py's
-    _LAST_BUY_PRICE."""
+    cost stored on a holding without trades. A bond without a quote is worth
+    what was paid. Same rule as database.py's _LAST_BUY_PRICE and
+    _BOND_COST_PRICE."""
     if (holding.get('current_price') or 0) > 0:
         return holding['current_price'], 'quote'
+    # A bond (a fonds euros entered as "1 bond = the amount paid"): what was paid.
+    if holding.get('investment_type') == 'bond':
+        return holding.get('average_cost') or 0, 'cost'
     if (holding.get('last_buy_price') or 0) > 0:
         return holding['last_buy_price'], 'last_purchase'
     return holding.get('average_cost') or 0, 'cost'
