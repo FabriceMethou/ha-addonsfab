@@ -326,9 +326,15 @@ export const transactionsAPI = {
   getAllRecipients: () => api.get("/api/transactions/recipients/all"),
   /** Record a refund or reimbursement of an expense (positive, same category). */
   /** Turn money that came in (filed as income) into a refund of an expense. */
-  makeRefund: (transactionId: number, expenseId: number) =>
-    api.post(`/api/transactions/${transactionId}/make-refund`, {
-      expense_id: expenseId,
+  makeRefund: (
+    transactionId: number,
+    body: { expense_id?: number; parts?: { expense_id: number; amount: number }[] },
+  ) => api.post(`/api/transactions/${transactionId}/make-refund`, body),
+  /** Give the ticked lines another category and subcategory. */
+  recategorize: (transactionIds: number[], subtypeId: number) =>
+    api.post("/api/transactions/recategorize", {
+      transaction_ids: transactionIds,
+      subtype_id: subtypeId,
     }),
   createRefund: (expenseId: number, data: Record<string, unknown>) =>
     api.post(`/api/transactions/${expenseId}/refunds`, data),
@@ -402,6 +408,12 @@ export const debtsAPI = {
     api.put(`/api/debts/${id}`, data),
   delete: (id: number) => api.delete(`/api/debts/${id}`),
   getSummary: () => api.get("/api/debts/summary"),
+  /** Money received from a loan, in one go or in parts. */
+  addLoanReceived: (debtId: number, data: Record<string, unknown>) =>
+    api.post(`/api/debts/${debtId}/received`, data),
+  /** A line of money coming in becomes money received from a loan. */
+  makeLoanReceived: (debtId: number, transactionId: number) =>
+    api.post(`/api/debts/${debtId}/received/from/${transactionId}`),
   getPayments: (id: number) => api.get(`/api/debts/${id}/payments`),
   addPayment: (data: Record<string, unknown>) =>
     api.post("/api/debts/payments", data),

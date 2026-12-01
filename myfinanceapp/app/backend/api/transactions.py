@@ -634,20 +634,54 @@ def update_transaction(
 
     return {"message": "Transaction updated successfully"}
 
-class MakeRefund(BaseModel):
+class RefundPart(BaseModel):
     expense_id: int
+    amount: float
+
+
+class MakeRefund(BaseModel):
+    # One expense taking the whole line, or several parts adding up to it.
+    expense_id: Optional[int] = None
+    parts: Optional[List[RefundPart]] = None
 
 
 @router.post("/{transaction_id}/make-refund")
 def make_refund(transaction_id: int, body: MakeRefund,
                 current_user: User = Depends(get_current_user)):
     """Turn money that came in (filed as income by older versions) into a
-    refund of the expense it pays back."""
+    refund of the expense, or expenses, it pays back."""
+    existing = db.get_transaction(transaction_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
+    parts = ([p.dict() for p in body.parts] if body.parts
+             else [{'expense_id': body.expense_id, 'amount': existing['amount']}]
+             if body.expense_id else [])
     try:
-        db.make_refund(transaction_id, body.expense_id)
+        ids = db.make_refund(transaction_id, parts)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    return {"message": "It is now a refund of that expense"}
+    return {"message": "It is now a refund" + (" of those expenses" if len(ids) > 1 else " of that expense"),
+            "transaction_ids": ids}
+
+
+class Recategorize(BaseModel):
+    transaction_ids: List[int]
+    subtype_id: int
+
+
+@router.post("/recategorize")
+def recategorize(body: Recategorize, current_user: User = Depends(get_current_user)):
+    """Give the lines ticked on the Transactions page another category and
+    subcategory. A trade's or loan payment's lines, and refunds, are left out."""
+    try:
+        result = db.recategorize(body.transaction_ids, body.subtype_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    moved, skipped = result['moved'], result['skipped']
+    message = f"Moved {moved} line{'s' if moved != 1 else ''}"
+    if skipped:
+        message += f"; {skipped} left as they are (trades, loan payments or refunds)"
+    return {**result, "message": message}
 
 
 @router.post("/{transaction_id}/refunds")

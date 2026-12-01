@@ -11,7 +11,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   Autocomplete,
   Label,
@@ -19,6 +19,8 @@ import {
   SelectItem,
   SelectLabel,
   SelectSeparator,
+  Button,
+  Input,
 } from "./shadcn";
 import { transactionsAPI } from "../services/api";
 import { formatCurrency } from "../lib/utils";
@@ -62,6 +64,7 @@ export function expenseLabel(e: {
 /** Form-only category values: they switch the form into a mode. */
 export const REFUND_CATEGORY = "refund";
 export const LOAN_CATEGORY = "loan";
+export const LOAN_RECEIVED_CATEGORY = "loan_received";
 export const INVESTMENT_CATEGORY = "investment";
 
 /**
@@ -82,6 +85,12 @@ export const SPECIAL_ENTRIES = [
       "a payment on a debt; it is filed under the debt's own subcategory. Offered once a loan exists.",
   },
   {
+    value: LOAN_RECEIVED_CATEGORY,
+    label: "Loan received",
+    description:
+      "money lent to you arriving on your account, in one go or in parts; neither income nor spending. Offered once a loan exists.",
+  },
+  {
     value: INVESTMENT_CATEGORY,
     label: "Investment trade",
     description:
@@ -96,7 +105,11 @@ export function SpecialCategoryItems({ loan = false }: { loan?: boolean }) {
       <SelectSeparator />
       <SelectGroup>
         <SelectLabel>Special</SelectLabel>
-        {SPECIAL_ENTRIES.filter((e) => e.value !== LOAN_CATEGORY || loan).map(
+        {SPECIAL_ENTRIES.filter(
+          (e) =>
+            (e.value !== LOAN_CATEGORY && e.value !== LOAN_RECEIVED_CATEGORY) ||
+            loan,
+        ).map(
           (e) => (
             <SelectItem key={e.value} value={e.value}>
               {e.label}
@@ -250,3 +263,126 @@ export function RefundExpensePicker({
     </div>
   );
 }
+
+/** One expense a refund pays back, and how much of the refund goes to it. */
+export interface RefundPart {
+  expense: RefundableExpense | null;
+  amount: string;
+}
+
+/** The parts of a refund that pays back several expenses at once (a friend
+ * paying three months of a shared subscription): each expense takes a part,
+ * and the parts add up to what arrived. Saved as one refund line per expense. */
+export function RefundSplit({
+  total,
+  currency,
+  parts,
+  onChange,
+  startWith = "",
+}: {
+  total: number;
+  currency: string;
+  parts: RefundPart[];
+  onChange: (parts: RefundPart[]) => void;
+  startWith?: string;
+}) {
+  const set = (index: number, part: Partial<RefundPart>) =>
+    onChange(parts.map((p, i) => (i === index ? { ...p, ...part } : p)));
+  const sum = parts.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+  const left = Math.round((total - sum) * 100) / 100;
+
+  return (
+    <div className="sm:col-span-2 space-y-3">
+      {parts.map((part, index) => (
+        <div
+          key={index}
+          className="rounded-lg border border-border p-3 space-y-2"
+        >
+          <div className="flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <RefundExpensePicker
+                value={part.expense}
+                onChange={(expense) =>
+                  set(index, {
+                    expense,
+                    // A new expense starts with what is left, up to what it can take.
+                    amount:
+                      expense && !part.amount
+                        ? String(
+                            Math.max(
+                              0,
+                              Math.min(
+                                left,
+                                expense.remaining ?? left,
+                              ),
+                            ).toFixed(2),
+                          )
+                        : part.amount,
+                  })
+                }
+                startWith={startWith}
+              />
+            </div>
+            {parts.length > 1 && (
+              <button
+                type="button"
+                onClick={() => onChange(parts.filter((_, i) => i !== index))}
+                className="mt-7 text-foreground-muted hover:text-foreground"
+                aria-label="Remove this expense"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          {parts.length > 1 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-foreground-muted">Part for it</span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                value={part.amount}
+                onChange={(e) => set(index, { amount: e.target.value })}
+                className="w-32"
+                placeholder={
+                  part.expense?.remaining != null
+                    ? refundMaxLabel(part.expense.remaining, part.expense.currency)
+                    : "0.00"
+                }
+              />
+            </div>
+          )}
+        </div>
+      ))}
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange([...parts, { expense: null, amount: "" }])}
+          disabled={parts.some((p) => !p.expense)}
+        >
+          <Plus className="w-4 h-4 mr-1" />
+          It also pays back another expense
+        </Button>
+        {parts.length > 1 && (
+          <span
+            className={`text-sm ${Math.abs(left) < 0.005 ? "text-foreground-muted" : "text-error"}`}
+          >
+            {Math.abs(left) < 0.005
+              ? `Split: ${formatCurrency(total, currency)}`
+              : `${formatCurrency(Math.abs(left), currency)} ${left > 0 ? "still to split" : "too much"}`}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Whether the parts are complete and add up to the total. */
+export const refundSplitReady = (parts: RefundPart[], total: number) =>
+  parts.length > 0 &&
+  parts.every((p) => p.expense) &&
+  (parts.length === 1 ||
+    (parts.every((p) => parseFloat(p.amount) > 0) &&
+      Math.abs(parts.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0) - total) < 0.005));

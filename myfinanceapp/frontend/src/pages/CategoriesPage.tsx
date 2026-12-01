@@ -48,26 +48,12 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
+  FormField,
   CategoriesSkeleton,
 } from '../components/shadcn';
 import { categoriesAPI } from '../services/api';
+import { ColorPicker, IconPicker } from '../components/IconColorPickers';
 import { useToast } from '../contexts/ToastContext';
-
-// Common emoji options for categories
-const EMOJI_OPTIONS = [
-  '🍔', '🏠', '🚗', '🎮', '🛍️', '⚕️', '📚', '📊', '💰', '📈', '💵', '🔄', '🐷', '💳',
-  '✈️', '🎬', '🏋️', '🎵', '🍕', '☕', '🎁', '🔧', '📱', '💻', '🏦', '🛒', '⛽', '🏥',
-  '🎓', '👶', '🐕', '🌿', '🎪', '🚌', '🏢', '📝', '🔌', '💡', '🚿', '🧹', '👔', '👗',
-];
-
-// Predefined color palette
-const COLOR_OPTIONS = [
-  '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DFE6E9', '#A29BFE', '#6C5CE7',
-  '#00B894', '#FDCB6E', '#636E72', '#FD79A8', '#E17055', '#74B9FF', '#55EFC4', '#81ECEC',
-];
 
 interface CategoryFormData {
   name: string;
@@ -695,7 +681,7 @@ export default function CategoriesPage() {
 
       {/* Add/Edit Type Dialog */}
       <Dialog open={typeDialog} onOpenChange={setTypeDialog}>
-        <DialogContent size="md">
+        <DialogContent size="md" className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingType ? 'Edit Category' : 'Create Category'}</DialogTitle>
             <DialogDescription>
@@ -704,37 +690,49 @@ export default function CategoriesPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="categoryName">Category Name</Label>
+            <FormField
+              label="Name"
+              htmlFor="categoryName"
+              required
+              helperText={
+                editingType?.app_managed
+                  ? 'Managed by the app: only its icon and colour can change.'
+                  : 'What you will pick when adding a transaction, e.g. Food, Transport'
+              }
+            >
               <Input
                 id="categoryName"
                 value={typeForm.name}
                 onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })}
-                placeholder="e.g., Income, Food, Transport"
+                placeholder="e.g. Food"
                 disabled={!!editingType?.app_managed}
               />
-              {editingType?.app_managed && (
-                <p className="text-xs text-foreground-muted">
-                  Managed by the app: only its icon and colour can change.
-                </p>
-              )}
-            </div>
+            </FormField>
 
-            <div className="space-y-2">
-              <Label htmlFor="category-classification">Classification</Label>
+            <FormField
+              label="It counts as"
+              htmlFor="category-classification"
+              helperText={
+                typeForm.category === 'transfer'
+                  ? 'For money that is yours either way: moved between your accounts, work expenses paid back, money borrowed. It changes your balance but never counts as income or spending.'
+                  : typeForm.category === 'income'
+                    ? 'Money you earn: salary, gifts, interest…'
+                    : 'Money you spend'
+              }
+            >
               <Select
                 value={typeForm.category}
                 onValueChange={(value) => setTypeForm({ ...typeForm, category: value })}
                 disabled={!!editingType?.app_managed}
               >
                 <SelectTrigger id="category-classification">
-                  <SelectValue placeholder="Select classification" />
+                  <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="expense">
                     <div className="flex items-center gap-2">
                       <TrendingDown className="h-4 w-4 text-error" />
-                      Expense
+                      Spending
                     </div>
                   </SelectItem>
                   <SelectItem value="income">
@@ -751,97 +749,24 @@ export default function CategoriesPage() {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              {typeForm.category === 'transfer' && (
-                <p className="text-xs text-foreground-muted">
-                  For money that is yours either way: moved between your accounts,
-                  work expenses paid back by your employer, money borrowed. It
-                  changes your balance but never counts as income or spending.
-                </p>
-              )}
-            </div>
+            </FormField>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Icon (Emoji)</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full h-14 text-2xl">
-                      {typeForm.icon || 'Select Icon'}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-72">
-                    <p className="text-sm text-foreground-muted mb-2">Select an icon</p>
-                    <div className="flex flex-wrap gap-1">
-                      {EMOJI_OPTIONS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => setTypeForm({ ...typeForm, icon: emoji })}
-                          className={`w-10 h-10 text-xl rounded-md flex items-center justify-center hover:bg-surface-hover ${
-                            typeForm.icon === emoji ? 'bg-primary text-white' : 'bg-surface'
-                          }`}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      className="w-full mt-2"
-                      onClick={() => setTypeForm({ ...typeForm, icon: '' })}
-                    >
-                      Clear Icon
-                    </Button>
-                  </PopoverContent>
-                </Popover>
-              </div>
+            <FormField label="Icon" helperText="Search a word, or pick in the groups">
+              <IconPicker
+                value={typeForm.icon}
+                onChange={(icon) => setTypeForm({ ...typeForm, icon })}
+              />
+            </FormField>
 
-              <div className="space-y-2">
-                <Label>Color</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full h-14">
-                      <div
-                        className="w-8 h-8 rounded-md mr-2"
-                        style={{ backgroundColor: typeForm.color }}
-                      />
-                      {typeForm.color}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-72">
-                    <p className="text-sm text-foreground-muted mb-2">Select a color</p>
-                    <div className="flex flex-wrap gap-1">
-                      {COLOR_OPTIONS.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          onClick={() => setTypeForm({ ...typeForm, color })}
-                          className={`w-10 h-10 rounded-md ${
-                            typeForm.color === color ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
-                          }`}
-                          style={{ backgroundColor: color }}
-                        />
-                      ))}
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      <Label htmlFor="customColor">Custom Color</Label>
-                      <div className="flex gap-2">
-                        <div
-                          className="w-10 h-10 rounded-md flex-shrink-0"
-                          style={{ backgroundColor: typeForm.color }}
-                        />
-                        <Input
-                          id="customColor"
-                          value={typeForm.color}
-                          onChange={(e) => setTypeForm({ ...typeForm, color: e.target.value })}
-                          placeholder="#RRGGBB"
-                        />
-                      </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            </div>
+            <FormField
+              label="Colour"
+              helperText="Move along the bar: the square shows the colour under the cursor; click to keep it"
+            >
+              <ColorPicker
+                value={typeForm.color}
+                onChange={(color) => setTypeForm({ ...typeForm, color })}
+              />
+            </FormField>
 
             {/* Preview */}
             <div className="space-y-2">
@@ -895,15 +820,19 @@ export default function CategoriesPage() {
           </DialogHeader>
 
           <div className="py-4">
-            <div className="space-y-2">
-              <Label htmlFor="subtypeName">Subcategory Name</Label>
+            <FormField
+              label="Name"
+              htmlFor="subtypeName"
+              required
+              helperText="The finer choice inside the category, e.g. Groceries in Food"
+            >
               <Input
                 id="subtypeName"
                 value={subtypeForm.name}
                 onChange={(e) => setSubtypeForm({ ...subtypeForm, name: e.target.value })}
-                placeholder="e.g., Salary, Groceries, Public Transport"
+                placeholder="e.g. Groceries"
               />
-            </div>
+            </FormField>
             {editingSubtype && (
               <div className="space-y-2 mt-4">
                 <Label htmlFor="subtypeCategory">Category</Label>

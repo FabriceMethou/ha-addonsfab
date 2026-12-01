@@ -622,6 +622,13 @@ export default function DebtsPage() {
                       </p>
                     </div>
                   </div>
+                  {/* Money received from it ("Loan received" lines) */}
+                  <p className="text-xs text-foreground-muted mb-4">
+                    Received: {formatCurrency(debt.received || 0, debt.currency)} of{" "}
+                    {formatCurrency(debt.original_amount, debt.currency)}
+                    {!(debt.received > 0) &&
+                      " — record it with Add transaction › Loan received"}
+                  </p>
 
                   {/* Linked Account */}
                   {debt.account_id &&
@@ -893,6 +900,13 @@ export default function DebtsPage() {
                       </p>
                     </div>
                   </div>
+                  {/* Money received from it ("Loan received" lines) */}
+                  <p className="text-xs text-foreground-muted mb-4">
+                    Received: {formatCurrency(debt.received || 0, debt.currency)} of{" "}
+                    {formatCurrency(debt.original_amount, debt.currency)}
+                    {!(debt.received > 0) &&
+                      " — record it with Add transaction › Loan received"}
+                  </p>
 
                   <div className="mb-4">
                     <div className="flex justify-between mb-1">

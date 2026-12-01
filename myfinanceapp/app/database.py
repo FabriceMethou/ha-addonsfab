@@ -3245,11 +3245,22 @@ class FinanceDatabase:
                           FROM transactions GROUP BY subtype_id""")}
 
     def move_subtype_rows(self, from_subtype: int, to_subtype: int) -> int:
-        """Move the rows entered by hand under one subcategory to another.
+        """Move the rows entered by hand under one subcategory to another."""
+        if to_subtype == from_subtype:
+            raise ValueError("Choose another subcategory")
+        with self.db_connection(commit=False) as conn:
+            ids = [r['id'] for r in conn.execute(
+                "SELECT id FROM transactions WHERE subtype_id = ?", (from_subtype,))]
+        return self.recategorize(ids, to_subtype)['moved']
 
-        Rows written by a trade or loan payment stay: their category is the
-        app's. A refund follows the expense it pays back. A transfer's rows only
-        go to a category that is itself a transfer. Returns the rows moved.
+    def recategorize(self, transaction_ids: List[int], to_subtype: int) -> Dict[str, int]:
+        """Give lines another category and subcategory, e.g. lines ticked on the
+        Transactions page or those of a subcategory being emptied.
+
+        Rows written by a trade or loan payment stay (their category is the
+        app's), and so do refunds, which take their expense's category; a refund
+        of a moved expense follows it. A transfer between your accounts only
+        goes to a transfer category. Returns {moved, skipped}.
         """
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
@@ -3259,34 +3270,34 @@ class FinanceDatabase:
             """, (to_subtype,)).fetchone()
             if not target:
                 raise ValueError("Choose the subcategory to move them to")
-            if to_subtype == from_subtype:
-                raise ValueError("Choose another subcategory")
             if self._is_app_owned_subtype(cursor, to_subtype):
                 raise ValueError("Only the app files rows under that subcategory")
+            ids = sorted({int(i) for i in transaction_ids})
+            if not ids:
+                return {'moved': 0, 'skipped': 0}
+            marks = ",".join("?" * len(ids))
             rows = [r['id'] for r in cursor.execute(f"""
                 SELECT id FROM transactions
-                 WHERE subtype_id = ? AND id NOT IN ({_APP_WRITTEN_ROW_IDS})
+                 WHERE id IN ({marks}) AND id NOT IN ({_APP_WRITTEN_ROW_IDS})
                    AND refund_of_id IS NULL
-            """, (from_subtype,))]
-            if not rows:
-                return 0
-            marks = ",".join("?" * len(rows))
-            transfers = cursor.execute(f"""
-                SELECT COUNT(*) FROM transactions WHERE id IN ({marks})
-                   AND (linked_transfer_id IS NOT NULL OR COALESCE(is_transfer, 0) = 1)
-            """, rows).fetchone()[0]
-            if transfers and target['category'] != 'transfer':
-                raise ValueError(
-                    f"{transfers} of these rows are transfers between your accounts: they "
-                    "can only go to a transfer category")
-            cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE id IN ({marks})",
-                           [target['type_id'], to_subtype, *rows])
-            moved = cursor.rowcount
-            # Refunds take their expense's category.
-            cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE refund_of_id IN ({marks})",
-                           [target['type_id'], to_subtype, *rows])
-            logger.info(f"Moved {moved} row(s) from subtype {from_subtype} to {to_subtype}")
-            return moved
+            """, ids)]
+            if rows:
+                marks = ",".join("?" * len(rows))
+                transfers = cursor.execute(f"""
+                    SELECT COUNT(*) FROM transactions WHERE id IN ({marks})
+                       AND (linked_transfer_id IS NOT NULL OR COALESCE(is_transfer, 0) = 1)
+                """, rows).fetchone()[0]
+                if transfers and target['category'] != 'transfer':
+                    raise ValueError(
+                        f"{transfers} of these lines are transfers between your accounts: they "
+                        "can only go to a transfer category")
+                cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE id IN ({marks})",
+                               [target['type_id'], to_subtype, *rows])
+                # Refunds take their expense's category.
+                cursor.execute(f"UPDATE transactions SET type_id = ?, subtype_id = ? WHERE refund_of_id IN ({marks})",
+                               [target['type_id'], to_subtype, *rows])
+            logger.info(f"Recategorized {len(rows)} row(s) to subtype {to_subtype}")
+            return {'moved': len(rows), 'skipped': len(ids) - len(rows)}
 
     def delete_subtype(self, subtype_id: int) -> bool:
         """Delete a subtype if not used."""
@@ -4332,20 +4343,25 @@ class FinanceDatabase:
                 'refund_of_id': expense_id,
             })
 
-    def make_refund(self, transaction_id: int, expense_id: int) -> None:
-        """Turn money that came in into a refund of an expense, as if it had
-        been recorded through the refund form.
+    def make_refund(self, transaction_id: int, allocations: List[Dict[str, Any]]) -> List[int]:
+        """Turn money that came in into a refund of one or several expenses.
 
         Older versions had no refunds: money paid back was filed as income
         (Other Income › Refund), which counted it as income and left the
-        expense in full. The row keeps its account, date and amount; it takes
-        the expense's category and owner, and lowers that expense instead.
+        expense in full. `allocations` lists {expense_id, amount} and adds up to
+        the line: one expense takes the line itself; each further one gets its
+        own line on the same account and date (a friend paying three months of
+        a shared subscription at once). Each takes its expense's category and
+        owner. Returns the ids of the refund lines.
         """
+        if not allocations:
+            raise ValueError("Choose the expense it pays back")
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
             row = cursor.execute("""
-                SELECT t.*, tt.category FROM transactions t
-                  JOIN transaction_types tt ON tt.id = t.type_id WHERE t.id = ?
+                SELECT t.*, tt.category, a.currency AS account_currency FROM transactions t
+                  JOIN transaction_types tt ON tt.id = t.type_id
+                  JOIN accounts a ON a.id = t.account_id WHERE t.id = ?
             """, (transaction_id,)).fetchone()
             if not row:
                 raise ValueError("Transaction not found")
@@ -4357,16 +4373,129 @@ class FinanceDatabase:
                 raise ValueError("A transfer between your accounts cannot become a refund")
             if row['amount'] <= 0:
                 raise ValueError("Only money coming in can be a refund")
-            if expense_id == transaction_id:
+            parts = [(int(a['expense_id']), round(float(a['amount']), 2)) for a in allocations]
+            if len({e for e, _ in parts}) != len(parts):
+                raise ValueError("Each expense once")
+            if any(amount <= 0 for _, amount in parts):
+                raise ValueError("Each part is a positive amount")
+            if abs(sum(amount for _, amount in parts) - row['amount']) > 0.005:
+                raise ValueError(f"The parts must add up to {row['amount']:.2f} "
+                                 f"{row['account_currency']}")
+            if any(expense_id == transaction_id for expense_id, _ in parts):
                 raise ValueError("Choose the expense it pays back")
-            expense = self._check_refund(cursor, expense_id, row['amount'], row['account_id'],
-                                         refund_id=transaction_id, on=row['transaction_date'])
+            expenses = [self._check_refund(cursor, expense_id, amount, row['account_id'],
+                                           refund_id=transaction_id, on=row['transaction_date'])
+                        for expense_id, amount in parts]
+
+            # The first part keeps the line; the others are taken off it.
+            first_amount = parts[0][1]
             cursor.execute("""
-                UPDATE transactions SET refund_of_id = ?, type_id = ?, subtype_id = ?, owner_id = ?
-                 WHERE id = ?
-            """, (expense_id, expense['type_id'], expense['subtype_id'],
-                  expense['effective_owner_id'], transaction_id))
-            logger.info(f"Transaction {transaction_id} is now a refund of {expense_id}")
+                UPDATE transactions SET refund_of_id = ?, type_id = ?, subtype_id = ?, owner_id = ?,
+                       amount = ? WHERE id = ?
+            """, (parts[0][0], expenses[0]['type_id'], expenses[0]['subtype_id'],
+                  expenses[0]['effective_owner_id'], first_amount, transaction_id))
+            counted = row['confirmed'] and not row['is_historical']
+            if counted:
+                self._update_account_balance(cursor, row['account_id'],
+                                             first_amount - row['amount'], 'income')
+            ids = [transaction_id]
+            for (expense_id, amount), expense in zip(parts[1:], expenses[1:]):
+                ids.append(self._add_transaction(conn, {
+                    'account_id': row['account_id'],
+                    'transaction_date': row['transaction_date'],
+                    'amount': amount,
+                    'currency': row['currency'],
+                    'description': row['description'] or '',
+                    'destinataire': row['destinataire'] or expense['destinataire'],
+                    'type_id': expense['type_id'],
+                    'subtype_id': expense['subtype_id'],
+                    'tags': row['tags'] or '',
+                    'owner_id': expense['effective_owner_id'],
+                    'confirmed': row['confirmed'],
+                    'refund_of_id': expense_id,
+                }))
+            logger.info(f"Transaction {transaction_id} is now a refund of {len(parts)} expense(s)")
+            return ids
+
+    # ── Money received from a loan ──────────────────────────────────────────
+    #
+    # Creating a loan records what is owed, not the money received. A loan can
+    # be paid out in several parts; each is a line filed under Debt Principal ›
+    # "<loan> (received)": neither income nor spending, like the capital repaid.
+    # The loan's balance stays its own (the amount owed): receiving the money
+    # does not change what is owed.
+
+    def _loan_received_category(self, debt_name: str) -> Tuple[int, int]:
+        type_id, _ = self.get_or_create_debt_category(debt_name, 'regular', part='principal')
+        name = f"{debt_name} (received)"
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            sub = cursor.execute("SELECT id FROM transaction_subtypes WHERE type_id = ? AND name = ?",
+                                 (type_id, name)).fetchone()
+            if sub:
+                return type_id, sub['id']
+            cursor.execute("INSERT INTO transaction_subtypes (type_id, name) VALUES (?, ?)",
+                           (type_id, name))
+            return type_id, cursor.lastrowid
+
+    def add_loan_received(self, debt_id: int, data: Dict[str, Any]) -> int:
+        """A part of a loan paid out to one of your accounts."""
+        debt = self.get_debt(debt_id)
+        if not debt:
+            raise ValueError("Loan not found")
+        amount = round(abs(float(data.get('amount') or 0)), 2)
+        if amount <= 0:
+            raise ValueError("Enter the amount received")
+        type_id, subtype_id = self._loan_received_category(debt['name'].strip())
+        with self.db_connection(commit=True) as conn:
+            account = conn.execute("SELECT currency FROM accounts WHERE id = ?",
+                                   (data['account_id'],)).fetchone()
+            if not account:
+                raise ValueError("Choose the account the money arrived on")
+            return self._add_transaction(conn, {
+                'account_id': data['account_id'],
+                'transaction_date': data['transaction_date'],
+                'amount': amount,
+                'currency': account['currency'],
+                'description': data.get('description') or '',
+                'destinataire': data.get('destinataire') or debt['name'].strip(),
+                'type_id': type_id,
+                'subtype_id': subtype_id,
+                'tags': data.get('tags') or '',
+                'owner_id': data.get('owner_id'),
+                'confirmed': True,
+            })
+
+    def make_loan_received(self, transaction_id: int, debt_id: int) -> None:
+        """Re-file money that came in (e.g. as Other Income › Loan) as received
+        from a loan: it stops counting as income."""
+        debt = self.get_debt(debt_id)
+        if not debt:
+            raise ValueError("Loan not found")
+        type_id, subtype_id = self._loan_received_category(debt['name'].strip())
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            row = cursor.execute("SELECT * FROM transactions WHERE id = ?", (transaction_id,)).fetchone()
+            if not row:
+                raise ValueError("Transaction not found")
+            if self._is_app_written_row(cursor, transaction_id) or row['refund_of_id'] \
+                    or row['linked_transfer_id'] or row['is_transfer']:
+                raise ValueError("Only an ordinary line of money coming in can be a loan received")
+            if row['amount'] <= 0:
+                raise ValueError("Only money coming in can be a loan received")
+            cursor.execute("UPDATE transactions SET type_id = ?, subtype_id = ? WHERE id = ?",
+                           (type_id, subtype_id, transaction_id))
+
+    def loans_received(self) -> Dict[str, float]:
+        """Money received so far per loan name."""
+        with self.db_connection(commit=False) as conn:
+            return {row['name'][:-len(' (received)')]: row['total'] for row in conn.execute("""
+                SELECT ts.name, ROUND(COALESCE(SUM(t.amount), 0), 2) AS total
+                  FROM transaction_subtypes ts
+                  JOIN transaction_types tt ON tt.id = ts.type_id AND tt.name = 'Debt Principal'
+                  LEFT JOIN transactions t ON t.subtype_id = ts.id
+                 WHERE ts.name LIKE '% (received)'
+                 GROUP BY ts.id""")}
 
     def get_refund_info(self, transaction_ids: List[int]) -> Dict[int, Dict[str, Any]]:
         """For a page of transactions: what each expense has had refunded, and

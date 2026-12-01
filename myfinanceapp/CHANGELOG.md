@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.24.0
+
+**One payment back for several expenses**
+- A refund can now pay back **several expenses at once**: a friend paying three months of a shared subscription, or one reimbursement for several bank fees. In *Turn into a refund*, or in the refund form, use **It also pays back another expense** and give each expense its part. The app saves one refund line per expense, on the same date and account, adding up to what arrived
+
+**Money received from a loan**
+- New special entry **Loan received** in *Add transaction*: money lent to you arriving on your account, in one go or in several parts. It counts as neither income nor spending, and what you owe does not change
+- The Debts page shows for each loan **Received: X of Y**
+- A line already filed as income (such as *Other Income › Loan*) can be fixed with **Turn into: Loan received** on the Transactions page
+
+**Change the category of many lines at once**
+- Each line on the Transactions page has a **tick box**, and **Select all on this page** sits above the list. Choose a category and subcategory and **Apply**. Trades, loan payments and refunds keep theirs
+- Tip: filter first (payee, account, dates), then select all
+
+**New category window**
+- Same layout as the recent windows, with a hint under each field
+- **Icons**: over 100 in groups (food, home, travel, money, health, leisure, family), with a search box
+- **Colour**: move along the colour bar, the square shows the colour under the cursor; click (or drag) to keep it. A second bar makes it lighter or darker, and the quick colours stay underneath
+
 ## 2.23.0
 
 **Categories tidied up, and tools to finish the job**

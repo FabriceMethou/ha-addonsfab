@@ -257,7 +257,17 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   while unused. `move_subtype_rows` moves the lines entered by hand to another
   subcategory; a subcategory moved to another category takes its lines along.
 - Money filed as income that pays back an expense becomes a refund through
-  `make_refund` ("Turn into a refund" on the Transactions page).
+  `make_refund` ("Turn into a refund" on the Transactions page). A refund can
+  be **split over several expenses**: one refund line per expense, same date
+  and account, parts adding up to what arrived (`RefundSplit` in the UI).
+- **Money received from a loan** ("Loan received" special entry, several parts
+  allowed) is a line under Debt Principal › "<loan> (received)": neither income
+  nor spending; the debt's balance (what is owed) does not change;
+  `loans_received()` gives the total per loan. "Loan capital repaid" counts
+  Debt Principal rows with a negative amount only.
+- `recategorize(ids, subtype)` changes the category of ticked lines (Transactions
+  page) and backs "Move its lines" on the Categories page: trade and loan
+  payment rows and refunds stay, transfers only go to a transfer category.
 
 **Refunds** are positive rows in the expense's category with `refund_of_id`
 pointing at it, on any account, never more than the expense in total. They

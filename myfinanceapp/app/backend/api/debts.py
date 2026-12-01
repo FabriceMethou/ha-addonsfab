@@ -67,6 +67,7 @@ class DebtPaymentUpdate(BaseModel):
 def get_debts(include_inactive: bool = False, current_user: User = Depends(get_current_user)):
     """Get all debts"""
     debts = db.get_debts(include_inactive=include_inactive)
+    received = db.loans_received()
 
     # Map database fields to frontend expected fields
     mapped_debts = []
@@ -89,6 +90,8 @@ def get_debts(include_inactive: bool = False, current_user: User = Depends(get_c
             'account_id': debt.get('linked_account_id'),  # Add alias for frontend compatibility
             'currency': debt.get('currency', 'EUR'),  # Debt currency
             'payoff': db.debt_payoff_summary(debt['id']),
+            # Money received from it so far ("Loan received" lines).
+            'received': received.get((debt.get('name') or '').strip(), 0.0),
         }
         mapped_debts.append(mapped_debt)
 
@@ -205,6 +208,41 @@ def delete_debt(debt_id: int, current_user: User = Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Exception in delete_debt: {type(e).__name__}: {str(e)}")
         raise HTTPException(status_code=400, detail=f"Error deleting debt: {str(e)}")
+
+class LoanReceived(BaseModel):
+    account_id: int
+    amount: float
+    date: str
+    description: Optional[str] = None
+    owner_id: Optional[int] = None
+
+
+@router.post("/{debt_id}/received")
+def add_loan_received(debt_id: int, body: LoanReceived,
+                      current_user: User = Depends(get_current_user)):
+    """Money received from a loan, in one go or in parts: neither income nor
+    spending. What is owed does not change."""
+    try:
+        transaction_id = db.add_loan_received(debt_id, {
+            'account_id': body.account_id, 'amount': body.amount,
+            'transaction_date': body.date, 'description': body.description,
+            'owner_id': body.owner_id})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Money received recorded", "transaction_id": transaction_id}
+
+
+@router.post("/{debt_id}/received/from/{transaction_id}")
+def make_loan_received(debt_id: int, transaction_id: int,
+                       current_user: User = Depends(get_current_user)):
+    """An existing line of money coming in (e.g. filed as income) becomes money
+    received from this loan."""
+    try:
+        db.make_loan_received(transaction_id, debt_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "It is now money received from the loan"}
+
 
 @router.post("/payments")
 def add_debt_payment(payment: DebtPayment, current_user: User = Depends(get_current_user)):

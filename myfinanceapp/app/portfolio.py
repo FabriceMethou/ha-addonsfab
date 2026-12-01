@@ -165,7 +165,9 @@ def investment_activity(db, start_date: Optional[str] = None, end_date: Optional
         # The capital rows of loan payments. Interest is already an expense; this
         # is cash that left without being spent or invested.
         "loan_capital_repaid": -_rows_total(
-            db, "t.type_id IN (SELECT id FROM transaction_types WHERE name = 'Debt Principal')",
+            # Payments only: money received from a loan is filed there too.
+            db, "t.type_id IN (SELECT id FROM transaction_types WHERE name = 'Debt Principal')"
+                " AND t.amount < 0",
             [], start_date, end_date, owner_id, display_currency),
         "realised_gains": realised_gains(db, start_date, end_date, owner_id, display_currency),
         "buy_count": buy_count,

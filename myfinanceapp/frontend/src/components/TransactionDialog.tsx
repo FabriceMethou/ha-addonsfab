@@ -53,9 +53,13 @@ import { TradeFields } from "./investments/TradeDialog";
 import {
   INVESTMENT_CATEGORY,
   LOAN_CATEGORY,
+  LOAN_RECEIVED_CATEGORY,
   REFUND_CATEGORY,
   RefundExpensePicker,
+  RefundSplit,
   SpecialCategoryItems,
+  refundSplitReady,
+  type RefundPart,
   refundAmountError,
   refundMaxLabel,
   type RefundableExpense,
@@ -181,6 +185,8 @@ function TransactionDialog({
   const [moneyIn, setMoneyIn] = useState(false);
   // The expense the transaction in the form pays back, when it is a refund.
   const [refundOf, setRefundOf] = useState<RefundableExpense | null>(null);
+  // Set when the refund pays back several expenses (one part each).
+  const [refundParts, setRefundParts] = useState<RefundPart[] | null>(null);
   // A loan payment from the form: monthly (interest + capital) or extra.
   const [loanPaymentType, setLoanPaymentType] = useState<"monthly" | "extra">(
     "monthly",
@@ -263,6 +269,7 @@ function TransactionDialog({
       });
       setRefundOf(session.options.refundOf ?? null);
     }
+    setRefundParts(null);
     setMoneyIn(
       session.editing
         ? session.editing.amount > 0
@@ -286,9 +293,12 @@ function TransactionDialog({
   const errorDetail = (error: any) =>
     error.response?.data?.detail || error.message || "Unknown error";
 
+  // One refund line per expense it pays back, saved one after the other.
   const refundMutation = useMutation({
-    mutationFn: ({ expenseId, data }: { expenseId: number; data: any }) =>
-      transactionsAPI.createRefund(expenseId, data),
+    mutationFn: async (items: { expenseId: number; data: any }[]) => {
+      for (const { expenseId, data } of items)
+        await transactionsAPI.createRefund(expenseId, data);
+    },
     onSuccess: () => {
       toast.success("Refund recorded");
       afterCreate();
@@ -311,6 +321,18 @@ function TransactionDialog({
 
   // "Loan payment" in the form: booked as the Debts page books it, the
   // interest as an expense and the rest as capital repaid.
+  const loanReceivedMutation = useMutation({
+    mutationFn: ({ debtId, data }: { debtId: number; data: Record<string, unknown> }) =>
+      debtsAPI.addLoanReceived(debtId, data),
+    onSuccess: () => {
+      toast.success("Money received from the loan recorded");
+      afterCreate();
+    },
+    onError: (error: any) =>
+      toast.error(`Failed to record the money received: ${errorDetail(error)}`),
+    onSettled: refreshAfterSave,
+  });
+
   const loanPaymentMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) => debtsAPI.addPayment(data),
     onSuccess: (response: any) => {
@@ -445,9 +467,13 @@ function TransactionDialog({
       ? "refund"
       : formData.type_id === LOAN_CATEGORY
         ? "loan"
-        : formData.type_id === INVESTMENT_CATEGORY
-          ? "investment"
-          : null;
+        : formData.type_id === LOAN_RECEIVED_CATEGORY
+          ? "loan_received"
+          : formData.type_id === INVESTMENT_CATEGORY
+            ? "investment"
+            : null;
+  // Both loan modes pick a loan the same way.
+  const isLoanMode = mode === "loan" || mode === "loan_received";
   // The saved sign comes from the category, so a mismatch reverses the bank line.
   const bankLineConflict =
     options.bankAmount !== undefined && !editingTransaction && !mode
@@ -461,7 +487,7 @@ function TransactionDialog({
     (d: any) => d.is_active === 1 || d.status === "active",
   );
   const loan =
-    mode === "loan"
+    isLoanMode
       ? activeLoans.find((d: any) => String(d.id) === formData.subtype_id)
       : undefined;
 
@@ -483,7 +509,7 @@ function TransactionDialog({
   // A refund cannot exceed what is left on its expense: said as the
   // placeholder ("Max €20.00") and checked as soon as an amount is typed.
   const refundTooMuch =
-    mode === "refund" && refundOf && !editingTransaction
+    mode === "refund" && refundOf && !editingTransaction && !refundParts
       ? refundAmountError(
           Math.abs(parseFloat(formData.amount || "")),
           refundOf.remaining,
@@ -498,7 +524,9 @@ function TransactionDialog({
           ? "Amount received"
           : mode === "loan"
             ? "Payment amount"
-            : "Amount"
+            : mode === "loan_received"
+              ? "Amount received"
+              : "Amount"
       }
       required
       error={refundTooMuch || errors.amount?.message}
@@ -540,6 +568,7 @@ function TransactionDialog({
                 { shouldValidate: true },
               );
               setRefundOf(null);
+              setRefundParts(null);
             }}
           >
             <SelectTrigger className={errors.type_id ? "border-error" : ""}>
@@ -604,6 +633,7 @@ function TransactionDialog({
 
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
+    if (mode === "loan_received") return submitLoanReceived(formValues);
     if (mode === "refund") return submitRefund(formValues);
     if (isTransfer && !formValues.transfer_account_id) {
       setError("transfer_account_id", {
@@ -672,6 +702,7 @@ function TransactionDialog({
     const amount = Math.abs(parseFloat(formValues.amount));
     const tooMuch =
       !editingTransaction &&
+      !refundParts &&
       refundAmountError(
         amount,
         refundOf.remaining,
@@ -705,8 +736,37 @@ function TransactionDialog({
     if (editingTransaction) {
       updateMutation.mutate({ id: editingTransaction.id, data });
     } else {
-      refundMutation.mutate({ expenseId: refundOf.id, data });
+      if (refundParts) {
+        if (!refundSplitReady(refundParts, amount)) {
+          setError("amount", {
+            message: "Choose each expense, with parts that add up to the amount",
+          });
+          return;
+        }
+        refundMutation.mutate(
+          refundParts.map((p) => ({
+            expenseId: p.expense!.id,
+            data: { ...data, amount: parseFloat(p.amount) },
+          })),
+        );
+      } else refundMutation.mutate([{ expenseId: refundOf.id, data }]);
     }
+  };
+
+  const submitLoanReceived = (formValues: TransactionFormData) => {
+    if (!loan) {
+      setError("subtype_id", { message: "Choose the loan" });
+      return;
+    }
+    loanReceivedMutation.mutate({
+      debtId: loan.id,
+      data: {
+        account_id: parseInt(formValues.account_id),
+        amount: Math.abs(parseFloat(formValues.amount)),
+        date: formValues.date,
+        description: formValues.description || null,
+      },
+    });
   };
 
   const submitLoanPayment = (formValues: TransactionFormData) => {
@@ -762,7 +822,7 @@ function TransactionDialog({
                 </p>
               )}
               {/* Owner Field (a loan payment follows its account) */}
-              {mode !== "loan" && (
+              {!isLoanMode && (
                 <FormField label="Owner" className="sm:col-span-1">
                   <Select
                     value={selectedFormOwner}
@@ -847,7 +907,7 @@ function TransactionDialog({
               {categoryField}
 
               {/* Refund or reimbursement: the expense it pays back, then how much */}
-              {mode === "refund" && (
+              {mode === "refund" && !refundParts && (
                 <RefundExpensePicker
                   value={refundOf}
                   onChange={handleRefundOf}
@@ -857,9 +917,38 @@ function TransactionDialog({
               {mode === "refund" &&
                 (refundOf || editingTransaction) &&
                 amountField}
+              {/* One payment back for several expenses: a part for each */}
+              {mode === "refund" && refundParts && (
+                <RefundSplit
+                  total={Math.abs(parseFloat(formData.amount || "0"))}
+                  currency={sourceAccount?.currency || refundOf?.currency || "EUR"}
+                  parts={refundParts}
+                  onChange={(parts) => {
+                    setRefundParts(parts);
+                    setRefundOf(parts[0]?.expense ?? null);
+                  }}
+                />
+              )}
+              {mode === "refund" && refundOf && !refundParts && !editingTransaction && (
+                <div className="sm:col-span-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setRefundParts([
+                        { expense: refundOf, amount: "" },
+                        { expense: null, amount: "" },
+                      ])
+                    }
+                  >
+                    It also pays back another expense
+                  </Button>
+                </div>
+              )}
 
-              {/* Loan payment: which loan, then booked like the Debts page */}
-              {mode === "loan" && (
+              {/* Loan payment or money received: which loan */}
+              {isLoanMode && (
                 <FormField
                   label="Loan"
                   required
@@ -907,7 +996,14 @@ function TransactionDialog({
                 </FormField>
               )}
               {loan && amountField}
-              {loan && (
+              {loan && mode === "loan_received" && (
+                <p className="sm:col-span-2 text-xs text-foreground-muted">
+                  Money lent to you, arriving on this account: neither income
+                  nor spending. A loan paid out in parts takes one line per part.
+                  What you owe does not change.
+                </p>
+              )}
+              {loan && mode === "loan" && (
                 <FormField label="Payment type">
                   <Select
                     value={loanPaymentType}
@@ -925,7 +1021,7 @@ function TransactionDialog({
                   </Select>
                 </FormField>
               )}
-              {loan && (
+              {loan && mode === "loan" && (
                 <p className="sm:col-span-2 text-xs text-foreground-muted">
                   {loanPaymentType === "monthly"
                     ? "Booked as on the Debts page: this month's interest as an expense (Debt Interest), the rest as capital repaid (Debt Principal)."
@@ -1149,7 +1245,7 @@ function TransactionDialog({
               {/* Description Field */}
               <FormField
                 label={
-                  mode === "loan"
+                  isLoanMode
                     ? "Notes (Optional)"
                     : "Description (Optional)"
                 }
@@ -1164,7 +1260,7 @@ function TransactionDialog({
               </FormField>
 
               {/* Tags Field (a loan payment is tagged as the Debts page does) */}
-              {mode !== "loan" && (
+              {!isLoanMode && (
                 <div className="sm:col-span-2 space-y-1.5">
                   <Label htmlFor="transaction-tags">Tags (Optional)</Label>
                   <Controller
@@ -1196,7 +1292,8 @@ function TransactionDialog({
                   createMutation.isPending ||
                   updateMutation.isPending ||
                   refundMutation.isPending ||
-                  loanPaymentMutation.isPending
+                  loanPaymentMutation.isPending ||
+                  loanReceivedMutation.isPending
                 }
               >
                 {editingTransaction

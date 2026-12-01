@@ -8,6 +8,7 @@ import {
   accountsAPI,
   categoriesAPI,
   investmentsAPI,
+  debtsAPI,
 } from "../services/api";
 import { format } from "date-fns";
 import { useToast } from "../contexts/ToastContext";
@@ -53,12 +54,14 @@ import {
   ArrowUpCircle,
   ArrowDownCircle,
   RotateCcw,
+  Landmark,
 } from "lucide-react";
 import {
   REFUND_CATEGORY,
-  RefundExpensePicker,
+  RefundSplit,
   expenseLabel,
-  type RefundableExpense,
+  refundSplitReady,
+  type RefundPart,
 } from "../components/Refunds";
 import { useTransactionDialog } from "../components/TransactionDialog";
 
@@ -221,8 +224,12 @@ export default function TransactionsPage() {
   const toast = useToast();
   const location = useLocation();
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
-  // Money that came in, filed as income, becoming a refund of an expense.
+  // Money that came in, filed as income, becoming a refund of an expense or
+  // money received from a loan.
   const [turningIntoRefund, setTurningIntoRefund] = useState<any>(null);
+  const [turningIntoLoan, setTurningIntoLoan] = useState<any>(null);
+  // Lines ticked for "Change category".
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   // The expense whose "Record refund" dialog is open.
@@ -329,6 +336,7 @@ export default function TransactionsPage() {
   useEffect(() => {
     setCurrentPage(1);
   }, [debouncedFilters, pageSize]);
+  useEffect(() => setSelected(new Set()), [debouncedFilters, currentPage, pageSize]);
 
   // Pre-apply filters when navigated from Reports page
   useEffect(() => {
@@ -1073,6 +1081,14 @@ export default function TransactionsPage() {
         </div>
       </div>
 
+      {/* Change the category of several lines at once */}
+      <SelectionBar
+        selected={selected}
+        selectable={paginatedTransactions.filter(canRecategorize)}
+        categories={categoriesData || []}
+        onSelect={setSelected}
+      />
+
       {/* Transactions List */}
       <div className="space-y-2">
         {paginatedTransactions.map((transaction: any) => {
@@ -1112,6 +1128,25 @@ export default function TransactionsPage() {
                 onClick={() => toggleExpandRow(transaction.id)}
               >
                 <div className="flex items-center justify-between gap-4">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 flex-shrink-0 accent-primary"
+                    aria-label="Select this line"
+                    checked={selected.has(transaction.id)}
+                    disabled={!canRecategorize(transaction)}
+                    title={
+                      canRecategorize(transaction)
+                        ? "Select, to change the category of several lines at once"
+                        : "A trade, loan payment or refund keeps its category"
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      const next = new Set(selected);
+                      if (e.target.checked) next.add(transaction.id);
+                      else next.delete(transaction.id);
+                      setSelected(next);
+                    }}
+                  />
                   <div className="text-sm text-foreground-muted w-24 flex-shrink-0">
                     {formatTransactionDate(transaction.date)}
                   </div>
@@ -1384,6 +1419,20 @@ export default function TransactionsPage() {
                           Turn into a refund
                         </Button>
                       )}
+                    {transaction.category === "income" &&
+                      transaction.amount > 0 &&
+                      !transaction.refund_of &&
+                      !transaction.origin && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setTurningIntoLoan(transaction)}
+                          title="Money lent to you, filed as income: make it money received from the loan"
+                        >
+                          <Landmark className="w-4 h-4 mr-2" />
+                          Turn into: Loan received
+                        </Button>
+                      )}
                     {transaction.category === "expense" &&
                       transaction.amount < 0 &&
                       !transaction.refund_of &&
@@ -1531,13 +1580,17 @@ export default function TransactionsPage() {
         transaction={turningIntoRefund}
         onClose={() => setTurningIntoRefund(null)}
       />
+      <TurnIntoLoanReceivedDialog
+        transaction={turningIntoLoan}
+        onClose={() => setTurningIntoLoan(null)}
+      />
     </div>
   );
 }
 
 /** Money that came in and was filed as income (older versions had no
- * refunds) becomes a refund of the expense it pays back: it then lowers that
- * expense's category instead of counting as income. */
+ * refunds) becomes a refund of the expense, or expenses, it pays back: it then
+ * lowers those expenses instead of counting as income. */
 function TurnIntoRefundDialog({
   transaction,
   onClose,
@@ -1545,52 +1598,66 @@ function TurnIntoRefundDialog({
   transaction: any;
   onClose: () => void;
 }) {
-  const [expense, setExpense] = useState<RefundableExpense | null>(null);
+  const [parts, setParts] = useState<RefundPart[]>([]);
+  const [openedFor, setOpenedFor] = useState<any>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
+  if (transaction !== openedFor) {
+    setOpenedFor(transaction);
+    setParts(transaction ? [{ expense: null, amount: String(transaction.amount) }] : []);
+  }
+  const total = transaction?.amount || 0;
   const mutation = useMutation({
-    mutationFn: () => transactionsAPI.makeRefund(transaction.id, expense!.id),
-    onSuccess: () => {
+    mutationFn: () =>
+      transactionsAPI.makeRefund(
+        transaction.id,
+        parts.length === 1
+          ? { expense_id: parts[0].expense!.id }
+          : {
+              parts: parts.map((p) => ({
+                expense_id: p.expense!.id,
+                amount: parseFloat(p.amount),
+              })),
+            },
+      ),
+    onSuccess: (response) => {
       queryClient.invalidateQueries();
-      toast.success("It is now a refund of that expense");
-      setExpense(null);
+      toast.success(response.data.message);
       onClose();
     },
     onError: (error: any) =>
       toast.error(`Could not change it: ${error.response?.data?.detail || error.message}`),
   });
-  const close = () => {
-    setExpense(null);
-    onClose();
-  };
 
   return (
-    <Dialog open={!!transaction} onOpenChange={(open) => !open && close()}>
-      <DialogContent size="md">
+    <Dialog open={!!transaction} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="md" className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Turn into a refund</DialogTitle>
           <DialogDescription>
             {transaction &&
-              `${formatCurrencyUtil(transaction.amount, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"}. Choose the expense it pays back: it will lower that expense instead of counting as income.`}
+              `${formatCurrencyUtil(total, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"}. Choose the expense it pays back, or several (several months paid back at once): it will lower them instead of counting as income.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
           {transaction && (
-            <RefundExpensePicker
+            <RefundSplit
               key={transaction.id}
-              value={expense}
-              onChange={setExpense}
+              total={total}
+              currency={transaction.account_currency || "EUR"}
+              parts={parts}
+              onChange={setParts}
               startWith={transaction.destinataire || ""}
             />
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>
+          <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button
             onClick={() => mutation.mutate()}
-            disabled={!expense}
+            disabled={!refundSplitReady(parts, total)}
             loading={mutation.isPending}
           >
             Make it a refund
@@ -1598,5 +1665,199 @@ function TurnIntoRefundDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Money that came in and was filed as income, when it was a loan: it stops
+ * counting as income and shows as received on the loan. */
+function TurnIntoLoanReceivedDialog({
+  transaction,
+  onClose,
+}: {
+  transaction: any;
+  onClose: () => void;
+}) {
+  const [debtId, setDebtId] = useState("");
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { data: debts = [] } = useQuery({
+    queryKey: ["debts"],
+    queryFn: async () => (await debtsAPI.getAll()).data.debts,
+    enabled: !!transaction,
+  });
+  const mutation = useMutation({
+    mutationFn: () => debtsAPI.makeLoanReceived(Number(debtId), transaction.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      toast.success("It is now money received from the loan");
+      setDebtId("");
+      onClose();
+    },
+    onError: (error: any) =>
+      toast.error(`Could not change it: ${error.response?.data?.detail || error.message}`),
+  });
+
+  return (
+    <Dialog open={!!transaction} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm">
+        <DialogHeader>
+          <DialogTitle>Turn into: Loan received</DialogTitle>
+          <DialogDescription>
+            {transaction &&
+              `${formatCurrencyUtil(transaction.amount, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"} was money lent to you: it will stop counting as income and show as received on the loan.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2 py-4">
+          <Label htmlFor="loan-received-debt">Loan</Label>
+          <Select value={debtId} onValueChange={setDebtId}>
+            <SelectTrigger id="loan-received-debt">
+              <SelectValue placeholder="Choose the loan" />
+            </SelectTrigger>
+            <SelectContent>
+              {debts.map((d: any) => (
+                <SelectItem key={d.id} value={String(d.id)}>
+                  {d.creditor}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {debts.length === 0 && (
+            <p className="text-xs text-foreground-muted">
+              Create the loan on the Debts page first.
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={!debtId}
+            loading={mutation.isPending}
+          >
+            Turn into loan received
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Lines whose category can change: a trade's or loan payment's keeps the
+ * app's, and a refund takes its expense's. */
+const canRecategorize = (t: any) =>
+  !t.refund_of && t.origin !== "trade" && t.origin !== "loan_payment";
+
+/** Categories only the app files lines under. */
+const APP_ONLY_CATEGORIES = ["Investments", "Debt Interest", "Debt Principal"];
+
+/** Above the list: tick all the lines of the page, and give the ticked lines
+ * another category and subcategory in one go. */
+function SelectionBar({
+  selected,
+  selectable,
+  categories,
+  onSelect,
+}: {
+  selected: Set<number>;
+  selectable: any[];
+  categories: any[];
+  onSelect: (ids: Set<number>) => void;
+}) {
+  const [categoryId, setCategoryId] = useState("");
+  const [subtypeId, setSubtypeId] = useState("");
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const mutation = useMutation({
+    mutationFn: () =>
+      transactionsAPI.recategorize([...selected], Number(subtypeId)),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries();
+      toast.success(response.data.message);
+      onSelect(new Set());
+      setCategoryId("");
+      setSubtypeId("");
+    },
+    onError: (error: any) =>
+      toast.error(`Could not change them: ${error.response?.data?.detail || error.message}`),
+  });
+  const allTicked =
+    selectable.length > 0 && selectable.every((t) => selected.has(t.id));
+  const category = categories.find((c: any) => String(c.id) === categoryId);
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-1">
+      <label className="flex items-center gap-2 text-sm text-foreground-muted">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-primary"
+          checked={allTicked}
+          disabled={selectable.length === 0}
+          onChange={(e) =>
+            onSelect(
+              new Set(e.target.checked ? selectable.map((t) => t.id) : []),
+            )
+          }
+        />
+        Select all on this page
+      </label>
+      {selected.size > 0 && (
+        <>
+          <span className="text-sm font-medium text-foreground">
+            {selected.size} selected — change their category to
+          </span>
+          <Select
+            value={categoryId}
+            onValueChange={(value) => {
+              setCategoryId(value);
+              setSubtypeId("");
+            }}
+          >
+            <SelectTrigger className="w-44" aria-label="New category">
+              <SelectValue placeholder="Category" />
+            </SelectTrigger>
+            <SelectContent>
+              {categories
+                .filter((c: any) => !APP_ONLY_CATEGORIES.includes(c.name))
+                .map((c: any) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={subtypeId}
+            onValueChange={setSubtypeId}
+            disabled={!category}
+          >
+            <SelectTrigger className="w-44" aria-label="New subcategory">
+              <SelectValue placeholder="Subcategory" />
+            </SelectTrigger>
+            <SelectContent>
+              {category?.subtypes
+                ?.filter((sub: any) => !sub.app_owned)
+                .map((sub: any) => (
+                  <SelectItem key={sub.id} value={String(sub.id)}>
+                    {sub.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            onClick={() => mutation.mutate()}
+            disabled={!subtypeId}
+            loading={mutation.isPending}
+          >
+            Apply
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => onSelect(new Set())}>
+            Clear
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
