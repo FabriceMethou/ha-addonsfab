@@ -12,6 +12,7 @@ import {
 } from "../services/api";
 import { format } from "date-fns";
 import { useToast } from "../contexts/ToastContext";
+import { WorkCost } from "../components/WorkCost";
 import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import {
@@ -1222,6 +1223,14 @@ export default function TransactionsPage() {
                         {amountSign}
                         {amountDisplay}
                       </p>
+                      {transaction.category === "expense" && transaction.amount < 0 && (
+                        <WorkCost
+                          amount={transaction.amount}
+                          currency={transaction.account_currency}
+                          ownerId={transaction.effective_owner_id}
+                          className="block text-xs text-foreground-muted mt-0.5"
+                        />
+                      )}
                     </div>
                     <div>
                       <p className="text-xs text-foreground-muted mb-1">

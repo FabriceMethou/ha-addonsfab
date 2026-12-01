@@ -34,9 +34,6 @@ Come back to these once the current clean-up is finished; ask before starting.
   /api/alerts/check` has to be called; the daily check in `price_refresh.py` is
   the natural place); and lines or budget progress fed from **bank
   notifications, bank e-mails or shop receipts** instead of typed by hand.
-- **Work Hours from the salary.** The Work Hours calculator (Planning) should
-  take the hourly rate from the salary lines already recorded (Salary ›
-  Monthly Salary) instead of a profile typed by hand.
 
 ## Working on this repository
 
@@ -287,6 +284,12 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   nor spending; the debt's balance (what is owed) does not change;
   `loans_received()` gives the total per loan. "Loan capital repaid" counts
   Debt Principal rows with a negative amount only.
+- **Work Hours** (2.26.0): a work profile's salary is either typed or
+  `salary_source = 'lines'`: `salary_from_lines` averages the pay received per
+  month (months with pay only) over the last `salary_months`, from the owner's
+  Salary lines (bonus/overtime in, subcategories named like "reimburs" out),
+  converted at each line's date. `effective_work_profile` applies it on every
+  read; `WorkCost` shows "≈ 3 h 10 of work" on expenses.
 - `recategorize(ids, subtype)` changes the category of ticked lines (Transactions
   page) and backs "Move its lines" on the Categories page: trade and loan
   payment rows and refunds stay, transfers only go to a transfer category.

@@ -42,6 +42,7 @@ import {
   TabsContent,
   ListSkeleton,
   StatSkeleton,
+  FormField,
 } from '../components/shadcn';
 import { workProfilesAPI, accountsAPI, currenciesAPI, settingsAPI } from '../services/api';
 import { formatCurrency as formatCurrencyUtil } from '../lib/utils';
@@ -59,6 +60,9 @@ export default function WorkHoursPage() {
 
   const [formData, setFormData] = useState({
     owner_id: '',
+    // 'lines': the salary is the average of the salary lines recorded.
+    salary_source: 'lines',
+    salary_months: '12',
     monthly_salary: '',
     working_hours_per_month: '',
     currency: 'EUR',
@@ -170,6 +174,8 @@ export default function WorkHoursPage() {
   const resetForm = () => {
     setFormData({
       owner_id: '',
+      salary_source: 'lines',
+      salary_months: '12',
       monthly_salary: '',
       working_hours_per_month: '',
       currency: displayCurrency,
@@ -181,6 +187,8 @@ export default function WorkHoursPage() {
     setEditingProfile(profile);
     setFormData({
       owner_id: profile.owner_id.toString(),
+      salary_source: profile.salary_source || 'manual',
+      salary_months: String(profile.salary_months || 12),
       monthly_salary: profile.monthly_salary.toString(),
       working_hours_per_month: profile.working_hours_per_month.toString(),
       currency: profile.currency || 'EUR',
@@ -198,7 +206,8 @@ export default function WorkHoursPage() {
       toast.error('Please select an owner');
       return;
     }
-    if (isNaN(salary) || salary <= 0) {
+    const fromLines = formData.salary_source === 'lines';
+    if (!fromLines && (isNaN(salary) || salary <= 0)) {
       toast.error('Monthly salary must be greater than 0');
       return;
     }
@@ -213,7 +222,9 @@ export default function WorkHoursPage() {
 
     const data = {
       owner_id: parseInt(formData.owner_id),
-      monthly_salary: salary,
+      salary_source: formData.salary_source,
+      salary_months: parseInt(formData.salary_months) || 12,
+      ...(fromLines ? {} : { monthly_salary: salary }),
       working_hours_per_month: hours,
       currency: formData.currency,
       tax_rate: parseFloat(formData.tax_rate) || 0,
@@ -412,6 +423,11 @@ export default function WorkHoursPage() {
                               <Badge variant="default">
                                 Monthly Salary: {formatCurrency(profile?.monthly_salary, profile?.currency)}
                               </Badge>
+                              {profile?.salary_info && (
+                                <span className="text-xs text-foreground-muted self-center">
+                                  {salaryNote(profile)}
+                                </span>
+                              )}
                               <Badge variant="secondary">
                                 Working Hours/Month: {profile?.working_hours_per_month}h
                               </Badge>
@@ -616,6 +632,9 @@ export default function WorkHoursPage() {
                       <TableCell className="font-medium">{profile.owner_name}</TableCell>
                       <TableCell className="text-right">
                         {formatCurrency(profile.monthly_salary, profile.currency)}
+                        <span className="block text-xs text-foreground-muted">
+                          {profile.salary_info ? salaryNote(profile) : 'Typed by hand'}
+                        </span>
                       </TableCell>
                       <TableCell className="text-right" hiddenOnMobile>{profile.working_hours_per_month}h</TableCell>
                       <TableCell className="text-right text-success font-bold">
@@ -693,17 +712,62 @@ export default function WorkHoursPage() {
               </Select>
             </div>
 
+            <FormField
+              label="Salary"
+              helperText={
+                formData.salary_source === 'lines'
+                  ? 'The average pay received per month, from the Salary lines of this person (bonus and overtime included, reimbursements left out). It follows your raises by itself.'
+                  : 'For someone without salary lines in the app.'
+              }
+            >
+              <Select
+                value={formData.salary_source}
+                onValueChange={(value) => setFormData({ ...formData, salary_source: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="lines">From my salary lines</SelectItem>
+                  <SelectItem value="manual">Typed by hand</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="salary">Monthly Salary (Net)</Label>
-                <Input
-                  id="salary"
-                  type="number"
-                  step="0.01"
-                  value={formData.monthly_salary}
-                  onChange={(e) => setFormData({ ...formData, monthly_salary: e.target.value })}
-                />
-              </div>
+              {formData.salary_source === 'lines' ? (
+                <FormField
+                  label="Over the last"
+                  helperText="12 months smooths out variable pay and holiday pay"
+                >
+                  <Select
+                    value={formData.salary_months}
+                    onValueChange={(value) => setFormData({ ...formData, salary_months: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {['3', '6', '12', '24'].map((n) => (
+                        <SelectItem key={n} value={n}>
+                          {n} months
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="salary">Monthly Salary (Net)</Label>
+                  <Input
+                    id="salary"
+                    type="number"
+                    step="0.01"
+                    value={formData.monthly_salary}
+                    onChange={(e) => setFormData({ ...formData, monthly_salary: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="hours">Working Hours/Month</Label>
                 <Input
@@ -809,4 +873,13 @@ export default function WorkHoursPage() {
       </Dialog>
     </div>
   );
+}
+
+/** "3 811 € a month on average: 11 payments, Jan – Nov 2026". */
+function salaryNote(profile: any) {
+  const info = profile.salary_info;
+  if (!info || !info.payments) return `No salary lines in the last ${info?.months ?? 12} months`;
+  const month = (d: string) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+  return `Average of ${info.payments} payment${info.payments !== 1 ? 's' : ''}, ${month(info.first_date)} – ${month(info.last_date)}`;
 }

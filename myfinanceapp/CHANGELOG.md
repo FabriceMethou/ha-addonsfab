@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.26.0
+
+**Work Hours from your salary**
+- A work profile can now take its salary **from your salary lines** instead of a figure typed once: the average pay received per month over the last 12 months (or 3, 6 or 24), for the person who receives it. Bonus and overtime count, reimbursements do not, and a month with no pay is not counted as zero. It follows your raises by itself
+- Only the **hours per month** are still typed. The page says where the salary comes from: *"Average of 11 payments, Jan 2026 – Nov 2026"*
+- Existing profiles stay as typed until you switch them (pencil › Salary › From my salary lines)
+- **Expenses show what they cost in working time**: *"≈ 3 h 10 of work for Fabrice"*, when you open an expense on the Transactions page and under the amount when you add one
+
 ## 2.25.0
 
 **Reports › Investments in percent too**

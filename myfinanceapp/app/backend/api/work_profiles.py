@@ -4,7 +4,7 @@ Manage work profiles for calculating work hours from expenses
 """
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Literal, Optional
 import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
@@ -21,12 +21,18 @@ db = lazy_db   # built on first use; see backend/deps.py
 
 class WorkProfileCreate(BaseModel):
     owner_id: int
-    monthly_salary: float = Field(..., gt=0, description="Monthly salary must be greater than 0")
+    # 'lines': the salary is the average of the salary lines recorded over the
+    # last salary_months months; 'manual': the monthly_salary typed.
+    salary_source: Literal['manual', 'lines'] = 'manual'
+    salary_months: int = Field(default=12, ge=1, le=36)
+    monthly_salary: Optional[float] = Field(default=None, gt=0, description="Monthly salary must be greater than 0")
     working_hours_per_month: float = Field(..., gt=0, le=744, description="Working hours must be between 0 and 744 (max 31 days x 24 hours)")
     currency: str = 'EUR'
     tax_rate: Optional[float] = Field(default=0.0, ge=0, le=100, description="Tax rate percentage (0-100)")
 
 class WorkProfileUpdate(BaseModel):
+    salary_source: Optional[Literal['manual', 'lines']] = None
+    salary_months: Optional[int] = Field(default=None, ge=1, le=36)
     monthly_salary: Optional[float] = Field(default=None, gt=0, description="Monthly salary must be greater than 0")
     working_hours_per_month: Optional[float] = Field(default=None, gt=0, le=744, description="Working hours must be between 0 and 744")
     currency: Optional[str] = None
@@ -40,13 +46,8 @@ def get_all_work_profiles(
     """Get all work profiles with optional currency conversion for aggregation"""
     profiles = db.get_all_work_profiles()
 
-    # Calculate hourly rate for each profile
+    # The hourly rate is in force already (from the salary lines or as typed).
     for profile in profiles:
-        if profile['working_hours_per_month'] > 0:
-            profile['hourly_rate'] = profile['monthly_salary'] / profile['working_hours_per_month']
-        else:
-            profile['hourly_rate'] = 0
-
         # Convert to display currency if specified
         if display_currency and profile.get('currency') != display_currency:
             profile['hourly_rate_converted'] = db.convert_currency(
@@ -74,12 +75,6 @@ def get_work_profile(owner_id: int, current_user: User = Depends(get_current_use
     if not profile:
         raise HTTPException(status_code=404, detail="Work profile not found")
 
-    # Calculate hourly rate
-    if profile['working_hours_per_month'] > 0:
-        profile['hourly_rate'] = profile['monthly_salary'] / profile['working_hours_per_month']
-    else:
-        profile['hourly_rate'] = 0
-
     return profile
 
 @router.post("/")
@@ -89,12 +84,13 @@ def create_or_update_work_profile(
 ):
     """Create or update work profile"""
     profile_data = profile.dict()
+    if profile_data['salary_source'] == 'manual' and not profile_data.get('monthly_salary'):
+        raise HTTPException(status_code=400, detail="Enter the monthly salary, or take it from your salary lines")
 
-    # Calculate hourly rate
-    if profile_data['working_hours_per_month'] > 0:
-        profile_data['hourly_rate'] = profile_data['monthly_salary'] / profile_data['working_hours_per_month']
-    else:
-        profile_data['hourly_rate'] = 0
+    # The typed rate; from the salary lines it is worked out on every read.
+    salary = profile_data.get('monthly_salary') or 0
+    hours = profile_data['working_hours_per_month']
+    profile_data['hourly_rate'] = salary / hours if hours > 0 else 0
 
     owner_id = db.add_or_update_work_profile(profile_data)
 
@@ -116,11 +112,10 @@ def update_work_profile(
     updates = profile.dict(exclude_unset=True)
     profile_data = {**existing, **updates, 'owner_id': owner_id}
 
-    # Calculate hourly rate
-    if profile_data['working_hours_per_month'] > 0:
-        profile_data['hourly_rate'] = profile_data['monthly_salary'] / profile_data['working_hours_per_month']
-    else:
-        profile_data['hourly_rate'] = 0
+    # The typed rate; from the salary lines it is worked out on every read.
+    salary = profile_data.get('monthly_salary') or 0
+    hours = profile_data['working_hours_per_month']
+    profile_data['hourly_rate'] = salary / hours if hours > 0 else 0
 
     db.add_or_update_work_profile(profile_data)
 
@@ -152,10 +147,12 @@ def calculate_work_hours(
     if profile['working_hours_per_month'] <= 0:
         raise HTTPException(status_code=400, detail="Invalid working hours")
 
-    hourly_rate = profile['monthly_salary'] / profile['working_hours_per_month']
+    hourly_rate = profile['hourly_rate']
 
     if hourly_rate <= 0:
-        raise HTTPException(status_code=400, detail="Invalid hourly rate")
+        raise HTTPException(status_code=400, detail=(
+            "No salary found in your salary lines for this period"
+            if profile.get('salary_source') == 'lines' else "Invalid hourly rate"))
 
     profile_currency = profile.get('currency', 'EUR')
     original_amount = amount

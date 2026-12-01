@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "./shadcn";
 import { AccountOptions } from "./AccountOptions";
+import { WorkCost } from "./WorkCost";
 import { useInvestments } from "./investments/useInvestments";
 import { TradeFields } from "./investments/TradeDialog";
 import {
@@ -542,6 +543,19 @@ function TransactionDialog({
             : "0.00"
         }
       />
+      {/* What the expense costs in working time */}
+      {!mode && selectedType?.category === "expense" && (
+        <WorkCost
+          amount={parseFloat(formData.amount || "0")}
+          currency={sourceAccount?.currency}
+          ownerId={
+            selectedFormOwner
+              ? parseInt(selectedFormOwner)
+              : sourceAccount?.owner_id
+          }
+          className="block text-xs text-foreground-muted mt-1"
+        />
+      )}
     </FormField>
   );
 

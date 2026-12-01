@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 #: Ledger rows whose payee the app writes rather than a person: the cash legs of
 #: investment trades and both legs of a debt payment. Their "payee" is a holding
@@ -1309,6 +1309,15 @@ class FinanceDatabase:
             if cursor.rowcount:
                 logger.info(f"Cleared false interest on {cursor.rowcount} extra debt payment(s)")
 
+            # Work profiles (schema 9): the salary can come from the salary lines
+            # recorded (average of the last N months) instead of a typed figure.
+            cursor.execute("PRAGMA table_info(work_profiles)")
+            columns = [col[1] for col in cursor.fetchall()]
+            if 'salary_source' not in columns:
+                cursor.execute("ALTER TABLE work_profiles ADD COLUMN salary_source TEXT NOT NULL DEFAULT 'manual'")
+                cursor.execute("ALTER TABLE work_profiles ADD COLUMN salary_months INTEGER NOT NULL DEFAULT 12")
+                logger.info("Added salary_source and salary_months to work_profiles")
+
             # Retired subcategories (2.23.0), removed while unused; an emptied
             # category goes with them. Rows filed under one keep it until moved.
             for type_name, sub_name in _RETIRED_SUBTYPES:
@@ -2545,8 +2554,9 @@ class FinanceDatabase:
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
 
-            # Calculate hourly rate
-            monthly_salary = profile_data['monthly_salary']
+            # Calculate hourly rate (from the salary lines, it is worked out
+            # again on every read: see work_profile_rates)
+            monthly_salary = profile_data.get('monthly_salary') or 0
             working_hours = profile_data['working_hours_per_month']
             hourly_rate = monthly_salary / working_hours if working_hours > 0 else 0
 
@@ -2559,7 +2569,8 @@ class FinanceDatabase:
                 cursor.execute("""
                     UPDATE work_profiles
                     SET monthly_salary = ?, working_hours_per_month = ?, hourly_rate = ?,
-                        currency = ?, tax_rate = ?, updated_at = CURRENT_TIMESTAMP
+                        currency = ?, tax_rate = ?, salary_source = ?, salary_months = ?,
+                        updated_at = CURRENT_TIMESTAMP
                     WHERE owner_id = ?
                 """, (
                     monthly_salary,
@@ -2567,6 +2578,8 @@ class FinanceDatabase:
                     hourly_rate,
                     profile_data.get('currency', 'EUR'),
                     profile_data.get('tax_rate', 0),
+                    profile_data.get('salary_source') or 'manual',
+                    profile_data.get('salary_months') or 12,
                     profile_data['owner_id']
                 ))
                 profile_id = existing['id']
@@ -2575,21 +2588,74 @@ class FinanceDatabase:
                 # Insert new profile
                 cursor.execute("""
                     INSERT INTO work_profiles
-                    (owner_id, monthly_salary, working_hours_per_month, hourly_rate, currency, tax_rate)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (owner_id, monthly_salary, working_hours_per_month, hourly_rate, currency,
+                     tax_rate, salary_source, salary_months)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     profile_data['owner_id'],
                     monthly_salary,
                     working_hours,
                     hourly_rate,
                     profile_data.get('currency', 'EUR'),
-                    profile_data.get('tax_rate', 0)
+                    profile_data.get('tax_rate', 0),
+                    profile_data.get('salary_source') or 'manual',
+                    profile_data.get('salary_months') or 12,
                 ))
                 profile_id = cursor.lastrowid
                 logger.info(f"Created work profile for owner {profile_data['owner_id']}")
 
 
             return profile_id
+
+    def salary_from_lines(self, owner_id: int, months: int, currency: str) -> Dict[str, Any]:
+        """What one person earns a month, from the salary lines recorded.
+
+        The average pay received per month over the last `months` months: the
+        lines of the Salary category (bonus and overtime included, as part of
+        what a month of work earns; reimbursements left out) owned by that
+        person, each converted to `currency` at the rate of its date. A month
+        with no pay at all is not counted as zero (before a first salary, say).
+        """
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT t.amount, t.transaction_date, a.currency
+                  FROM transactions t
+                  JOIN accounts a ON a.id = t.account_id
+                  JOIN transaction_types tt ON tt.id = t.type_id
+                  JOIN transaction_subtypes ts ON ts.id = t.subtype_id
+                 WHERE tt.name = 'Salary' AND LOWER(ts.name) NOT LIKE '%reimburs%'
+                   AND t.amount > 0 AND t.refund_of_id IS NULL AND t.confirmed = 1
+                   AND COALESCE(t.owner_id, a.owner_id) = ?
+                   AND t.transaction_date > DATE('now', 'localtime', ?)
+                   AND t.transaction_date <= DATE('now', 'localtime')
+                 ORDER BY t.transaction_date
+            """, (owner_id, f"-{int(months)} months")).fetchall()
+        rates = self.get_rate_book()
+        total = sum(rates.convert(r['amount'], r['currency'], currency, r['transaction_date'])
+                    for r in rows)
+        paid_months = {r['transaction_date'][:7] for r in rows}
+        return {
+            'monthly_average': round(total / len(paid_months), 2) if paid_months else 0.0,
+            'payments': len(rows),
+            'months_paid': len(paid_months),
+            'months': int(months),
+            'first_date': rows[0]['transaction_date'] if rows else None,
+            'last_date': rows[-1]['transaction_date'] if rows else None,
+            'total': round(total, 2),
+        }
+
+    def effective_work_profile(self, profile: Dict[str, Any]) -> Dict[str, Any]:
+        """A profile with the salary and hourly rate in force: from the salary
+        lines when it is set so, otherwise as typed."""
+        profile = dict(profile)
+        hours = profile.get('working_hours_per_month') or 0
+        if profile.get('salary_source') == 'lines':
+            info = self.salary_from_lines(profile['owner_id'], profile.get('salary_months') or 12,
+                                          profile.get('currency') or 'EUR')
+            profile['salary_info'] = info
+            profile['monthly_salary'] = info['monthly_average']
+        profile['hourly_rate'] = profile['monthly_salary'] / hours if hours > 0 else 0
+        return profile
 
     def get_work_profile(self, owner_id: int) -> Optional[Dict[str, Any]]:
         """
@@ -2613,7 +2679,7 @@ class FinanceDatabase:
 
             row = cursor.fetchone()
 
-            return dict(row) if row else None
+        return self.effective_work_profile(dict(row)) if row else None
 
     def get_all_work_profiles(self) -> List[Dict[str, Any]]:
         """
@@ -2634,7 +2700,7 @@ class FinanceDatabase:
 
             rows = cursor.fetchall()
 
-            return [dict(row) for row in rows]
+        return [self.effective_work_profile(dict(row)) for row in rows]
 
     def delete_work_profile(self, owner_id: int) -> bool:
         """
