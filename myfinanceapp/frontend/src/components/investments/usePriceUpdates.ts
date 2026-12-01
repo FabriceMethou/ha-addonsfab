@@ -56,7 +56,10 @@ export function usePriceUpdates() {
       failedSymbols: failed.map((f: any) => f.symbol || f),
     });
 
-    if (priceUpdateStatus.error) {
+    if (priceUpdateStatus.rate_limited) {
+      // Says what happened and what to do; the prices already fetched are saved.
+      toast.error(priceUpdateStatus.error);
+    } else if (priceUpdateStatus.error) {
       toast.error(`Price update stopped: ${priceUpdateStatus.error}`);
     } else {
       let message = `Updated ${priceUpdateStatus.updated_count} holding${

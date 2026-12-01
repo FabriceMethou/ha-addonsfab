@@ -442,6 +442,13 @@ export function useInvestments() {
     },
     onError: (error: any) => {
       console.error("Failed to update holding price:", error);
+      // A 429 already says it all: "Yahoo is limiting requests right now…"
+      const detail = error.response?.data?.detail || error.message;
+      toast.error(
+        error.response?.status === 429
+          ? detail
+          : `Could not update the price: ${detail}`,
+      );
     },
   });
 

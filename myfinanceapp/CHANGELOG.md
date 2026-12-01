@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.19.1
+
+**Investment prices update again**
+- **Update prices** on the Investments page failed for every share and fund: Yahoo Finance was refusing the app ("Too Many Requests"). The app now uses an up-to-date connection to Yahoo that it accepts
+- Each price is now a single request to Yahoo instead of up to five, so a refresh of all your investments is quicker and less likely to be cut off
+- If Yahoo does limit requests, the update stops straight away and says so: *"Yahoo is limiting requests right now. The prices already fetched are saved; try again in a few minutes."* The automatic daily update then tries again later
+- Refreshing the price of a single holding now tells you when it fails, instead of doing nothing
+
 ## 2.19.0
 
 **Investment trades from anywhere you add a transaction**

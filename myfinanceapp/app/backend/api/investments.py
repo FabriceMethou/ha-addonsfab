@@ -16,8 +16,17 @@ from deps import lazy_db
 from api.auth import get_current_user, User
 from isin_lookup import ISINLookup
 import yfinance as yf
+from yfinance.exceptions import YFRateLimitError
 
 router = APIRouter()
+
+#: What the person sees when Yahoo turns the app away (HTTP 429).
+RATE_LIMITED_MESSAGE = ("Yahoo is limiting requests right now. The prices already "
+                        "fetched are saved; try again in a few minutes.")
+
+
+class YahooRateLimited(Exception):
+    """Yahoo answered 429: every further request in the next minutes would too."""
 
 # Resolved centrally so every module reads and writes the same database.
 # These used to recompute it from __file__ + DATABASE_PATH, which ignored
@@ -67,6 +76,14 @@ def _get_quote(symbol: str) -> Tuple[Optional[float], Optional[str]]:
     funds), so we stop immediately instead of falling back to the direct
     `ticker.info` call that just returns 429 noise. Direct yfinance access is
     kept as a fallback for environments where the proxy isn't configured.
+
+    Without a proxy it is one request per symbol, the price chart: yfinance up
+    to 0.2.32 made up to five (fast_info, three histories, then `info`, which
+    Yahoo rate-limits hardest), so one refresh of thirty lines sent over a
+    hundred requests and kept the block going.
+
+    Raises YahooRateLimited when Yahoo answers 429, so a bulk refresh stops
+    instead of asking again for every remaining symbol.
     """
     import logging
     logger = logging.getLogger("uvicorn")
@@ -88,10 +105,12 @@ def _get_quote(symbol: str) -> Tuple[Optional[float], Optional[str]]:
             f"{encoded_symbol}?interval=1d&range=5d"
         )
         # Retry with backoff: the proxy itself can return 429 under load.
+        rate_limited = False
         for attempt in range(3):
             try:
                 response = requests.get(url, timeout=15)
                 if response.status_code == 429:
+                    rate_limited = True
                     wait = 2 * (attempt + 1)
                     logger.warning(f"Proxy rate-limited for {symbol} (429), retrying in {wait}s...")
                     time.sleep(wait)
@@ -132,65 +151,36 @@ def _get_quote(symbol: str) -> Tuple[Optional[float], Optional[str]]:
                         return _in_main_unit(float(meta_price), currency)
                     logger.info(f"Yahoo has no price for {symbol} - manual price entry required")
                     return None, None
+                rate_limited = False
                 break  # valid response but empty result; stop retrying
             except Exception as e:
                 logger.warning(f"Proxy price fetch failed for {symbol} (attempt {attempt + 1}): {e}")
                 time.sleep(1 * (attempt + 1))
-
-    # Fallback: direct yfinance (only reaches data where the host isn't blocked).
-    ticker = yf.Ticker(symbol)
-    yf_currency = None
-
-    try:
-        fast_info = ticker.fast_info
-        yf_currency = (fast_info.get("currency") if hasattr(fast_info, "get")
-                       else getattr(fast_info, "currency", None))
-        for key in ("last_price", "regular_market_price", "previous_close"):
-            if hasattr(fast_info, "get"):
-                price = fast_info.get(key)
-            else:
-                price = getattr(fast_info, key, None)
-            if price:
-                return _in_main_unit(float(price), yf_currency)
-    except Exception as e:
-        logger.warning(f"Failed to fetch fast info for {symbol}: {e}")
-
-    for period, interval in (("5d", "1d"), ("1mo", "1d"), ("1d", "1m")):
-        try:
-            history = ticker.history(period=period, interval=interval, auto_adjust=False)
-        except Exception as e:
-            logger.warning(f"Failed history fetch for {symbol} ({period}/{interval}): {e}")
-            continue
-
-        if history is None or history.empty:
-            continue
-
-        if "Close" in history.columns:
-            closes = history["Close"].dropna()
-        elif "Adj Close" in history.columns:
-            closes = history["Adj Close"].dropna()
         else:
-            continue
+            if rate_limited:
+                raise YahooRateLimited(symbol)
 
-        if closes.empty:
-            continue
+    # Direct yfinance: one chart request, which carries the price and its currency.
+    ticker = yf.Ticker(symbol)
+    try:
+        history = ticker.history(period="5d", interval="1d", auto_adjust=False)
+    except YFRateLimitError as e:
+        raise YahooRateLimited(symbol) from e
+    except Exception as e:
+        logger.warning(f"Price fetch failed for {symbol}: {e}")
+        return None, None
 
-        return _in_main_unit(float(closes.iloc[-1]), yf_currency)
+    closes = history["Close"].dropna() if history is not None and "Close" in history else None
+    if closes is None or closes.empty:
+        logger.info(f"Yahoo has no price for {symbol} - manual price entry required")
+        return None, None
 
     try:
-        info = ticker.info
-        price = (
-            info.get("regularMarketPrice")
-            or info.get("currentPrice")
-            or info.get("regularMarketPreviousClose")
-            or info.get("previousClose")
-        )
-        if price is not None:
-            return _in_main_unit(float(price), info.get("currency") or yf_currency)
-    except Exception as e:
-        logger.warning(f"Failed to fetch info for {symbol}: {e}")
-
-    return None, None
+        # Kept from the request above: no second call.
+        currency = (ticker.get_history_metadata() or {}).get("currency")
+    except Exception:
+        currency = None
+    return _in_main_unit(float(closes.iloc[-1]), currency)
 
 class SecurityCreate(BaseModel):
     symbol: str
@@ -755,7 +745,10 @@ def update_holding_price(
         symbol = holding.get('symbol')
         logger.info(f"Updating price for {symbol}...")
 
-        quote, quote_currency = _get_quote(symbol)
+        try:
+            quote, quote_currency = _get_quote(symbol)
+        except YahooRateLimited:
+            raise HTTPException(status_code=429, detail=RATE_LIMITED_MESSAGE)
 
         if quote is None:
             logger.warning(f"No price data available for {symbol}")
@@ -807,6 +800,7 @@ _price_update_state = {
     "failed": [],
     "skipped": [],
     "error": None,
+    "rate_limited": False,
 }
 
 
@@ -846,7 +840,17 @@ def _run_price_update(holdings, request_delay):
             fetched_any = True
 
             try:
-                quote, quote_currency = _get_quote(symbol)
+                try:
+                    quote, quote_currency = _get_quote(symbol)
+                except YahooRateLimited:
+                    # Every further request would be refused too: stop, keep
+                    # what was saved, and say so in plain words.
+                    logger.warning(f"Yahoo rate limit at {symbol}: price update stopped "
+                                   f"({updated_count} updated before it)")
+                    with _price_update_lock:
+                        _price_update_state["rate_limited"] = True
+                        _price_update_state["error"] = RATE_LIMITED_MESSAGE
+                    break
                 if quote is None:
                     failed.append({"symbol": symbol, "error": "No price data available"})
                     publish()
@@ -897,7 +901,7 @@ def refresh_all_prices_now() -> None:
         _price_update_state.update({
             "running": True, "started_at": datetime.now().isoformat(), "finished_at": None,
             "total": len(holdings), "processed": 0, "updated_count": 0,
-            "failed": [], "skipped": [], "error": None,
+            "failed": [], "skipped": [], "error": None, "rate_limited": False,
         })
     _run_price_update(holdings, float(os.getenv("PRICE_UPDATE_DELAY_SECONDS", "0.3")))
     if _price_update_state["error"]:
@@ -933,6 +937,7 @@ def update_all_prices(current_user: User = Depends(get_current_user)):
             "failed": [],
             "skipped": [],
             "error": None,
+            "rate_limited": False,
         })
 
     request_delay = float(os.getenv("PRICE_UPDATE_DELAY_SECONDS", "0.3"))
