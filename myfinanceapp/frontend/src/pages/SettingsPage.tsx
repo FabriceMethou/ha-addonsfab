@@ -1,4 +1,5 @@
 // Settings Page - User Preferences and Account Management
+import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -24,8 +25,6 @@ import {
 } from "../components/shadcn";
 import {
   Save,
-  HardDrive,
-  Download,
   Plus,
   Pencil,
   Trash2,
@@ -39,12 +38,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import {
-  backupsAPI,
   currenciesAPI,
   transactionsAPI,
   settingsAPI,
 } from "../services/api";
-import { ChangePasswordCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
 import { reciprocalRate } from "../lib/money";
 
@@ -62,7 +59,6 @@ export default function SettingsPage() {
     exchange_rate_to_eur: "1.0",
   });
 
-  const [backupDialog, setBackupDialog] = useState(false);
   const [currencyDialog, setCurrencyDialog] = useState(false);
   const [editingCurrency, setEditingCurrency] = useState<any>(null);
   const [deleteCurrencyConfirm, setDeleteCurrencyConfirm] = useState<any>(null);
@@ -187,19 +183,6 @@ export default function SettingsPage() {
     },
   });
 
-  // Backup mutation
-  const createBackupMutation = useMutation({
-    mutationFn: (data: any) => backupsAPI.create(data),
-    onSuccess: () => {
-      setSuccessMessage("Backup created successfully!");
-      setTimeout(() => setSuccessMessage(""), 3000);
-    },
-    onError: () => {
-      setErrorMessage("Failed to create backup");
-      setTimeout(() => setErrorMessage(""), 3000);
-    },
-  });
-
   // Train categorizer mutation
   const trainCategorizerMutation = useMutation({
     mutationFn: () => transactionsAPI.trainCategorizer(),
@@ -266,34 +249,6 @@ export default function SettingsPage() {
       setTimeout(() => setErrorMessage(""), 5000);
     },
   });
-
-  const handleCreateBackup = () => {
-    createBackupMutation.mutate({
-      backup_type: "manual",
-      description: "Manual backup from settings",
-    });
-    setBackupDialog(false);
-  };
-
-  const handleDownloadBackup = async () => {
-    try {
-      const response = await backupsAPI.getAll();
-      const blob = new Blob([response.data], {
-        type: "application/octet-stream",
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `backup_${new Date().toISOString().split("T")[0]}.db`;
-      link.click();
-      window.URL.revokeObjectURL(url);
-      setSuccessMessage("Backup downloaded successfully!");
-      setTimeout(() => setSuccessMessage(""), 3000);
-    } catch (error) {
-      setErrorMessage("Failed to download backup");
-      setTimeout(() => setErrorMessage(""), 3000);
-    }
-  };
 
   const resetCurrencyForm = () => {
     setCurrencyForm({
@@ -450,35 +405,14 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      {/* Change Password (also on the Security page) */}
-      <ChangePasswordCard />
-
-      {/* Backup & Data Management */}
+      {/* Password and backups have their own pages */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <HardDrive className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Backup & Data Management
-          </h2>
-        </div>
-        <div className="border-t border-border pt-4">
-          <p className="text-sm text-foreground-muted mb-4">
-            Manage your financial data backups and exports
-          </p>
-          <div className="flex gap-2">
-            <Button
-              onClick={() => setBackupDialog(true)}
-              disabled={createBackupMutation.isPending}
-            >
-              <HardDrive className="w-4 h-4 mr-2" />
-              Create Backup
-            </Button>
-            <Button variant="outline" onClick={handleDownloadBackup}>
-              <Download className="w-4 h-4 mr-2" />
-              Download Backup
-            </Button>
-          </div>
-        </div>
+        <p className="text-sm text-foreground-muted">
+          Your password is changed on the{" "}
+          <Link to="/security" className="text-primary underline">Security</Link>{" "}
+          page, and backups are made and restored on the{" "}
+          <Link to="/backup" className="text-primary underline">Backup</Link> page.
+        </p>
       </Card>
 
       {/* Currency Management */}
@@ -795,7 +729,8 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      {/* Debug Settings */}
+      {/* Debug Settings: for development, administrators only */}
+      {user?.is_admin && (
       <Card className="p-6 rounded-xl border border-warning/50 bg-card/50 backdrop-blur-sm">
         <div className="flex items-center gap-2 mb-4">
           <Bug className="w-5 h-5 text-warning" />
@@ -931,6 +866,7 @@ export default function SettingsPage() {
           )}
         </div>
       </Card>
+      )}
 
       {/* Session Management */}
       <div className="flex justify-center">
@@ -944,41 +880,6 @@ export default function SettingsPage() {
           Sign Out
         </Button>
       </div>
-
-      {/* Backup Confirmation Dialog */}
-      <Dialog open={backupDialog} onOpenChange={() => setBackupDialog(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create Backup</DialogTitle>
-            <DialogDescription>
-              Create a snapshot of your financial database for safekeeping.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 mb-4">
-            <p className="text-foreground">
-              This will create a backup of your entire financial database
-              including all transactions, accounts, and settings.
-            </p>
-          </div>
-          <p className="text-sm text-foreground-muted">
-            The backup will be stored securely and can be used to restore your
-            data if needed.
-          </p>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBackupDialog(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCreateBackup}
-              disabled={createBackupMutation.isPending}
-            >
-              Create Backup
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Add/Edit Currency Dialog */}
       <Dialog

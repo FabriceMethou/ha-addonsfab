@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.25.0
+
+**Reports › Investments in percent too**
+- **Total return since the start** now also says it in percent, on everything you put in
+- **Market gain** in percent: how much the investments themselves moved, on the value at the start plus what you bought (a large purchase in the middle of the period does not count as a gain)
+- **Dividends**: their yield on the average value held. **Fees and tax**: what they are as a share of what you bought
+- The holdings table has two new columns: **Gain %** and **Weight** (share of the portfolio)
+- The allocation chart shows each slice's percentage
+- The value chart has a **€ / %** switch: in percent, it shows the return on the money put in month by month
+
+**A clearer menu**
+- Grouped by how often you use it: **Daily** (Dashboard, Transactions, Import bank statement), **Wealth** (Accounts, Holdings, Debts), **Planning** (Budgets & Envelopes, Work Hours), **Analysis** (Reports), **Organise** (Categories, Recipients), **System** (Settings, Security, Backup, Notifications)
+- *Reconcile* is now called **Import bank statement**
+- **Budgets** and **Envelopes** are one page with a tab each; old links still work
+- **Settings** no longer repeats the password change (Security page) or the backups (Backup page); its Debug section is only shown to administrators
+
 ## 2.24.0
 
 **One payment back for several expenses**

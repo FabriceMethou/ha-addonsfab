@@ -106,6 +106,17 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
       ).data,
   });
 
+  // "+12.3 %", or "—" when there is nothing to compare with.
+  const pct = (value: number | null | undefined, signed = true) =>
+    value == null
+      ? "—"
+      : `${signed && value > 0 ? "+" : ""}${value.toLocaleString(undefined, {
+          maximumFractionDigits: 1,
+          minimumFractionDigits: 1,
+        })} %`;
+  // The value chart in euros or as a return in percent.
+  const [chartInPercent, setChartInPercent] = useState(false);
+
   const money = (amount: number) =>
     formatCurrencyUtil(amount, data?.currency || "EUR");
 
@@ -196,8 +207,8 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
             {sinceStart && (
               <KPICard
                 title="Total return since the start"
-                value={money(sinceStart.total_return)}
-                subtitle={`Value today, less what it cost, plus ${money(sinceStart.total_dividends)} dividends and ${money(sinceStart.realised_gains)} realised gains`}
+                value={`${money(sinceStart.total_return)} · ${pct(sinceStart.total_return_on_bought_percent)}`}
+                subtitle={`On ${money(sinceStart.total_bought)} put in. Value today, less what it cost, plus ${money(sinceStart.total_dividends)} dividends and ${money(sinceStart.realised_gains)} realised gains`}
                 icon={<TrendingUp size={24} className="text-indigo-500" />}
                 iconColor="bg-indigo-500"
               />
@@ -218,14 +229,15 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
             />
             <KPICard
               title="Market gain"
-              value={money(summary.market_gain)}
-              subtitle="The change not explained by money in or out"
+              value={`${money(summary.market_gain)} · ${pct(summary.market_gain_pct)}`}
+              subtitle="How much the investments themselves moved: on the value at the start plus what was bought"
               icon={<TrendingUp size={24} className="text-emerald-500" />}
               iconColor="bg-emerald-500"
             />
             <KPICard
               title="Dividends, net"
               value={money(summary.dividends)}
+              subtitle={`${pct(summary.dividend_yield_pct, false)} yield: on the average value held`}
               icon={<Banknote size={24} className="text-teal-500" />}
               iconColor="bg-teal-500"
             />
@@ -238,39 +250,85 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
             <KPICard
               title="Fees and tax"
               value={money(summary.fees_and_tax)}
+              subtitle={`${pct(summary.fees_pct, false)} of what you bought`}
               icon={<Receipt size={24} className="text-rose-500" />}
               iconColor="bg-rose-500"
             />
           </div>
 
           <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <h3 className="text-lg font-semibold text-foreground mb-4">
-              Value against money contributed
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="text-lg font-semibold text-foreground">
+                {chartInPercent
+                  ? "Return on the money contributed"
+                  : "Value against money contributed"}
+              </h3>
+              <div className="inline-flex rounded-lg border border-border p-0.5" role="group">
+                {[
+                  { label: "€", percent: false },
+                  { label: "%", percent: true },
+                ].map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    aria-pressed={chartInPercent === option.percent}
+                    onClick={() => setChartInPercent(option.percent)}
+                    className={`px-3 py-1 text-sm rounded-md ${
+                      chartInPercent === option.percent
+                        ? "bg-primary text-white"
+                        : "text-foreground-muted hover:text-foreground"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ResponsiveContainer width="100%" height={320}>
               <LineChart data={chartRows}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} width={70} />
-                <Tooltip formatter={(value: number) => money(value)} />
+                <YAxis
+                  tick={{ fontSize: 12 }}
+                  width={70}
+                  tickFormatter={chartInPercent ? (v: number) => `${v} %` : undefined}
+                />
+                <Tooltip
+                  formatter={(value: number) =>
+                    chartInPercent ? pct(value) : money(value)
+                  }
+                />
                 <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  name="Portfolio value"
-                  stroke="#3b82f6"
-                  strokeWidth={3}
-                  dot={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="contributed"
-                  name="Money contributed"
-                  stroke="#94a3b8"
-                  strokeWidth={2}
-                  strokeDasharray="5 4"
-                  dot={false}
-                />
+                {chartInPercent ? (
+                  <Line
+                    type="monotone"
+                    dataKey="gain_pct"
+                    name="Return"
+                    stroke="#10b981"
+                    strokeWidth={3}
+                    dot={false}
+                  />
+                ) : (
+                  <>
+                    <Line
+                      type="monotone"
+                      dataKey="value"
+                      name="Portfolio value"
+                      stroke="#3b82f6"
+                      strokeWidth={3}
+                      dot={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="contributed"
+                      name="Money contributed"
+                      stroke="#94a3b8"
+                      strokeWidth={2}
+                      strokeDasharray="5 4"
+                      dot={false}
+                    />
+                  </>
+                )}
               </LineChart>
             </ResponsiveContainer>
             <p className="text-xs text-foreground-muted mt-3">
@@ -297,6 +355,12 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                       <TableHead className="text-right">Income</TableHead>
                       <TableHead className="text-right">End</TableHead>
                       <TableHead className="text-right">Gain in period</TableHead>
+                      <TableHead className="text-right" title="Gain on the value at the start plus what was bought">
+                        Gain %
+                      </TableHead>
+                      <TableHead className="text-right" title="Share of the portfolio at the end of the period">
+                        Weight
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -318,6 +382,14 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                         >
                           {money(row.gain)}
                         </TableCell>
+                        <TableCell
+                          className={`text-right whitespace-nowrap ${row.gain >= 0 ? "text-success" : "text-error"}`}
+                        >
+                          {pct(row.gain_pct)}
+                        </TableCell>
+                        <TableCell className="text-right whitespace-nowrap text-foreground-muted">
+                          {pct(row.weight_pct, false)}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -333,7 +405,11 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
               </h3>
               <CategorySunburst
                 slices={allocationSlices}
-                formatValue={money}
+                formatValue={(value: number) =>
+                  summary.end_value > 0
+                    ? `${money(value)} · ${pct((value / summary.end_value) * 100, false)}`
+                    : money(value)
+                }
                 height={320}
               />
             </Card>

@@ -446,9 +446,9 @@ export default function ReconcilePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reconcile Transactions</h1>
+          <h1 className="text-2xl font-bold text-foreground">Import bank statement</h1>
           <p className="text-sm text-foreground-muted mt-1">
-            Upload a bank CSV to compare with system transactions
+            Upload the CSV file from your bank: the app finds the lines already recorded and helps you add the missing ones
           </p>
         </div>
       </div>

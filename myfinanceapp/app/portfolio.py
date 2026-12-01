@@ -340,6 +340,11 @@ def _load_positions(db, owner_id: Optional[int], account_id: Optional[int]) -> L
     return positions
 
 
+def _pct(part: float, whole: float) -> Optional[float]:
+    """part as a percentage of whole, to 2 decimals; None when there is no whole."""
+    return round(part / whole * 100, 2) if whole and whole > 0 else None
+
+
 def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int] = None,
                       account_id: Optional[int] = None) -> Dict[str, Any]:
     """What a portfolio did in a period, in the display currency.
@@ -415,6 +420,9 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             'end_value': round(end_value, 2),
             # Adding 0.0 turns a rounded -0.0 into 0.0, which would read "-€0.00".
             'gain': round(end_value - start_value - bought + sold + income, 2) + 0.0,
+            # On what was at stake: the value at the start plus what was bought.
+            'gain_pct': _pct(end_value - start_value - bought + sold + income,
+                             start_value + bought),
         })
 
         if end_value > 0:
@@ -429,9 +437,23 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
     start_total = sum(row['start_value'] for row in rows)
     end_total = sum(row['end_value'] for row in rows)
     net_contributed = sum(row['bought'] - row['sold'] for row in rows)
+    bought_total = sum(row['bought'] for row in rows)
+    market_gain = end_total - start_total - net_contributed
+    dividends = sum(dividends_by_month.values())
+    # Share of the portfolio at the end of the period.
+    for row in rows:
+        row['weight_pct'] = _pct(row['end_value'], end_total)
     for kind in allocation.values():
         kind['total'] = round(kind['total'], 2)
+        kind['percent'] = _pct(kind['total'], end_total)
         kind['subcategories'].sort(key=lambda sub: sub['total'], reverse=True)
+        for sub in kind['subcategories']:
+            sub['percent'] = _pct(sub['total'], end_total)
+    # Each point of the value curve as a return on what was in by then.
+    for point in series:
+        point['gain_pct'] = _pct(point['value'] - point['contributed'], point['contributed'])
+    held = [point['value'] for point in series if point['value'] > 0]
+    average_value = sum(held) / len(held) if held else 0.0
 
     return {
         'start_date': start_date,
@@ -445,6 +467,13 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             'dividends': round(sum(dividends_by_month.values()), 2),
             'realised_gains': round(realised, 2),
             'fees_and_tax': round(fees_and_tax, 2),
+            # The same in percent, each on what makes it comparable:
+            # market gain on the value at the start plus what was bought
+            # (a large purchase mid-period does not read as a gain), dividends
+            # on the average value held, fees on what was bought.
+            'market_gain_pct': _pct(market_gain, start_total + bought_total),
+            'dividend_yield_pct': _pct(dividends, average_value),
+            'fees_pct': _pct(fees_and_tax, bought_total),
         },
         'holdings': rows,
         'series': [{**point, 'value': round(point['value'], 2),

@@ -23,6 +23,21 @@ to understand and use; a feature she cannot work out on her own is not done.
   (refunds, loan payments, investment trades), not only from its own page.
 - In a plan, say what she will see; in the changelog, write so she understands it.
 
+## Planned work (agreed with the user, not started)
+
+Come back to these once the current clean-up is finished; ask before starting.
+
+- **Budgets that follow themselves.** Budgets should be used more and kept to,
+  with progress updated as automatically as possible. Ideas from the user:
+  alerts through **Signal** as well as e-mail (the Notifications page sends
+  e-mail budget alerts by SMTP, but nothing triggers them: `POST
+  /api/alerts/check` has to be called; the daily check in `price_refresh.py` is
+  the natural place); and lines or budget progress fed from **bank
+  notifications, bank e-mails or shop receipts** instead of typed by hand.
+- **Work Hours from the salary.** The Work Hours calculator (Planning) should
+  take the hourly rate from the salary lines already recorded (Salary ›
+  Monthly Salary) instead of a profile typed by hand.
+
 ## Working on this repository
 
 - **Present the plan, then wait.** Explore, run tests and scratch experiments
@@ -169,6 +184,13 @@ are enforced (`PRAGMA foreign_keys=ON`).
   totals, allocation and performance are in Reports › Investments. The
   Transactions page filters `trades_only` / `holding_id`.
   `components/reports/`.
+- **Menu** (`NAV_GROUPS` in `Layout.tsx`), by how often it is used: Daily
+  (Dashboard, Transactions, Import bank statement = `/reconcile`), Wealth
+  (Accounts, Holdings, Debts), Planning (Budgets & Envelopes = `PlanningPage`,
+  one tab each, `/budgets` and `/envelopes`; Work Hours), Analysis (Reports),
+  Organise (Categories, Recipients), System (Settings, Security, Backup,
+  Notifications). Settings no longer repeats the password or backups; its
+  Debug card is for administrators only.
 - Pages in `src/pages/` are self-contained. `ReconcilePage` matches a bank
   CSV against the ledger.
 

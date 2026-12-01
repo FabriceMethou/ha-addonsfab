@@ -17,10 +17,9 @@ const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
 const AccountsPage = lazy(() => import('./pages/AccountsPage'));
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
 const RecipientsPage = lazy(() => import('./pages/RecipientsPage'));
-const EnvelopesPage = lazy(() => import('./pages/EnvelopesPage'));
 const DebtsPage = lazy(() => import('./pages/DebtsPage'));
 const InvestmentsPage = lazy(() => import('./pages/InvestmentsPage'));
-const BudgetsPage = lazy(() => import('./pages/BudgetsPage'));
+const PlanningPage = lazy(() => import('./pages/PlanningPage'));
 const WorkHoursPage = lazy(() => import('./pages/WorkHoursPage'));
 const BackupPage = lazy(() => import('./pages/BackupPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
@@ -90,10 +89,10 @@ function AppRoutes() {
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="recipients" element={<RecipientsPage />} />
-          <Route path="envelopes" element={<EnvelopesPage />} />
+          <Route path="envelopes" element={<PlanningPage />} />
           <Route path="debts" element={<DebtsPage />} />
           <Route path="investments" element={<InvestmentsPage />} />
-          <Route path="budgets" element={<BudgetsPage />} />
+          <Route path="budgets" element={<PlanningPage />} />
           <Route path="work-hours" element={<WorkHoursPage />} />
           <Route path="backup" element={<BackupPage />} />
           <Route path="reports" element={<ReportsPage />} />

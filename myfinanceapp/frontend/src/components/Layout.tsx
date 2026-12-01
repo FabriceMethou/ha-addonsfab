@@ -7,7 +7,6 @@ import {
   Building2,
   FolderTree,
   Contact,
-  PiggyBank,
   CreditCard,
   TrendingUp,
   Wallet,
@@ -39,49 +38,61 @@ import {
 const DRAWER_WIDTH = 256;
 const DRAWER_COLLAPSED_WIDTH = 72;
 
-const NAV_GROUPS = [
+// Grouped by how often they are used: the daily pages first, then what you
+// own and owe, planning, analysis, the lists you set up once, the system.
+// `also`: other addresses that belong to the same entry.
+const NAV_GROUPS: {
+  label: string;
+  items: { text: string; icon: any; path: string; also?: string[] }[];
+}[] = [
   {
-    label: "Core",
+    label: "Daily",
     items: [
       { text: "Dashboard", icon: LayoutDashboard, path: "/" },
-      { text: "Accounts", icon: Building2, path: "/accounts" },
       { text: "Transactions", icon: Receipt, path: "/transactions" },
-      { text: "Categories", icon: FolderTree, path: "/categories" },
-      { text: "Recipients", icon: Contact, path: "/recipients" },
+      { text: "Import bank statement", icon: FileSpreadsheet, path: "/reconcile" },
     ],
   },
   {
-    label: "Planning",
+    label: "Wealth",
     items: [
-      { text: "Budgets", icon: Wallet, path: "/budgets" },
-      { text: "Envelopes", icon: PiggyBank, path: "/envelopes" },
-    ],
-  },
-  {
-    label: "Assets",
-    items: [
+      { text: "Accounts", icon: Building2, path: "/accounts" },
       { text: "Holdings", icon: TrendingUp, path: "/investments" },
       { text: "Debts", icon: CreditCard, path: "/debts" },
     ],
   },
   {
-    label: "Analysis",
+    label: "Planning",
     items: [
-      { text: "Reports", icon: BarChart3, path: "/reports" },
+      { text: "Budgets & Envelopes", icon: Wallet, path: "/budgets", also: ["/envelopes"] },
       { text: "Work Hours", icon: Clock, path: "/work-hours" },
+    ],
+  },
+  {
+    label: "Analysis",
+    items: [{ text: "Reports", icon: BarChart3, path: "/reports" }],
+  },
+  {
+    label: "Organise",
+    items: [
+      { text: "Categories", icon: FolderTree, path: "/categories" },
+      { text: "Recipients", icon: Contact, path: "/recipients" },
     ],
   },
   {
     label: "System",
     items: [
-      { text: "Notifications", icon: Bell, path: "/notifications" },
-      { text: "Reconcile", icon: FileSpreadsheet, path: "/reconcile" },
-      { text: "Security", icon: Shield, path: "/security" },
       { text: "Settings", icon: Settings, path: "/settings" },
+      { text: "Security", icon: Shield, path: "/security" },
       { text: "Backup", icon: HardDrive, path: "/backup" },
+      { text: "Notifications", icon: Bell, path: "/notifications" },
     ],
   },
 ];
+
+/** Whether a menu entry is the page being shown. */
+const isCurrent = (item: { path: string; also?: string[] }, pathname: string) =>
+  item.path === pathname || !!item.also?.includes(pathname);
 
 const ALL_MENU_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
@@ -238,7 +249,7 @@ function NavContent({
           // Icons-only mode has no headings to unfold with, so it shows everything.
           const folded = !collapsed && foldedGroups.includes(group.label);
           // A folded section hiding the current page keeps its heading lit.
-          const holdsActive = group.items.some((item) => item.path === location.pathname);
+          const holdsActive = group.items.some((item) => isCurrent(item, location.pathname));
           const groupId = `nav-group-${group.label.toLowerCase()}`;
           return (
             <div key={group.label} className={gi > 0 ? "mt-4" : ""}>
@@ -266,7 +277,7 @@ function NavContent({
               <div id={groupId} hidden={folded}>
                 {group.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive = location.pathname === item.path;
+                  const isActive = isCurrent(item, location.pathname);
                   return (
                     <button
                       key={item.text}
@@ -352,8 +363,8 @@ export default function Layout() {
     navigate("/login");
   };
 
-  const currentPage = ALL_MENU_ITEMS.find(
-    (item) => item.path === location.pathname,
+  const currentPage = ALL_MENU_ITEMS.find((item) =>
+    isCurrent(item, location.pathname),
   );
   const drawerWidth = sidebarCollapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_WIDTH;
 
