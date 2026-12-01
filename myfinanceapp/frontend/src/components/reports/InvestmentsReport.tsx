@@ -35,7 +35,7 @@ import KPICard from "../KPICard";
 import CategorySunburst from "../CategorySunburst";
 import PeriodFilter from "../PeriodFilter";
 import QueryError from "../QueryError";
-import { accountsAPI, reportsAPI } from "../../services/api";
+import { accountsAPI, reportsAPI, investmentsAPI } from "../../services/api";
 import { usePeriodFilter } from "../../hooks/usePeriodFilter";
 import { sliceMoney } from "../../lib/money";
 import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
@@ -87,6 +87,19 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
         await reportsAPI.getInvestments({
           start_date: start,
           end_date: end,
+          ...(ownerId ? { owner_id: Number(ownerId) } : {}),
+          ...(accountId ? { account_id: Number(accountId) } : {}),
+        })
+      ).data,
+  });
+
+  // Since the first purchase, whatever the period: what the Investments page's
+  // "Total return" card showed before it moved here.
+  const { data: sinceStart } = useQuery({
+    queryKey: ["investments-summary", ownerId, accountId],
+    queryFn: async () =>
+      (
+        await investmentsAPI.getSummary({
           ...(ownerId ? { owner_id: Number(ownerId) } : {}),
           ...(accountId ? { account_id: Number(accountId) } : {}),
         })
@@ -180,6 +193,15 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {sinceStart && (
+              <KPICard
+                title="Total return since the start"
+                value={money(sinceStart.total_return)}
+                subtitle={`Value today, less what it cost, plus ${money(sinceStart.total_dividends)} dividends and ${money(sinceStart.realised_gains)} realised gains`}
+                icon={<TrendingUp size={24} className="text-indigo-500" />}
+                iconColor="bg-indigo-500"
+              />
+            )}
             <KPICard
               title="Value at period end"
               value={money(summary.end_value)}

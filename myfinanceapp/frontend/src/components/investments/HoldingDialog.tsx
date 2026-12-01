@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { AccountOptions } from "../AccountOptions";
 import { Button, Input, Label, Spinner, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import type { InvestmentsState } from "./useInvestments";
+import { useTransactionDialog } from "../TransactionDialog";
 
 export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
   const {
@@ -19,8 +20,10 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
     createHoldingMutation,
     updateHoldingMutation,
     quantityFromTrades,
+    ownQuantity,
     handleSubmitHolding,
   } = inv;
+  const { openAdd } = useTransactionDialog();
 
   return (
     <>
@@ -119,7 +122,12 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
               ) : null}
             </div>
 
-            {quantityFromTrades ? (
+            {!editingHolding ? (
+              <p className="text-sm text-foreground-muted rounded-lg border border-border bg-surface px-3 py-2">
+                Once it is added, the trade form opens to record its first
+                purchase: how many units, at what price.
+              </p>
+            ) : quantityFromTrades ? (
               <p className="text-sm text-foreground-muted rounded-lg border border-border bg-surface px-3 py-2">
                 Quantity and cost come from this holding's{" "}
                 {editingHolding.transaction_count} trade
@@ -159,7 +167,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {!quantityFromTrades && (
+              {ownQuantity && (
                 <div className="space-y-2">
                   <Label htmlFor="purchaseDate">Purchase Date</Label>
                   <Input
@@ -200,7 +208,19 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
               Cancel
             </Button>
             <Button
-              onClick={handleSubmitHolding}
+              onClick={() =>
+                handleSubmitHolding((holdingId, accountId) =>
+                  // Every trade is made from the transaction form.
+                  openAdd({
+                    trade: {
+                      account_id: String(accountId),
+                      holding_id: String(holdingId),
+                    },
+                    closeOnSave: true,
+                    description: "Record the first purchase of this holding.",
+                  }),
+                )
+              }
               disabled={
                 createHoldingMutation.isPending ||
                 updateHoldingMutation.isPending

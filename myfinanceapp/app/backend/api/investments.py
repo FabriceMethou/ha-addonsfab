@@ -231,9 +231,11 @@ class SecurityUpdate(BaseModel):
 class InvestmentHoldingCreate(BaseModel):
     security_id: int
     account_id: int
-    quantity: float
-    purchase_price: float
-    purchase_date: str
+    # A new holding from the page records no purchase: its first one is a
+    # trade from the transaction form. Given, they still record a first buy.
+    quantity: float = 0
+    purchase_price: float = 0
+    purchase_date: Optional[str] = None
     notes: str = ''
 
 class InvestmentHoldingUpdate(BaseModel):
@@ -372,6 +374,8 @@ def create_holding(holding: InvestmentHoldingCreate, current_user: User = Depend
         raise HTTPException(status_code=400, detail="Invalid investment account ID or account is not an investment account")
 
     has_purchase = holding.quantity > 0 and holding.purchase_price > 0
+    if has_purchase and not holding.purchase_date:
+        raise HTTPException(status_code=400, detail="Give the date of the first purchase")
     if has_purchase and not account['linked_account_id']:
         raise HTTPException(
             status_code=400,

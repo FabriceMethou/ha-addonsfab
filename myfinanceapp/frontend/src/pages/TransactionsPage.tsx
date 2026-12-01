@@ -58,8 +58,9 @@ import { REFUND_CATEGORY, expenseLabel } from "../components/Refunds";
 import { useTransactionDialog } from "../components/TransactionDialog";
 
 // KPI Card Component
-// Rows written by a loan payment or a trade change only from their own page:
-// the server refuses the rest, because the two would stop matching.
+// Rows written by a loan payment change only from their own page: the server
+// refuses the rest, because the two would stop matching. A trade's rows are
+// edited and deleted here, as the whole trade (trade_id).
 const LINKED_ROWS: Record<
   string,
   { badge: string; text: string; link: string; page: string }
@@ -69,12 +70,6 @@ const LINKED_ROWS: Record<
     text: "Part of a loan payment.",
     link: "Correct it under Debts › Payment History",
     page: "/debts",
-  },
-  trade: {
-    badge: "Trade",
-    text: "Part of a trade.",
-    link: "Correct it on the Investments page",
-    page: "/investments",
   },
 };
 
@@ -240,6 +235,8 @@ export default function TransactionsPage() {
     recipient: "",
     tags: "",
     flow: "",
+    // "all": investment trades only; a holding id: that holding's trades.
+    trades: "",
   });
 
   // Applied filters (what's actually used for the query)
@@ -253,9 +250,13 @@ export default function TransactionsPage() {
     recipient: "",
     tags: "",
     flow: "",
+    // "all": investment trades only; a holding id: that holding's trades.
+    trades: "",
   });
 
   const [fromReports, setFromReports] = useState(false);
+  // The holding whose trades are shown, when opened from "See its trades".
+  const [tradesOf, setTradesOf] = useState("");
   const [pendingCategoryName, setPendingCategoryName] = useState<{
     category: string;
     subcategory?: string;
@@ -337,13 +338,15 @@ export default function TransactionsPage() {
         recipient: preset.recipient || "",
         tags: "",
         flow: preset.flow || "",
+        trades: preset.holding_id ? String(preset.holding_id) : "",
       };
+      if (preset.holding_id) setTradesOf(preset.holding_name || "this holding");
       setPendingFilters(newFilters);
       setAppliedFilters(newFilters);
       // A dashboard card's banner explains the filter; keep the list in view.
       setShowFilters(!preset.flow);
       // The Recipients page and the dashboard cards explain their own preset.
-      setFromReports(!preset.recipient && !preset.flow);
+      setFromReports(!preset.recipient && !preset.flow && !preset.holding_id);
       if (preset.category_name) {
         setPendingCategoryName({
           category: preset.category_name,
@@ -371,6 +374,8 @@ export default function TransactionsPage() {
     if (f.recipient) params.recipient = f.recipient;
     if (f.tags) params.tags = f.tags;
     if (f.flow) params.flow = f.flow;
+    if (f.trades === "all") params.trades_only = true;
+    else if (f.trades) params.holding_id = f.trades;
     return params;
   };
 
@@ -501,8 +506,12 @@ export default function TransactionsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => transactionsAPI.delete(id),
-    onMutate: async (deletedId: number) => {
+    // A trade's row deletes the whole trade: its cash row, gain row and holding.
+    mutationFn: (row: any) =>
+      row.origin === "trade" && row.trade_id
+        ? investmentsAPI.deleteTransaction(row.trade_id)
+        : transactionsAPI.delete(row.id),
+    onMutate: async (deleted: any) => {
       // Cancel any outgoing refetches
       await queryClient.cancelQueries({
         queryKey: ["transactions", debouncedFilters],
@@ -519,7 +528,7 @@ export default function TransactionsPage() {
         ["transactions", debouncedFilters],
         (old: any[] | undefined) => {
           if (!old) return old;
-          return old.filter((t: any) => t.id !== deletedId);
+          return old.filter((t: any) => t.id !== deleted.id);
         },
       );
 
@@ -530,7 +539,7 @@ export default function TransactionsPage() {
       // Return context with the previous value
       return { previousTransactions };
     },
-    onError: (error: any, _deletedId, context) => {
+    onError: (error: any, _deleted, context) => {
       // Rollback to previous state on error
       if (context?.previousTransactions) {
         queryClient.setQueryData(
@@ -552,6 +561,10 @@ export default function TransactionsPage() {
       queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
       queryClient.invalidateQueries({ queryKey: ["transactions-summary"] });
       queryClient.invalidateQueries({ queryKey: ["spending-prediction"] });
+      // A trade also moves the holding, its account and net worth.
+      queryClient.invalidateQueries({ queryKey: ["investments-holdings"] });
+      queryClient.invalidateQueries({ queryKey: ["investments-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
     },
   });
 
@@ -566,6 +579,7 @@ export default function TransactionsPage() {
       recipient: "",
       tags: "",
       flow: "",
+      trades: "",
     };
     setPendingFilters(emptyFilters);
     setAppliedFilters(emptyFilters);
@@ -828,6 +842,29 @@ export default function TransactionsPage() {
                       {owner.name}
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-trades">Show</Label>
+              <Select
+                value={pendingFilters.trades}
+                onValueChange={(value) =>
+                  setPendingFilters({ ...pendingFilters, trades: value })
+                }
+              >
+                <SelectTrigger id="filter-trades">
+                  <SelectValue placeholder="All transactions" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All transactions</SelectItem>
+                  <SelectItem value="all">Investment trades only</SelectItem>
+                  {pendingFilters.trades &&
+                    pendingFilters.trades !== "all" && (
+                      <SelectItem value={pendingFilters.trades}>
+                        Trades of {tradesOf}
+                      </SelectItem>
+                    )}
                 </SelectContent>
               </Select>
             </div>
@@ -1095,6 +1132,11 @@ export default function TransactionsPage() {
                         {LINKED_ROWS[transaction.origin].badge}
                       </Badge>
                     )}
+                    {transaction.origin === "trade" && (
+                      <Badge variant="info" size="sm" className="ml-2">
+                        Trade
+                      </Badge>
+                    )}
                     {transaction.refunded_amount > 0 && (
                       <Badge variant="success" size="sm" className="ml-2">
                         {transaction.refunded_amount >= Math.abs(transaction.amount) - 0.005
@@ -1308,7 +1350,9 @@ export default function TransactionsPage() {
                       <Edit2 className="w-4 h-4 mr-2" />
                       {transaction.transfer_side === "receiving"
                         ? "Edit transfer"
-                        : "Edit"}
+                        : transaction.origin === "trade"
+                          ? "Edit trade"
+                          : "Edit"}
                     </Button>
                     <Button
                       size="sm"
@@ -1424,7 +1468,9 @@ export default function TransactionsPage() {
           </DialogHeader>
           <div className="py-4">
             <p className="text-foreground-muted mb-4">
-              Are you sure you want to delete this transaction?
+              {deleteConfirm?.origin === "trade"
+                ? "This deletes the whole investment trade: its money movement, and the units it added to or took from the holding."
+                : "Are you sure you want to delete this transaction?"}
             </p>
             {deleteConfirm && (
               <div className="p-4 rounded-lg bg-surface">
@@ -1452,7 +1498,7 @@ export default function TransactionsPage() {
             </Button>
             <Button
               variant="destructive"
-              onClick={() => deleteMutation.mutate(deleteConfirm.id)}
+              onClick={() => deleteMutation.mutate(deleteConfirm)}
               loading={deleteMutation.isPending}
             >
               {deleteMutation.isPending ? "Deleting..." : "Delete"}

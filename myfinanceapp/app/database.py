@@ -120,6 +120,14 @@ _DIVESTED_TRANSFER = f"""(t.transfer_account_id IS NOT NULL
 #: list exactly them. Income and expenses go by category, as every total in the
 #: app (utils.income_and_expense): a refund is listed with the expenses it
 #: lowers, and investing is never an expense.
+#: Ledger rows written by investment trades: the cash leg and a sale's gain row.
+#: Add " AND holding_id = ?" for one holding's.
+_TRADE_ROW_IDS = """SELECT row_id FROM (
+        SELECT linked_transaction_id AS row_id, holding_id FROM investment_transactions
+        UNION ALL
+        SELECT gain_transaction_id, holding_id FROM investment_transactions)
+    WHERE row_id IS NOT NULL"""
+
 FLOW_CLAUSES = {
     'income': f"{_CATEGORY_OF_T} = 'income'",
     'expense': f"{_CATEGORY_OF_T} = 'expense'",
@@ -3652,6 +3660,11 @@ class FinanceDatabase:
                            WHEN t.refund_of_id IS NOT NULL THEN 'refund'
                            WHEN t.linked_transfer_id IS NOT NULL OR COALESCE(t.is_transfer, 0) = 1 THEN 'transfer'
                        END as origin,
+                       -- The trade a row belongs to: edited and deleted as a whole
+                       -- from the Transactions page.
+                       (SELECT it.id FROM investment_transactions it
+                         WHERE t.id IN (it.linked_transaction_id, it.gain_transaction_id)
+                         LIMIT 1) as trade_id,
                        -- The sending row of a transfer is written first, so it
                        -- has the lower id; the receiving row is edited from it.
                        CASE
@@ -3708,6 +3721,11 @@ class FinanceDatabase:
                 if 'transfer_account_id' in filters:
                     query += " AND t.transfer_account_id = ?"
                     params.append(filters['transfer_account_id'])
+                if filters.get('trades_only'):
+                    query += f" AND t.id IN ({_TRADE_ROW_IDS})"
+                if 'holding_id' in filters:
+                    query += f" AND t.id IN ({_TRADE_ROW_IDS} AND holding_id = ?)"
+                    params.append(filters['holding_id'])
 
             query += " ORDER BY t.transaction_date DESC, t.created_at DESC"
 
@@ -3762,6 +3780,11 @@ class FinanceDatabase:
                     params.append(f"%{filters['tags']}%")
                 if 'flow' in filters:
                     query += f" AND ({FLOW_CLAUSES[filters['flow']]})"
+                if filters.get('trades_only'):
+                    query += f" AND t.id IN ({_TRADE_ROW_IDS})"
+                if 'holding_id' in filters:
+                    query += f" AND t.id IN ({_TRADE_ROW_IDS} AND holding_id = ?)"
+                    params.append(filters['holding_id'])
 
             cursor.execute(query, params)
             count = cursor.fetchone()[0]
@@ -3787,6 +3810,11 @@ class FinanceDatabase:
                            WHEN t.refund_of_id IS NOT NULL THEN 'refund'
                            WHEN t.linked_transfer_id IS NOT NULL OR COALESCE(t.is_transfer, 0) = 1 THEN 'transfer'
                        END as origin,
+                       -- The trade a row belongs to: edited and deleted as a whole
+                       -- from the Transactions page.
+                       (SELECT it.id FROM investment_transactions it
+                         WHERE t.id IN (it.linked_transaction_id, it.gain_transaction_id)
+                         LIMIT 1) as trade_id,
                        -- The sending row of a transfer is written first, so it
                        -- has the lower id; the receiving row is edited from it.
                        CASE

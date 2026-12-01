@@ -134,6 +134,8 @@ def get_transactions(
     recipient: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
+    trades_only: bool = False,
+    holding_id: Optional[int] = None,
     limit: int = Query(100, le=1000),
     offset: int = 0,
     current_user: User = Depends(get_current_user)
@@ -164,6 +166,11 @@ def get_transactions(
         filters['destinataire'] = recipient
     if tags:
         filters['tags'] = tags
+    # Investment trades only, or the trades of one holding (its "See its trades").
+    if trades_only:
+        filters['trades_only'] = True
+    if holding_id:
+        filters['holding_id'] = holding_id
     if limit is not None:
         filters['limit'] = limit
     if offset is not None:
@@ -691,6 +698,8 @@ def get_transaction_summary(
     recipient: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
+    trades_only: bool = False,
+    holding_id: Optional[int] = None,
     current_user: User = Depends(get_current_user)
 ):
     """Get transaction statistics summary in user's preferred currency.
@@ -721,6 +730,10 @@ def get_transaction_summary(
         filters['tags'] = tags
     if flow:
         filters['flow'] = _check_flow(flow)
+    if trades_only:
+        filters['trades_only'] = True
+    if holding_id:
+        filters['holding_id'] = holding_id
 
     # No limit/offset: the summary always covers every matching transaction
     transactions = db.get_transactions(filters=filters if filters else None)

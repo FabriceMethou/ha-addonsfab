@@ -1,4 +1,4 @@
-// Update prices, record a trade, add a holding.
+// Update prices, add a holding. Trades are recorded from the transaction form.
 import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "../shadcn";
 import {
@@ -13,16 +13,13 @@ import type { InvestmentsState } from "./useInvestments";
 export default function ActionBar({ inv }: { inv: InvestmentsState }) {
   const {
     setHoldingDialog,
-    setTransactionDialog,
     setEditingHolding,
-    setEditingTransaction,
     lastUpdateResult,
     setLastUpdateResult,
     priceUpdateRunning,
     priceUpdateProgress,
     updateAllPricesMutation,
     resetHoldingForm,
-    resetTransactionForm,
     autoUpdateableCount,
     manualOnlyCount,
     ownerFilter,
@@ -140,16 +137,6 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
               {autoUpdateableCount > 0 ? ` (${autoUpdateableCount})` : ""}
             </>
           )}
-        </Button>
-        <Button
-          onClick={() => {
-            setEditingTransaction(null);
-            resetTransactionForm();
-            setTransactionDialog(true);
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Record trade
         </Button>
         <Button
           onClick={() => {

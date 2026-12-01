@@ -1,15 +1,8 @@
-// Record or edit a trade.
+// The fields of a trade, shown by the add-transaction dialog in its
+// "Investment trade" mode (TransactionDialog.tsx).
 import {
-  Button,
   Input,
   Label,
-  Spinner,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
   Select,
   SelectContent,
   SelectItem,
@@ -269,80 +262,5 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
         />
       </div>
     </div>
-  );
-}
-
-export default function TradeDialog({ inv }: { inv: InvestmentsState }) {
-  const {
-    transactionDialog,
-    setTransactionDialog,
-    editingTransaction,
-    setEditingTransaction,
-    createTransactionMutation,
-    updateTransactionMutation,
-    resetTransactionForm,
-    handleSubmitTransaction,
-  } = inv;
-
-  return (
-    <>
-      {/* Add/Edit Transaction Dialog */}
-      <Dialog
-        open={transactionDialog}
-        onOpenChange={(open) => {
-          setTransactionDialog(open);
-          if (!open) {
-            setEditingTransaction(null);
-            resetTransactionForm();
-          }
-        }}
-      >
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>
-              {editingTransaction ? "Edit trade" : "Record trade"}
-            </DialogTitle>
-            <DialogDescription>
-              {editingTransaction
-                ? "Update the transaction details."
-                : "Add multiple transactions in a row. The holding and date will be preserved for quick entry."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <TradeFields inv={inv} />
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setTransactionDialog(false);
-                resetTransactionForm();
-              }}
-            >
-              Close
-            </Button>
-            <Button
-              onClick={handleSubmitTransaction}
-              disabled={
-                createTransactionMutation.isPending ||
-                updateTransactionMutation.isPending
-              }
-            >
-              {createTransactionMutation.isPending ||
-              updateTransactionMutation.isPending ? (
-                <>
-                  <Spinner size="sm" className="mr-2" />
-                  {editingTransaction ? "Updating..." : "Adding..."}
-                </>
-              ) : editingTransaction ? (
-                "Update trade"
-              ) : (
-                "Record trade"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }

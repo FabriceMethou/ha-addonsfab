@@ -599,7 +599,14 @@ export function useInvestments() {
   const quantityFromTrades =
     !!editingHolding && (editingHolding.transaction_count || 0) > 0;
 
-  const handleSubmitHolding = () => {
+  // A new holding records no purchase: trades are made from the transaction
+  // form ("Record its first purchase", offered by `onCreated`). Only a holding
+  // without trades, from before, still edits a quantity and cost of its own.
+  const ownQuantity = !!editingHolding && !quantityFromTrades;
+
+  const handleSubmitHolding = (
+    onCreated?: (holdingId: number, accountId: number) => void,
+  ) => {
     // Validate required fields
     if (!holdingForm.account_id) {
       toast.error("Please select an investment account");
@@ -611,7 +618,7 @@ export function useInvestments() {
       return;
     }
 
-    if (!quantityFromTrades) {
+    if (ownQuantity) {
       if (!holdingForm.quantity || isNaN(parseFloat(holdingForm.quantity))) {
         toast.error("Please enter a valid quantity");
         return;
@@ -635,7 +642,7 @@ export function useInvestments() {
       security_id: parseInt(holdingForm.security_id),
       account_id: parseInt(holdingForm.account_id),
       notes: holdingForm.notes,
-      ...(quantityFromTrades
+      ...(!ownQuantity
         ? {}
         : {
             quantity: parseFloat(holdingForm.quantity),
@@ -647,7 +654,10 @@ export function useInvestments() {
     if (editingHolding) {
       updateHoldingMutation.mutate({ id: editingHolding.id, data });
     } else {
-      createHoldingMutation.mutate(data);
+      createHoldingMutation.mutate(data, {
+        onSuccess: (response: any) =>
+          onCreated?.(response.data.holding_id, data.account_id),
+      });
     }
   };
 
@@ -732,6 +742,7 @@ export function useInvestments() {
     visibleHoldings,
     openHoldings,
     visibleTrades,
+    transactionsData,
     isMobile,
     expandedSecurity,
     setExpandedSecurity,
@@ -802,6 +813,7 @@ export function useInvestments() {
     handleEditTransaction,
     handleSubmitSecurity,
     quantityFromTrades,
+    ownQuantity,
     handleSubmitHolding,
     handleSubmitTransaction,
     formatCurrency,

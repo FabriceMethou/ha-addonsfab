@@ -84,6 +84,8 @@ export interface AddTransactionOptions {
   /** The signed amount of the bank line this starts from. The amount field only
    * holds its size, so the category decides the direction on saving. */
   bankAmount?: number;
+  /** Start as an investment trade on this holding ("Record its first purchase"). */
+  trade?: { account_id: string; holding_id: string };
 }
 
 interface TransactionDialogApi {
@@ -248,9 +250,15 @@ function TransactionDialog({
   // or an empty form with the opener's preset.
   useEffect(() => {
     if (!session.open) return;
-    if (session.editing) loadForEdit(session.editing);
+    // A trade's row opens the trade itself, in the Investment trade mode.
+    if (session.editing?.origin === "trade")
+      resetFormCompletely({ type_id: INVESTMENT_CATEGORY });
+    else if (session.editing) loadForEdit(session.editing);
     else {
-      resetFormCompletely(session.options.preset);
+      resetFormCompletely({
+        ...session.options.preset,
+        ...(session.options.trade ? { type_id: INVESTMENT_CATEGORY } : {}),
+      });
       setRefundOf(session.options.refundOf ?? null);
     }
     // Only when the window is opened again.
@@ -505,7 +513,10 @@ function TransactionDialog({
           <Select
             value={field.value}
             // A refund keeps its expense's category: not changed here.
-            disabled={!!editingTransaction?.refund_of}
+            disabled={
+              !!editingTransaction?.refund_of ||
+              editingTransaction?.origin === "trade"
+            }
             onValueChange={(value) => {
               field.onChange(value);
               // A new category needs its own subcategory: checked
@@ -527,7 +538,9 @@ function TransactionDialog({
                   {category.name}
                 </SelectItem>
               ))}
-              {(!editingTransaction || editingTransaction.refund_of) && (
+              {(!editingTransaction ||
+                editingTransaction.refund_of ||
+                editingTransaction.origin === "trade") && (
                 <SpecialCategoryItems
                   loan={!editingTransaction && activeLoans.length > 0}
                 />
@@ -715,7 +728,12 @@ function TransactionDialog({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
               {categoryField}
             </div>
-            <InvestmentTradeEntry onClose={onClose} />
+            <InvestmentTradeEntry
+              onClose={onClose}
+              tradeId={editingTransaction?.trade_id}
+              preset={options.trade}
+              closeOnSave={options.closeOnSave}
+            />
           </>
         ) : (
           <form onSubmit={handleFormSubmit(onSubmit)}>
@@ -1160,16 +1178,80 @@ function TransactionDialog({
   );
 }
 
-/** The "Investment trade" mode: the Investments page's trade form, in place. */
-function InvestmentTradeEntry({ onClose }: { onClose: () => void }) {
+/** The "Investment trade" mode: the Investments page's trade form, in place.
+ * With `tradeId` it edits that trade (opened from its row on the Transactions
+ * page); with `preset` it starts on a holding. */
+function InvestmentTradeEntry({
+  onClose,
+  tradeId,
+  preset,
+  closeOnSave,
+}: {
+  onClose: () => void;
+  tradeId?: number;
+  preset?: { account_id: string; holding_id: string };
+  closeOnSave?: boolean;
+}) {
   const inv = useInvestments();
-  const { createTransactionMutation, handleSubmitTransaction } = inv;
-  const { transactionForm } = inv;
+  const {
+    createTransactionMutation,
+    updateTransactionMutation,
+    handleSubmitTransaction,
+    handleEditTransaction,
+    setTransactionForm,
+    transactionForm,
+    transactionsData,
+    holdingsData,
+  } = inv;
+  const [started, setStarted] = useState(false);
+
+  // Load the trade (or the preset holding) once the holdings are known.
+  useEffect(() => {
+    if (started || !holdingsData) return;
+    if (tradeId) {
+      const trade = transactionsData?.find((t: any) => t.id === tradeId);
+      if (!trade) return;
+      handleEditTransaction(trade);
+    } else if (preset) {
+      const holding = holdingsData.find(
+        (h: any) => String(h.id) === preset.holding_id,
+      );
+      setTransactionForm((form: any) => ({
+        ...form,
+        account_id: preset.account_id,
+        holding_id: preset.holding_id,
+        ...(holding?.investment_type === "bond"
+          ? { transaction_type: "buy", quantity: "1" }
+          : {}),
+      }));
+    }
+    setStarted(true);
+  }, [
+    started,
+    tradeId,
+    preset,
+    holdingsData,
+    transactionsData,
+    handleEditTransaction,
+    setTransactionForm,
+  ]);
+
+  // An edit closes once saved; so does a first purchase.
+  useEffect(() => {
+    if (updateTransactionMutation.isSuccess) onClose();
+  }, [updateTransactionMutation.isSuccess, onClose]);
+  useEffect(() => {
+    if (closeOnSave && createTransactionMutation.isSuccess) onClose();
+  }, [closeOnSave, createTransactionMutation.isSuccess, onClose]);
+
   const ready =
     !!transactionForm.holding_id &&
     parseFloat(transactionForm.price) > 0 &&
     (transactionForm.transaction_type === "dividend" ||
       parseFloat(transactionForm.quantity) > 0);
+  if (tradeId && !started) {
+    return <p className="py-6 text-sm text-foreground-muted">Loading the trade…</p>;
+  }
   return (
     <>
       <TradeFields inv={inv} />
@@ -1181,9 +1263,12 @@ function InvestmentTradeEntry({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={handleSubmitTransaction}
           disabled={!ready}
-          loading={createTransactionMutation.isPending}
+          loading={
+            createTransactionMutation.isPending ||
+            updateTransactionMutation.isPending
+          }
         >
-          Record trade
+          {tradeId ? "Update trade" : "Record trade"}
         </Button>
       </DialogFooter>
     </>

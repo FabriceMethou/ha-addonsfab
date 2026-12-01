@@ -1,5 +1,6 @@
 // Holdings, grouped by account.
-import { Pencil, Trash2, LineChart, RefreshCw, DollarSign, ChevronDown, ChevronUp } from "lucide-react";
+import { Pencil, Trash2, LineChart, RefreshCw, DollarSign, ChevronDown, ChevronUp, ListOrdered } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Button, Card, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
 import { format, parseISO } from "date-fns";
 import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
@@ -10,6 +11,14 @@ import type { InvestmentsState } from "./useInvestments";
 import { statementNote } from "../StatementValueDialog";
 
 export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
+  const navigate = useNavigate();
+  // Its trades, on the Transactions page where they are edited.
+  const seeTrades = (holding: any) =>
+    navigate("/transactions", {
+      state: {
+        presetFilters: { holding_id: holding.id, holding_name: holding.name },
+      },
+    });
   const {
     isMobile,
     expandedHolding,
@@ -281,6 +290,14 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           <Button
                                             variant="ghost"
                                             size="sm"
+                                            onClick={() => seeTrades(holding)}
+                                            title="See its trades on the Transactions page"
+                                          >
+                                            <ListOrdered className="h-4 w-4" />
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
                                             onClick={() =>
                                               handleEditHolding(holding)
                                             }
@@ -426,6 +443,14 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               title={holding.investment_type === "bond" ? "Value from your statement" : "Manually set price"}
                                             >
                                               <DollarSign className="h-4 w-4" />
+                                            </Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => seeTrades(holding)}
+                                              title="See its trades on the Transactions page"
+                                            >
+                                              <ListOrdered className="h-4 w-4" />
                                             </Button>
                                             <Button
                                               variant="ghost"

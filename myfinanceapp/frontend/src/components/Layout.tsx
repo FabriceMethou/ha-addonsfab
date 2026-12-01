@@ -60,7 +60,7 @@ const NAV_GROUPS = [
   {
     label: "Assets",
     items: [
-      { text: "Investments", icon: TrendingUp, path: "/investments" },
+      { text: "Holdings", icon: TrendingUp, path: "/investments" },
       { text: "Debts", icon: CreditCard, path: "/debts" },
     ],
   },

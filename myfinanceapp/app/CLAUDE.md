@@ -162,7 +162,12 @@ are enforced (`PRAGMA foreign_keys=ON`).
   grouped by account type, with owner, bank and currency.
 - Other shared parts: `DataCheck`, `Refunds`, `DebtPayments`,
   `AccountSecurity` (password, sessions, phone keys), `components/investments/`
-  (the page only lays them out; state in `useInvestments.ts`),
+  (the page only lays them out; state in `useInvestments.ts`). The
+  Investments page is "Holdings & securities" (route `/investments`): holdings,
+  securities, prices, no trades and no totals. **Every trade is made from the
+  transaction form** (a new holding then offers its first purchase there);
+  totals, allocation and performance are in Reports › Investments. The
+  Transactions page filters `trades_only` / `holding_id`.
   `components/reports/`.
 - Pages in `src/pages/` are self-contained. `ReconcilePage` matches a bank
   CSV against the ledger.
@@ -223,7 +228,10 @@ account. Between currencies each row keeps its own amount, and
 
 **Locked rows.** Rows written by a loan payment or an investment trade
 (`_linked_row_lock`) refuse changes to `_LOCKED_ROW_COLUMNS` and deletion
-through the transaction routes; their own pages change them.
+through the transaction routes. A loan payment is changed on the Debts page.
+A trade is changed from its row on the Transactions page: the row carries
+`trade_id`, and the shared dialog (Investment trade mode) or the delete goes
+through `/api/investments/transactions/{trade_id}`, i.e. the whole trade.
 
 **Investment cash.** A trade writes an `investment_transactions` row and a cash
 row on the linked account, with the cash impact's sign:

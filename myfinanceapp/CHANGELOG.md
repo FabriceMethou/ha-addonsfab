@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.22.0
+
+**Investments: one place for each thing**
+- The Investments page is now **Holdings & securities** (still in the menu as *Holdings*): what you own, its prices, and the securities. The cards and the allocation chart moved to **Reports › Investments**, which gains a **Total return since the start** card
+- **Every trade is now made from the Transactions page.** Add one with *Add transaction › Investment trade*. A trade's line in the list (marked *Trade*) now has **Edit trade**, which opens it with everything filled in, and **Delete**, which removes the whole trade after saying so
+- New **Show** filter on the Transactions page: *Investment trades only*. Each holding has a **See its trades** button that opens the Transactions page on that holding's trades
+- Adding a holding now only asks for the security and the account; the trade form then opens to record its first purchase
+
 ## 2.21.0
 
 **Fonds euros and gold savings plan: the value from your statement**
