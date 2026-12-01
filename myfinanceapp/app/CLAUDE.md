@@ -4,6 +4,25 @@ MyFinance: a personal finance tracker shipped as a Home Assistant add-on.
 FastAPI + SQLite backend in `app/`, React + TypeScript frontend in `../frontend/`.
 Multi-owner, multi-currency accounts, budgets, loans, investments, refunds.
 
+## Who uses it: a requirement
+
+The app is used by the user **and by the user's wife**, who is not technical and
+discovers each screen without explanation. Every change must be easy for her
+to understand and use; a feature she cannot work out on her own is not done.
+
+- **Say what a field is for**, in everyday words: a hint under it ("The account
+  the money was paid from"), placeholders that say what to pick. No internal
+  terms (`subtype`, `holding`, `ledger`) on screen.
+- **No dead ends:** an empty list says why and where to go ("No investment
+  account yet: create one on the Accounts page").
+- **Same thing, same look, everywhere.** One shared component per kind of
+  picker or form, never a copy per page: accounts through `AccountOptions`,
+  transactions through `TransactionDialog`, special category entries through
+  `SPECIAL_ENTRIES` (`Refunds.tsx`), trades through `TradeFields`.
+- **Anything she might add is reachable from the add-transaction dialog**
+  (refunds, loan payments, investment trades), not only from its own page.
+- In a plan, say what she will see; in the changelog, write so she understands it.
+
 ## Working on this repository
 
 - **Present the plan, then wait.** Explore, run tests and scratch experiments
@@ -21,7 +40,8 @@ Multi-owner, multi-currency accounts, budgets, loans, investments, refunds.
   API fields it reads working. No narrow-screen tweaks to web pages unless asked.
 - **No bytecode in the tree:** run Python with `PYTHONDONTWRITEBYTECODE=1`, and
   pytest with `-p no:cacheprovider`.
-- **Commit messages in French**, ending with the `Co-Authored-By: Claude …` line.
+- **Commit messages in English** (from 2.19.0 on; older ones are in French),
+  ending with the `Co-Authored-By: Claude …` line.
 
 ### Shipping a release
 
@@ -132,8 +152,14 @@ are enforced (`PRAGMA foreign_keys=ON`).
 - `src/components/shadcn/` — the UI kit (Radix + Tailwind). Material-UI is
   gone; do not bring it back.
 - `src/components/TransactionDialog.tsx` — **the one** transaction window
-  (create, edit, transfer, refund), opened through `TransactionDialogProvider`
-  in `Layout.tsx`; it invalidates every query after a save.
+  (create, edit, transfer, refund, loan payment, investment trade), opened
+  through `TransactionDialogProvider` in `Layout.tsx`; it invalidates every
+  query after a save. Refund, loan payment and investment trade are form-only
+  "Special" entries of its category list (`SPECIAL_ENTRIES` in `Refunds.tsx`,
+  also listed on the Categories page), not stored categories. The trade mode
+  reuses `TradeFields` (`investments/TradeDialog.tsx`) and `useInvestments`.
+- `src/components/AccountOptions.tsx` — the options of every account picker,
+  grouped by account type, with owner, bank and currency.
 - Other shared parts: `DataCheck`, `Refunds`, `DebtPayments`,
   `AccountSecurity` (password, sessions, phone keys), `components/investments/`
   (the page only lays them out; state in `useInvestments.ts`),
