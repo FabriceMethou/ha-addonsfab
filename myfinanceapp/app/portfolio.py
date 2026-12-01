@@ -202,7 +202,8 @@ class _Position:
 
     def value_on(self, on: str) -> float:
         """Same rule as _net_worth_on: the latest price known on that date. A holding
-        with no market price at all is worth what it cost."""
+        with no market price at all is worth its latest purchase price on that
+        date (database._LAST_BUY_PRICE)."""
         buys = [t for t in self.trades if t['transaction_type'] == 'buy' and t['transaction_date'] <= on]
         sold = sum(t['shares'] or 0 for t in self.trades
                    if t['transaction_type'] == 'sell' and t['transaction_date'] <= on)
@@ -216,6 +217,10 @@ class _Position:
         known = [p['price'] for p in self.prices if p['price_date'] <= on]
         if current_price > 0 and known:
             return quantity * known[-1]
+        priced = [t for t in buys if (t.get('price_per_share') or 0) > 0]
+        if priced:
+            # Trades come ordered by date then id: the last is the latest buy.
+            return quantity * priced[-1]['price_per_share']
         shares_bought = sum(t['shares'] or 0 for t in buys)
         cost = sum(t['total_amount'] or 0 for t in buys)
         return quantity * (cost / shares_bought) if shares_bought else 0.0

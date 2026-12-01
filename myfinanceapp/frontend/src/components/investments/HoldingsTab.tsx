@@ -214,10 +214,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               Current Price
                                             </p>
                                             <p className="text-sm">
-                                              {formatCurrencyUtil(
-                                            holding.current_price || holding.average_cost,
-                                            holding.currency,
-                                          )}
+                                              <HoldingPrice holding={holding} />
                                             </p>
                                           </div>
                                           <div>
@@ -270,9 +267,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               setManualPriceHolding(holding);
                                               setManualPrice(
                                                 (
-                                                  holding.current_price ||
-                                                  holding.average_cost ||
-                                                  0
+                                                  holding.valuation_price || 0
                                                 ).toString(),
                                               );
                                               setManualPriceDialog(true);
@@ -366,10 +361,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           {formatCurrencyUtil(holding.average_cost, holding.currency)}
                                         </TableCell>
                                         <TableCell className="text-right">
-                                          {formatCurrencyUtil(
-                                            holding.current_price || holding.average_cost,
-                                            holding.currency,
-                                          )}
+                                          <HoldingPrice holding={holding} />
                                         </TableCell>
                                         <TableCell className="text-right font-semibold">
                                           {formatCurrency(currentValue)}
@@ -424,9 +416,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                                 setManualPriceHolding(holding);
                                                 setManualPrice(
                                                   (
-                                                    holding.current_price ||
-                                                    holding.average_cost ||
-                                                    0
+                                                    holding.valuation_price || 0
                                                   ).toString(),
                                                 );
                                                 setManualPriceDialog(true);
@@ -486,6 +476,28 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
               />
             )}
           </TabsContent>
+    </>
+  );
+}
+
+/**
+ * The price a holding is valued at. Without a market price it is the latest
+ * purchase price, and says so: a figure that never moves would look broken.
+ */
+function HoldingPrice({ holding }: { holding: any }) {
+  return (
+    <>
+      {formatCurrencyUtil(holding.valuation_price, holding.currency)}
+      {holding.price_source === "last_purchase" && (
+        <span
+          className="block text-xs font-normal text-foreground-muted"
+          title="Yahoo has no price for it. Use the $ button to type one."
+        >
+          Last purchase
+          {holding.last_buy_date &&
+            ` · ${format(parseISO(holding.last_buy_date), "d MMM yyyy")}`}
+        </span>
+      )}
     </>
   );
 }

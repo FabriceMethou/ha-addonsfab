@@ -11,6 +11,7 @@ export function usePriceUpdates() {
   const [lastUpdateResult, setLastUpdateResult] = useState<{
     updated: number;
     skipped: number;
+    unpriced?: number;
     failed: number;
     failedSymbols?: string[];
   } | null>(null);
@@ -52,6 +53,7 @@ export function usePriceUpdates() {
     setLastUpdateResult({
       updated: priceUpdateStatus.updated_count ?? 0,
       skipped: skipped.length,
+      unpriced: (priceUpdateStatus.unpriced ?? []).length,
       failed: failed.length,
       failedSymbols: failed.map((f: any) => f.symbol || f),
     });
@@ -65,7 +67,10 @@ export function usePriceUpdates() {
       let message = `Updated ${priceUpdateStatus.updated_count} holding${
         priceUpdateStatus.updated_count !== 1 ? "s" : ""
       }`;
-      if (skipped.length) message += `, ${skipped.length} skipped`;
+      const unpriced = priceUpdateStatus.unpriced ?? [];
+      if (unpriced.length)
+        message += `, ${unpriced.length} without a market price (valued at the last purchase price)`;
+      if (skipped.length) message += `, ${skipped.length} priced by hand`;
       if (failed.length) message += `, ${failed.length} failed`;
       toast.success(message);
     }

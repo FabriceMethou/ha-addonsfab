@@ -1,7 +1,13 @@
 // Update prices, record a trade, add a holding.
 import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "../shadcn";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../shadcn";
 import type { InvestmentsState } from "./useInvestments";
 
 export default function ActionBar({ inv }: { inv: InvestmentsState }) {
@@ -58,7 +64,10 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
             <SelectContent>
               <SelectItem value="">All accounts</SelectItem>
               {(investmentAccounts || [])
-                .filter((a: any) => !ownerFilter || String(a.owner_id) === ownerFilter)
+                .filter(
+                  (a: any) =>
+                    !ownerFilter || String(a.owner_id) === ownerFilter,
+                )
                 .map((account: any) => (
                   <SelectItem key={account.id} value={String(account.id)}>
                     {account.name}
@@ -73,9 +82,14 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
             <span className="text-success">
               {lastUpdateResult.updated} updated
             </span>
+            {(lastUpdateResult.unpriced ?? 0) > 0 && (
+              <span title="Yahoo has no price for these: they are valued at their last purchase price">
+                {lastUpdateResult.unpriced} at last purchase price
+              </span>
+            )}
             {lastUpdateResult.skipped > 0 && (
               <span className="text-warning">
-                {lastUpdateResult.skipped} skipped
+                {lastUpdateResult.skipped} priced by hand
               </span>
             )}
             {lastUpdateResult.failed > 0 && (

@@ -147,6 +147,23 @@ FLOW_CLAUSES = {
              OR (SELECT name FROM transaction_types WHERE id = t.type_id) = 'Investments')""",
 }
 
+#: The price per share of holding `h`'s latest purchase, on or before {on}.
+#: A holding with no market price (a fund Yahoo does not cover, life
+#: insurance) is valued at it: each buy records the units bought and at what
+#: price, so the latest one is the most recent real price. It used to be the
+#: average cost of every buy, which always showed no gain at all.
+#: Used by every valuation: the account balance, get_investment_holdings
+#: (Investments page, summary), the net worth trend; portfolio.py does the
+#: same in Python.
+_LAST_BUY_PRICE = """(SELECT lb.price_per_share FROM investment_transactions lb
+     WHERE lb.holding_id = h.id AND lb.transaction_type = 'buy'
+       AND lb.price_per_share > 0 AND lb.transaction_date <= {on}
+     ORDER BY lb.transaction_date DESC, lb.id DESC LIMIT 1)"""
+_LAST_BUY_DATE = _LAST_BUY_PRICE.replace("SELECT lb.price_per_share", "SELECT lb.transaction_date")
+#: Today's valuation takes every purchase, whatever its date.
+_LATEST_BUY_PRICE = _LAST_BUY_PRICE.format(on="'9999-12-31'")
+_LATEST_BUY_DATE = _LAST_BUY_DATE.format(on="'9999-12-31'")
+
 #: Balance of account `a` from its own ledger, as recalculate_all_balances()
 #: would rebuild it: opening balance plus confirmed transactions since the
 #: opening date, plus legacy single-entry transfers into it.
@@ -3184,10 +3201,10 @@ class FinanceDatabase:
 
         # Quantity and price follow the same rules as get_investment_holdings():
         # the stored columns are only trusted when set, otherwise both are derived
-        # from the trades. A position with no quoted price yet is valued at what
-        # it cost — better than valuing it at zero, which is what made a fresh
-        # purchase vanish from net worth.
-        cursor.execute("""
+        # from the trades. A position with no quoted price is valued at its
+        # latest purchase price (_LAST_BUY_PRICE) — better than valuing it at
+        # zero, which is what made a fresh purchase vanish from net worth.
+        cursor.execute(f"""
             SELECT
                 CASE WHEN h.quantity IS NOT NULL AND h.quantity > 0 THEN h.quantity
                      ELSE COALESCE(SUM(CASE
@@ -3197,11 +3214,7 @@ class FinanceDatabase:
                 END AS quantity,
                 CASE WHEN h.current_price IS NOT NULL AND h.current_price > 0
                      THEN h.current_price
-                     WHEN SUM(CASE WHEN t.transaction_type = 'buy' THEN t.shares ELSE 0 END) > 0
-                     THEN SUM(CASE WHEN t.transaction_type = 'buy'
-                                   THEN t.total_amount + COALESCE(t.fees, 0) ELSE 0 END)
-                          / SUM(CASE WHEN t.transaction_type = 'buy' THEN t.shares ELSE 0 END)
-                     ELSE COALESCE(h.average_cost, 0)
+                     ELSE COALESCE({_LATEST_BUY_PRICE}, h.average_cost, 0)
                 END AS price,
                 COALESCE(h.currency, s.currency) AS currency
             FROM investment_holdings h
@@ -5832,13 +5845,14 @@ class FinanceDatabase:
             # Quantity is reconstructed from the trades up to this date, and the
             # price is the latest known on that date.
             if account.get('account_type') == 'investment':
-                cursor.execute("""
+                cursor.execute(f"""
                     SELECT COALESCE(SUM(
                                CASE WHEN it.transaction_type = 'buy'  THEN it.shares
                                     WHEN it.transaction_type = 'sell' THEN -it.shares
                                     ELSE 0 END), 0) AS quantity,
                            -- Same fallback as _sync_investment_account_balance:
-                           -- an unquoted holding is worth what it cost, not zero.
+                           -- an unquoted holding is worth its latest purchase
+                           -- price on that date, not zero.
                            -- Life insurance and similar have no market price, and
                            -- treating them as worthless made the trend disagree
                            -- with current net worth by tens of thousands.
@@ -5851,14 +5865,9 @@ class FinanceDatabase:
                                 THEN (SELECT ph.price FROM price_history ph
                                        WHERE ph.holding_id = h.id AND ph.price_date <= ?
                                        ORDER BY ph.price_date DESC LIMIT 1)
-                                WHEN SUM(CASE WHEN it.transaction_type = 'buy'
-                                              THEN it.shares ELSE 0 END) > 0
-                                THEN SUM(CASE WHEN it.transaction_type = 'buy'
-                                              THEN it.total_amount ELSE 0 END)
-                                     / SUM(CASE WHEN it.transaction_type = 'buy'
-                                                THEN it.shares ELSE 0 END)
-                                WHEN h.current_price > 0 THEN h.current_price
-                                ELSE COALESCE(h.average_cost, 0)
+                                ELSE COALESCE({_LAST_BUY_PRICE.format(on="?")},
+                                              NULLIF(h.current_price, 0),
+                                              h.average_cost, 0)
                            END AS price,
                            COALESCE(h.currency, s.currency) AS currency
                       FROM investment_holdings h
@@ -5867,7 +5876,7 @@ class FinanceDatabase:
                              ON it.holding_id = h.id AND it.transaction_date <= ?
                      WHERE h.account_id = ?
                      GROUP BY h.id
-                """, (calc_date, calc_date, calc_date, calc_date, account['id']))
+                """, (calc_date, calc_date, calc_date, calc_date, calc_date, account['id']))
                 holdings = cursor.fetchall()
                 for holding in holdings:
                     held = (holding['quantity'] or 0) * (holding['price'] or 0)
@@ -6098,6 +6107,8 @@ class FinanceDatabase:
                        a.name as account_name,
                        a.currency as account_currency,
                        COUNT(t.id) AS transaction_count,
+                       {_LATEST_BUY_PRICE} AS last_buy_price,
+                       {_LATEST_BUY_DATE} AS last_buy_date,
                        CASE
                            WHEN h.quantity IS NOT NULL AND h.quantity > 0 THEN h.quantity
                            ELSE COALESCE(SUM(CASE

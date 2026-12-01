@@ -46,6 +46,18 @@ def _in_main_unit(price: float, currency: Optional[str]) -> Tuple[float, Optiona
     return price, currency
 
 
+def _valuation_price(holding: dict) -> Tuple[float, str]:
+    """The price a holding is valued at, and where it comes from: its quote
+    (from Yahoo or typed by hand), else its latest purchase price, else the
+    cost stored on a holding without trades. Same rule as database.py's
+    _LAST_BUY_PRICE."""
+    if (holding.get('current_price') or 0) > 0:
+        return holding['current_price'], 'quote'
+    if (holding.get('last_buy_price') or 0) > 0:
+        return holding['last_buy_price'], 'last_purchase'
+    return holding.get('average_cost') or 0, 'cost'
+
+
 def _price_in_holding_currency(price: float, quote_currency: Optional[str],
                                holding: dict, rates: dict) -> float:
     """A quote converted to the currency the holding is kept in.
@@ -308,7 +320,7 @@ def get_holdings(current_user: User = Depends(get_current_user)):
         currency = h.get('holding_currency') or h.get('account_currency') or 'EUR'
         quantity = h.get('quantity') or 0
         average_cost = h.get('average_cost') or 0
-        price = h.get('current_price') or average_cost
+        price, price_source = _valuation_price(h)
         value, cost = quantity * price, quantity * average_cost
 
         def display(amount):
@@ -317,6 +329,10 @@ def get_holdings(current_user: User = Depends(get_current_user)):
 
         h.update({
             'currency': currency,
+            # What the page shows as the price, and whether it is a quote or
+            # the latest purchase price (said under it in plain words).
+            'valuation_price': price,
+            'price_source': price_source,
             'current_value': value,
             'cost_basis': cost,
             'gain_loss': value - cost,
@@ -639,7 +655,7 @@ def get_summary(owner_id: Optional[int] = None, account_id: Optional[int] = None
     for holding in holdings:
         quantity = holding.get('quantity', 0) or 0
         average_cost = holding.get('average_cost', 0) or 0
-        current_price = holding.get('current_price', 0) or average_cost
+        current_price, _source = _valuation_price(holding)
         holding_currency = holding.get('holding_currency') or holding.get('account_currency') or 'EUR'
 
         cost_basis = quantity * average_cost
@@ -801,6 +817,7 @@ _price_update_state = {
     "skipped": [],
     "error": None,
     "rate_limited": False,
+    "unpriced": [],
 }
 
 
@@ -808,7 +825,7 @@ def _run_price_update(holdings, request_delay):
     """Worker body. Opens its own connection: sqlite3 forbids sharing one
     across threads, and db_connection() hands out a fresh one per call."""
     logger = logging.getLogger("uvicorn")
-    updated_count, failed, skipped = 0, [], []
+    updated_count, failed, skipped, unpriced = 0, [], [], []
     fetched_any = False
 
     def publish():
@@ -817,6 +834,7 @@ def _run_price_update(holdings, request_delay):
             _price_update_state["updated_count"] = updated_count
             _price_update_state["failed"] = list(failed)
             _price_update_state["skipped"] = list(skipped)
+            _price_update_state["unpriced"] = list(unpriced)
 
     try:
         for holding in holdings:
@@ -852,7 +870,12 @@ def _run_price_update(holdings, request_delay):
                         _price_update_state["error"] = RATE_LIMITED_MESSAGE
                     break
                 if quote is None:
-                    failed.append({"symbol": symbol, "error": "No price data available"})
+                    if (holding.get("last_buy_price") or 0) > 0:
+                        # Not an error: valued at its latest purchase price.
+                        unpriced.append({"symbol": symbol,
+                                         "reason": "No market price: valued at the last purchase price"})
+                    else:
+                        failed.append({"symbol": symbol, "error": "No price data available"})
                     publish()
                     continue
 
@@ -878,6 +901,7 @@ def _run_price_update(holdings, request_delay):
 
         publish()
         logger.info(f"Bulk update complete: {updated_count}/{len(holdings)} succeeded, "
+                    f"{len(unpriced)} at their last purchase price, "
                     f"{len(failed)} failed, {len(skipped)} skipped")
     except Exception as e:
         logger.error(f"Bulk price update aborted: {e}")
@@ -902,6 +926,7 @@ def refresh_all_prices_now() -> None:
             "running": True, "started_at": datetime.now().isoformat(), "finished_at": None,
             "total": len(holdings), "processed": 0, "updated_count": 0,
             "failed": [], "skipped": [], "error": None, "rate_limited": False,
+            "unpriced": [],
         })
     _run_price_update(holdings, float(os.getenv("PRICE_UPDATE_DELAY_SECONDS", "0.3")))
     if _price_update_state["error"]:
@@ -938,6 +963,7 @@ def update_all_prices(current_user: User = Depends(get_current_user)):
             "skipped": [],
             "error": None,
             "rate_limited": False,
+            "unpriced": [],
         })
 
     request_delay = float(os.getenv("PRICE_UPDATE_DELAY_SECONDS", "0.3"))

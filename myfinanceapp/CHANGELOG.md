@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.20.0
+
+**Funds without a market price are valued at your last purchase price**
+- Yahoo has no price for many funds (most French funds, life insurance). They were valued at the average of everything you paid, so they always showed no gain or loss. They are now valued at the price per unit of **your latest purchase**, the most recent real price you know
+- The Investments page says so under the price: *"Last purchase · 10 Mar 2026"*. A price from Yahoo, or one you type with the **$** button, still comes first
+- Your cost, and so your gain, still come from what you really paid
+- The same value is used everywhere: the Investments page, the investment account balance, net worth now and over time, and the Investments report
+- After **Update prices**, these funds are no longer counted as "failed": the summary says how many are "at last purchase price", and bonds and crypto show as "priced by hand"
+
 ## 2.19.1
 
 **Investment prices update again**

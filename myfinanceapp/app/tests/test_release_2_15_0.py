@@ -151,14 +151,15 @@ def test_history_between_two_prices_uses_the_earlier_one(api, broker):
     assert db.get_net_worth_at("2026-05-01")["investments"] == 140.0
 
 
-def test_an_unquoted_holding_stays_at_its_cost(api, broker):
-    """Life insurance and the like have no market price: worth what they cost."""
+def test_an_unquoted_holding_is_worth_its_latest_purchase_price(api, broker):
+    """Life insurance and the like have no market price: worth their latest
+    purchase price (2.20.0; it was the average cost, 300 here, until then)."""
     db = api.db
     holding = buy_shares(api, broker, quantity=1, price=100, date_="2026-02-10")
     trade(api, holding, "buy", 1, 200, "2026-03-10")
 
-    assert db.get_net_worth_at(date.today().isoformat())["investments"] == 300.0
-    assert db.get_account(broker)["balance"] == 300.0
+    assert db.get_net_worth_at(date.today().isoformat())["investments"] == 400.0
+    assert db.get_account(broker)["balance"] == 400.0
 
 
 def test_todays_history_agrees_with_the_account_value(api, broker):

@@ -190,7 +190,12 @@ truth is `opening_balance + SUM(confirmed, non-historical rows)`
 (`_LEDGER_BALANCE`). Rows dated before the account's `opening_date` are
 `is_historical` and count for nothing. An investment account is worth its
 holdings (`_sync_investment_account_balance`); one with no holdings is worth
-its ledger. `update_account` never writes `balance` (the edit form sends back
+its ledger. A holding is valued at its quote (`current_price`, from Yahoo or
+typed), else its **latest purchase price** (`_LAST_BUY_PRICE`, never the
+average cost), else the stored cost of a holding without trades. Every
+valuation follows that rule: the account balance, `get_investment_holdings`
+(`_valuation_price` in `api/investments.py`), the net worth trend and
+`portfolio.py`. The cost basis stays the average cost, fees included. `update_account` never writes `balance` (the edit form sends back
 what it loaded); a new `opening_balance` or `opening_date` rebuilds the
 account (`_rebuild_account_balance`); the currency is fixed once the account is
 used (`_ACCOUNT_USE`, returned as `transaction_count`).
