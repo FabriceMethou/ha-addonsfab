@@ -300,6 +300,35 @@ export default function BackupPage() {
     }
   };
 
+  const [exporting, setExporting] = useState(false);
+  const handleExportAll = async () => {
+    setExporting(true);
+    try {
+      const response = await backupsAPI.exportAll();
+      const disposition: string = response.headers?.['content-disposition'] || '';
+      const name = /filename="([^"]+)"/.exec(disposition)?.[1] || 'myfinance-data.zip';
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/zip' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      // A blob response carries the server's message as text.
+      let detail = error.message;
+      try {
+        detail = JSON.parse(await error.response?.data?.text())?.detail || detail;
+      } catch {
+        // keep the generic message
+      }
+      toast.error(`Could not download your data: ${detail}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -434,6 +463,23 @@ export default function BackupPage() {
         {/* Create Backup Tab */}
         <TabsContent value="create">
           <Card className="p-6 mt-4">
+            <div className="flex flex-col md:flex-row md:items-center gap-4 justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-foreground mb-2">Download all my data</h2>
+                <p className="text-sm text-foreground-muted max-w-2xl">
+                  A zip of spreadsheet files with everything you entered: accounts, lines,
+                  categories, budgets, envelopes, investments and debts. Opens in Excel or
+                  LibreOffice. Passwords and sign-in details are not included.
+                </p>
+              </div>
+              <Button onClick={handleExportAll} disabled={exporting} size="lg" className="md:w-64 flex-shrink-0">
+                <Download className="w-4 h-4 mr-2" />
+                {exporting ? 'Preparing…' : 'Download all my data'}
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="p-6 mt-6">
             <h2 className="text-lg font-semibold text-foreground mb-2">Create New Backup</h2>
             <p className="text-sm text-foreground-muted mb-6">
               Create a backup of your entire database including all transactions, accounts, and settings.

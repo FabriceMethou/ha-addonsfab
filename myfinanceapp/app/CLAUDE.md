@@ -153,6 +153,10 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
   backup before touching the live data. One instance, in `api/backups.py`.
+- `data_export.py` — "Download all my data" (`GET /api/backups/export`,
+  admins only): a zip of CSV files read from a snapshot. Every table must be
+  in `INCLUDED` or `EXCLUDED`; a new table fails `test_release_2_30_0.py`
+  until it is sorted. Never export sign-in data or `user_preferences`.
 - `auth.py` — users, passwords, MFA, lockout, phone keys (see below).
 - `utils.py` — `income_and_expense(category, amount)`, through which **every**
   income/expense total goes.

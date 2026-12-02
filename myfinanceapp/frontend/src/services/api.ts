@@ -504,6 +504,8 @@ export const backupsAPI = {
   delete: (id: string) => api.delete(`/api/backups/${id}`),
   download: (id: string) =>
     api.get(`/api/backups/${id}/download`, { responseType: "blob" }),
+  // Everything entered in the app, as a zip of spreadsheet (CSV) files.
+  exportAll: () => api.get("/api/backups/export", { responseType: "blob" }),
   upload: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);

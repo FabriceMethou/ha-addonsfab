@@ -1,8 +1,8 @@
 """
 Backups API endpoints
 """
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from pathlib import Path
 import sys, os
@@ -10,6 +10,7 @@ import tempfile
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from backup_manager import BackupManager
+import data_export
 from api.auth import get_current_user, User
 
 router = APIRouter()
@@ -84,6 +85,20 @@ def delete_backup(backup_id: str, current_user: User = Depends(get_current_user)
     if not success:
         raise HTTPException(status_code=404, detail="Backup not found or failed to delete")
     return {"message": "Backup deleted"}
+
+@router.get("/export")
+def export_all_data(request: Request, current_user: User = Depends(get_current_user)):
+    """Everything entered in the app, as a zip of CSV files (data_export.py).
+
+    Administrators only, like a backup download: it holds the whole household's
+    data. A phone key is never an administrator, so it cannot fetch it.
+    """
+    if current_user is not None and not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Only an administrator can download all the data")
+    filename, content = data_export.build_export(DB_PATH, request.app.version)
+    return Response(content=content, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
 
 @router.get("/{backup_id}/download")
 def download_backup(backup_id: str, current_user: User = Depends(get_current_user)):

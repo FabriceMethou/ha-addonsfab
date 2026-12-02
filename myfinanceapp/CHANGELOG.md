@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.30.0
+
+**Download all your data**
+- New on the **Backup** page, *Create Backup* tab: **Download all my data**. You get one zip file with everything you entered: accounts, lines, categories, budgets, envelopes, investments, debts and more
+- The files are spreadsheets: they open in Excel or LibreOffice. *transactions_readable.csv* lists every line with the account, category and owner by name; a *README.txt* says what each file holds
+- Passwords, sign-in details and stored settings are never included
+- Only an administrator can download it, like a backup
+
 ## 2.29.2
 
 **Behind the scenes** (nothing changes on screen)
