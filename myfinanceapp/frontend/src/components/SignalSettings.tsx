@@ -20,7 +20,14 @@ const toPayload = (f: Form) => ({
     .filter(Boolean),
 });
 
-const errorText = (e: any) => e?.response?.data?.detail || e?.message || "Unknown error";
+// Always text: FastAPI sends a list of problems for an invalid request, and
+// rendering that list would blank the page.
+const errorText = (e: any): string => {
+  const detail = e?.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return detail.map((d: any) => d?.msg ?? String(d)).join("; ");
+  return e?.message || "Unknown error";
+};
 
 export default function SignalSettings() {
   const toast = useToast();

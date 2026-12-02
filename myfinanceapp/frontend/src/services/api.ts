@@ -650,7 +650,10 @@ export const phoneAppAPI = {
   upload: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return api.post("/api/phone-app/upload", form, { timeout: 300000 });
+    return api.post("/api/phone-app/upload", form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 300000,
+    });
   },
 };
 

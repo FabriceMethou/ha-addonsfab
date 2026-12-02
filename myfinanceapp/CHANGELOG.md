@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.29.1
+
+**Fixed**
+- **Settings › Phone app › Upload a new version** left a blank page and did not upload the app. It now uploads it
+- An error from the server on the Phone app and Signal cards now shows as a message instead of a blank page
+
 ## 2.29.0
 
 **The phone app collects your payment notifications** (first step)
