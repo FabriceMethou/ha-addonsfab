@@ -133,6 +133,11 @@ export default function DashboardNewPage() {
     queryKey: ["monthly-investments-previous", prevStart, prevEnd],
     queryFn: async () => (await investmentsAPI.getMonthly({ start_date: prevStart, end_date: prevEnd })).data,
   });
+  const { data: yearly } = useQuery({
+    queryKey: ["investments-yearly-return"],
+    queryFn: async () => (await reportsAPI.getInvestmentsYearlyReturn()).data,
+    staleTime: 10 * 60 * 1000,
+  });
   const { data: holdings } = useQuery({
     queryKey: ["investment-holdings"],
     queryFn: async () => (await investmentsAPI.getHoldings()).data,
@@ -335,6 +340,14 @@ export default function DashboardNewPage() {
         <div className="flex-1 min-w-[220px]">
           <h2 id="inv-title" className="text-sm font-semibold text-foreground-muted mb-2">Investments</h2>
           <div className="text-3xl font-semibold tabular-nums text-foreground">{money(holdingRows.total)}</div>
+          {yearly?.yearly_return_pct != null && (
+            <>
+              <div className={`text-sm mt-1 ${yearly.yearly_return_pct >= 0 ? "text-success" : "text-error"}`}>
+                {yearly.yearly_return_pct >= 0 ? "Growing" : "Losing"} {Math.abs(yearly.yearly_return_pct).toLocaleString(undefined, { maximumFractionDigits: 1 })}% a year
+              </div>
+              <div className="text-xs text-foreground-subtle">Since {format(new Date(`${yearly.since}T00:00:00`), "MMMM yyyy")}, after what you put in yourself.</div>
+            </>
+          )}
           <Link to="/reports" className="inline-block mt-2 text-sm text-primary hover:underline">How they are doing →</Link>
         </div>
         <div className="flex-[3] min-w-[280px] flex flex-col">

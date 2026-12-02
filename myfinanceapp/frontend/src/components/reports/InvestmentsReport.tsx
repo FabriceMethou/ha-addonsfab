@@ -204,6 +204,24 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Money-weighted (XIRR): per year from one year on, else for the period. */}
+            <KPICard
+              title="Your yearly return"
+              value={
+                summary.yearly_return_pct != null
+                  ? `${pct(summary.yearly_return_pct)} a year`
+                  : summary.period_return_pct != null
+                    ? `${pct(summary.period_return_pct)} in this period`
+                    : "—"
+              }
+              subtitle={
+                summary.yearly_return_pct != null
+                  ? "What your money earned per year, whenever you put it in or took it out, dividends included"
+                  : "Less than a year: shown for the period, not per year (one good month would look like a huge yearly rate)"
+              }
+              icon={<TrendingUp size={24} className="text-violet-500" />}
+              iconColor="bg-violet-500"
+            />
             {sinceStart && (
               <KPICard
                 title="Total return since the start"
@@ -358,6 +376,9 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                       <TableHead className="text-right" title="Gain on the value at the start plus what was bought">
                         Gain %
                       </TableHead>
+                      <TableHead className="text-right" title="Money-weighted: what the money in this holding earned per year (from one year on)">
+                        Per year
+                      </TableHead>
                       <TableHead className="text-right" title="Share of the portfolio at the end of the period">
                         Weight
                       </TableHead>
@@ -386,6 +407,13 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                           className={`text-right whitespace-nowrap ${row.gain >= 0 ? "text-success" : "text-error"}`}
                         >
                           {pct(row.gain_pct)}
+                        </TableCell>
+                        <TableCell
+                          className={`text-right whitespace-nowrap ${
+                            row.yearly_return_pct == null ? "text-foreground-muted" : row.yearly_return_pct >= 0 ? "text-success" : "text-error"
+                          }`}
+                        >
+                          {pct(row.yearly_return_pct)}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap text-foreground-muted">
                           {pct(row.weight_pct, false)}

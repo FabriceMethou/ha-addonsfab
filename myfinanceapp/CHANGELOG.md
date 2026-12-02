@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.35.0
+
+**Your yearly return**
+- **Reports › Investments** now opens with **Your yearly return**: what your money earned per year, for example *+6.2 % a year*. It takes into account *when* you put money in or took it out, so a big purchase last month does not drag the figure down, and dividends count as money you got back
+- Each investment in the table has its own **Per year** figure
+- Over less than a year the figure is given **for the period** instead (*+3.0 % in this period*): one good month would otherwise look like a huge yearly rate
+- Fonds euros and other contracts with a statement value are counted at their statement value, as everywhere else
+- In the new look, the dashboard's Investments block says *Growing 6.2 % a year since March 2021*
+
 ## 2.34.0
 
 **Bills coming up**

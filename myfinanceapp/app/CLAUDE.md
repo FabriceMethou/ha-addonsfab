@@ -148,7 +148,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   with the `items` it would change). Used by the Data check on the Backup page
   and by `scripts/check_integrity.py`.
 - `portfolio.py` — what investments did and are worth, for the Investments
-  page, the dashboard and Reports. `price_refresh.py` — the daily price refresh
+  page, the dashboard and Reports. **Yearly return** (2.35.0): money-weighted
+  (`_xirr`, bisection) on the period's flows: the value at the start as put
+  in, buys in, sales and dividends out, the value at the end out; per year
+  only over a year or more (`_money_weighted`), else for the period.
+  `yearly_return_since_start` for the dashboard. `price_refresh.py` — the daily price refresh
   (`auto_refresh_prices`); `price_history` holds prices by date.
   `exchange_rates.py` — the daily ECB rates (`auto_refresh_rates`), through the
   same once-a-day check.

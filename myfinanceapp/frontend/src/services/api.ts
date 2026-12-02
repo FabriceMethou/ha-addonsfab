@@ -578,6 +578,9 @@ export interface ReportPeriodParams {
 
 export const reportsAPI = {
   /** What the portfolio did in a period. */
+  // Money-weighted return since the first investment.
+  getInvestmentsYearlyReturn: (ownerId?: number) =>
+    api.get("/api/reports/investments/yearly-return", { params: { owner_id: ownerId } }),
   getInvestments: (params: {
     start_date: string;
     end_date: string;

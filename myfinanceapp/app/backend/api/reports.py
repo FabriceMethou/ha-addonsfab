@@ -161,6 +161,13 @@ def investments_report(
     return portfolio.investment_report(db, start_date, end_date, owner_id, account_id)
 
 
+@router.get("/investments/yearly-return")
+def investments_yearly_return(owner_id: Optional[int] = None,
+                              current_user: User = Depends(get_current_user)):
+    """Money-weighted return since the first investment ("Growing 6.2% a year")."""
+    return portfolio.yearly_return_since_start(db, owner_id)
+
+
 @router.get("/where-money-went")
 def where_money_went(
     start_date: Optional[str] = None,

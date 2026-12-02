@@ -5,7 +5,7 @@ database it reads from.
 """
 import calendar
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 def _rows_total(db, where: str, params: list, start_date: Optional[str], end_date: Optional[str],
@@ -340,6 +340,52 @@ def _load_positions(db, owner_id: Optional[int], account_id: Optional[int]) -> L
     return positions
 
 
+def _xirr(flows: List[Tuple[str, float]]) -> Optional[float]:
+    """The yearly rate r that makes the flows add up to nothing:
+    sum(amount / (1 + r) ** (years since the first flow)) = 0.
+
+    Money put in is negative, money taken out (and the value at the end)
+    positive. None when there is nothing to solve: no money in, or none out.
+    Solved by bisection, which cannot jump past the answer as Newton can.
+    """
+    flows = [(date.fromisoformat(when), amount) for when, amount in flows if abs(amount) > 1e-9]
+    if not any(a < 0 for _, a in flows) or not any(a > 0 for _, a in flows):
+        return None
+    first = min(when for when, _ in flows)
+    timed = [((when - first).days / 365.0, amount) for when, amount in flows]
+
+    def npv(rate: float) -> float:
+        return sum(amount / (1 + rate) ** years for years, amount in timed)
+
+    low, high = -0.9999, 1.0
+    while npv(high) > 0 and high < 1e6:     # a fast-growing portfolio
+        high *= 2
+    if npv(low) * npv(high) > 0:
+        return None
+    for _ in range(200):
+        mid = (low + high) / 2
+        if npv(low) * npv(mid) <= 0:
+            high = mid
+        else:
+            low = mid
+    return (low + high) / 2
+
+
+def _money_weighted(flows: List[Tuple[str, float]], end: str) -> Dict[str, Optional[float]]:
+    """The money-weighted return of flows ending on `end`, in percent: per year
+    (only over a year or more, as one good month would read as a huge yearly
+    rate) and over the whole span."""
+    rate = _xirr(flows)
+    if rate is None:
+        return {'yearly_return_pct': None, 'period_return_pct': None}
+    started = min(when for when, amount in flows if abs(amount) > 1e-9)
+    years = (date.fromisoformat(end) - date.fromisoformat(started)).days / 365.0
+    return {
+        'yearly_return_pct': round(rate * 100, 2) if years >= 1 else None,
+        'period_return_pct': round(((1 + rate) ** years - 1) * 100, 2),
+    }
+
+
 def _pct(part: float, whole: float) -> Optional[float]:
     """part as a percentage of whole, to 2 decimals; None when there is no whole."""
     return round(part / whole * 100, 2) if whole and whole > 0 else None
@@ -367,6 +413,7 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
     dividends_by_month: Dict[str, float] = {}
     allocation: Dict[str, Dict[str, Any]] = {}
     fees_and_tax = realised = 0.0
+    all_flows: List[Tuple[str, float]] = []
 
     for position in positions:
         info = position.row
@@ -374,6 +421,9 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
         start_value = to_display(position.value_on(day_before), currency)
         end_value = to_display(position.value_on(end_date), currency)
         bought = sold = income = 0.0
+        # For the money-weighted return: what was held at the start counts as
+        # put in that day, the value at the end as taken out.
+        flows: List[Tuple[str, float]] = [(day_before, -start_value)] if start_value else []
 
         for trade in position.trades:
             when = trade['transaction_date']
@@ -384,11 +434,14 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             fees_and_tax += costs
             if trade['transaction_type'] == 'buy':
                 bought += total + costs
+                flows.append((when, -(total + costs)))
             elif trade['transaction_type'] == 'sell':
                 sold += total - costs
+                flows.append((when, total - costs))
                 realised += to_display(trade['gain'], trade['gain_currency'])
             elif trade['transaction_type'] == 'dividend':
                 income += total
+                flows.append((when, total))
                 month = when[:7]
                 dividends_by_month[month] = dividends_by_month.get(month, 0.0) + total
 
@@ -407,6 +460,9 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
 
         if not (start_value or end_value or bought or sold or income):
             continue
+        if end_value:
+            flows.append((end_date, end_value))
+        all_flows.extend(flows)
 
         rows.append({
             'holding_id': info['id'],
@@ -423,6 +479,7 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             # On what was at stake: the value at the start plus what was bought.
             'gain_pct': _pct(end_value - start_value - bought + sold + income,
                              start_value + bought),
+            **_money_weighted(flows, end_date),
         })
 
         if end_value > 0:
@@ -474,6 +531,8 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             'market_gain_pct': _pct(market_gain, start_total + bought_total),
             'dividend_yield_pct': _pct(dividends, average_value),
             'fees_pct': _pct(fees_and_tax, bought_total),
+            # Money-weighted (XIRR): what the money earned, whenever it went in.
+            **_money_weighted(all_flows, end_date),
         },
         'holdings': rows,
         'series': [{**point, 'value': round(point['value'], 2),
@@ -482,3 +541,21 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
                                for month, amount in sorted(dividends_by_month.items())],
         'allocation': sorted(allocation.values(), key=lambda kind: kind['total'], reverse=True),
     }
+
+
+def yearly_return_since_start(db, owner_id: Optional[int] = None) -> Dict[str, Any]:
+    """The money-weighted return since the first investment, to today (for the
+    dashboard: "Growing 6.2% a year")."""
+    first = None
+    for position in _load_positions(db, owner_id, None):
+        dates = [t['transaction_date'] for t in position.trades]
+        if isinstance(position, _LedgerAccount) and position.opening_date and position.opening_balance:
+            dates.append(position.opening_date)
+        if dates:
+            first = min([first] + dates) if first else min(dates)
+    if not first:
+        return {'since': None, 'yearly_return_pct': None, 'period_return_pct': None}
+    report = investment_report(db, first, date.today().isoformat(), owner_id)
+    return {'since': first,
+            'yearly_return_pct': report['summary']['yearly_return_pct'],
+            'period_return_pct': report['summary']['period_return_pct']}
