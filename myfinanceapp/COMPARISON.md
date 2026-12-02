@@ -161,41 +161,50 @@ Out of scope by `CLAUDE.md`: local-first or offline sync, iOS/desktop clients, a
 - **Dependencies:** Dependabot now covers this add-on; the base-image pin and why.
 - **Design:** a pointer to a `DESIGN.md` (tokens, no hard-coded colours, `EmptyState`, chart library choice) if you want one, as Actual keeps.
 
-## Roadmap to par (parked on 2026-12-01, not started)
+## Roadmap to par (agreed on 2026-12-02, not started)
 
-The user asked to save this roadmap and explore the design phase first. Each step waits for a go and ships as its own release.
+Each step waits for the user's go and ships as its own release. Proposed order:
 
-- **Phase 0, maintenance:**
-  - Dependabot for this add-on's pip and npm packages.
-  - Remove `apprise` and `@tremor`.
-  - Bundle the Inter font.
-  - "Download all my data" using `export_to_json`.
-- **Phase 1, agreed work built on rules:**
-  - Categorization rules.
-  - Wallet notifications become lines "To review", with "add automatically" as a rule.
-  - REWE receipts.
-  - A read-only "upcoming bills" card.
-- **Phase 2, investments:**
-  - Yearly return (XIRR).
-  - MSCI World comparison (TWR).
-  - Breakdown by country and sector.
-  - Dividends expected over 12 months.
-  - Target allocation and rebalancing hint.
-  - Trade Republic trade import.
-- **Phase 3, assets:**
-  - House, car, gold and private-loan accounts valued by a statement.
-  - Shared accounts at 50/50. ⚠ Needs a table rebuild.
-- **Phase 4, API:**
-  - Read-only script keys.
-  - A read-only MCP server. ⚠ Privacy decision.
-  - Events on Signal.
-- **Phase 5, design and engineering:**
-  - Design pass (being explored first).
-  - Python stack upgrade.
-  - Split large files, add `DESIGN.md`, run e2e in CI.
-  - Settle the supported processor types.
+1. **Maintenance:**
+   - Dependabot for this add-on (pip and npm).
+   - Remove `apprise` and `@tremor`.
+   - Bundle the Inter font.
+2. **"Download all my data"** (all entities, open format; `export_to_json`).
+3. **Python stack upgrade:** FastAPI, Pydantic and pandas to current versions; unpin the Alpine base.
+4. **New look,** one release, Classic the default (see Design decisions).
+5. **Categorization rules:** "REWE → Groceries", applied on import, capture and entry.
+6. **Wallet payments become lines "To check"** (agreed in `CLAUDE.md`), with "add automatically" as a rule.
+7. **REWE receipts from Gmail** (agreed in `CLAUDE.md`).
+8. **Upcoming bills,** read-only, from what `predictions.py` detects.
+9. **Yearly return** (XIRR), per holding and in total, respecting statement values.
+10. **Where the money is invested,** by country and sector.
+11. **Dividends expected over the next 12 months.**
+12. **More kinds of assets:** house, car, gold and private-loan accounts valued by a statement; accounts shared 50/50. ⚠ Needs an agreed table-rebuild migration.
+**Taken out on 2026-12-02:** read-only keys, MCP and a local AI assistant. The user will treat it as a separate side project.
+
+**Dropped by the user on 2026-12-02:** MSCI World comparison, rebalancing hint, Trade Republic trade import.
+
+**Not decided:** splitting the large files and running the browser tests in CI; settling the supported processor types.
 
 Not chased on purpose (ruled out by `CLAUDE.md`): local-first sync, iOS or desktop apps, a code core shared with the phone app.
+
+### Design decisions (agreed on 2026-12-02)
+
+- **Mockup approved:** https://claude.ai/artifact/4a4WjKgaCohs9ZSjZCWDVQ (Dashboard, Transactions, Add a line, Settings › Appearance).
+- **Look:**
+  - Calm glass at "medium": frosted cards with blur, soft blue, violet and teal glows behind, a thin top highlight.
+  - Semi-bold type at most; softened text and accent colours.
+  - Smooth chart curves with fading fills; thin rounded bars with gradients.
+  - No glow behind each figure and no hover wiggle.
+  - Exact colour values are in the mockup's `palette()` / `SOFT` (light and dark).
+- **Old and new side by side:** Settings › Appearance › Look: **New look / Classic**, chosen per user and saved with the account. The classic UI stays fully usable; switching is one click and changes nothing in the data.
+- **Theme** (new look only): Same as my device / Light / Dark.
+- **One release** for the whole new look, not page by page.
+- **Narrow screens are in scope:** the website is also used on phones until the phone app is ready.
+- **No app-wide person switcher.** Each page keeps its own "whose money" filter.
+- **Default:** Classic. Each person switches to the new look when they want to.
+- **Classic is kept** until the user and their wife have reviewed the new look; the user will say when it can go.
+- **Parts that depend on future features** (payments to check, bills, yearly return, search, category suggestion) are hidden in the first release, and each appears when its feature is built.
 
 ## Open questions for me
 
