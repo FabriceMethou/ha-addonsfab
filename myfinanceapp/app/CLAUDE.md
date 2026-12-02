@@ -46,9 +46,12 @@ Come back to these once the current clean-up is finished; ask before starting.
     lines (±5 days). **Reviewing on the phone too** (agreed): the key may
     then also confirm/categorise To-review lines, nothing more. Phone key
     write paths are listed in `get_current_user` (`PHONE_CAPTURE_PATH`).
-  - **REWE eBon**: the server reads Gmail over IMAP (app password); the
-    receipt is a text PDF attached to the mail (date, SUMME, payment,
-    items). Attach it to the matching Wallet line, or create the line.
+  - **REWE eBon: on hold** (2026-12-02). The Wallet notifications give the
+    amount and shop, and the user wants no item details and never pays cash
+    at REWE. If it comes back: the server reads Gmail over IMAP (app password
+    in the add-on options); the receipt is a text PDF attached to the mail
+    (date, SUMME, payment, items); attach it to the matching line, never
+    change an amount.
 
 ## Working on this repository
 

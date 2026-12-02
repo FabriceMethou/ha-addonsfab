@@ -163,7 +163,7 @@ Out of scope by `CLAUDE.md`: local-first or offline sync, iOS/desktop clients, a
 
 ## Roadmap to par (agreed on 2026-12-02)
 
-**Done:** steps 1 to 5 and 8 to 11 (2.29.2 to 2.37.0). **Waiting on the user:** step 6 (real Wallet notifications and the card-to-account mapping) and step 7 (a sample eBon). **Dropped:** step 12.
+**Done:** steps 1 to 5 and 8 to 11 (2.29.2 to 2.37.0). **Waiting on the user:** step 6 (real Wallet notifications and the card-to-account mapping). **On hold:** step 7. **Dropped:** step 12.
 
 Each step waits for the user's go and ships as its own release. Proposed order:
 
@@ -176,7 +176,7 @@ Each step waits for the user's go and ships as its own release. Proposed order:
 4. **New look,** one release, Classic the default (see Design decisions).
 5. **Categorization rules:** "REWE → Groceries", applied on import, capture and entry.
 6. **Wallet payments become lines "To check"** (agreed in `CLAUDE.md`), with "add automatically" as a rule.
-7. **REWE receipts from Gmail** (agreed in `CLAUDE.md`).
+7. ~~REWE receipts from Gmail~~: **on hold since 2026-12-02**. The phone notifications give the amount and shop; no item details are wanted, and REWE is never paid in cash.
 8. **Upcoming bills,** read-only, from what `predictions.py` detects.
 9. **Yearly return** (XIRR), per holding and in total, respecting statement values.
 10. **Where the money is invested,** by country and sector.
