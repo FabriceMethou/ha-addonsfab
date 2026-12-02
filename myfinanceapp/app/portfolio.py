@@ -288,7 +288,7 @@ class _LedgerAccount(_Position):
 def _load_positions(db, owner_id: Optional[int], account_id: Optional[int]) -> List[_Position]:
     query = """
         SELECT h.id, h.current_price, h.statement_value, h.statement_date,
-               s.symbol, s.name, s.investment_type,
+               s.symbol, s.name, s.investment_type, s.country, s.sector,
                COALESCE(h.currency, s.currency) AS currency
           FROM investment_holdings h
           JOIN securities s ON s.id = h.security_id
@@ -414,6 +414,16 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
     allocation: Dict[str, Dict[str, Any]] = {}
     fees_and_tax = realised = 0.0
     all_flows: List[Tuple[str, float]] = []
+    # Where the money is (2.36.0): by the region and sector set on each
+    # security; one spelling per group, whatever the capitals.
+    by_country: Dict[str, Dict[str, Any]] = {}
+    by_sector: Dict[str, Dict[str, Any]] = {}
+
+    def add_to(groups: Dict[str, Dict[str, Any]], label: Optional[str], value: float) -> None:
+        name = (label or '').strip()
+        key = name.lower() or '\0'
+        group = groups.setdefault(key, {'name': name or None, 'total': 0.0})
+        group['total'] += value
 
     for position in positions:
         info = position.row
@@ -483,6 +493,8 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
         })
 
         if end_value > 0:
+            add_to(by_country, info.get('country'), end_value)
+            add_to(by_sector, info.get('sector'), end_value)
             kind = allocation.setdefault(info['investment_type'] or 'other',
                                          {'category': info['investment_type'] or 'other',
                                           'total': 0.0, 'subcategories': []})
@@ -540,7 +552,18 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
         'dividends_by_month': [{'month': month, 'amount': round(amount, 2)}
                                for month, amount in sorted(dividends_by_month.items())],
         'allocation': sorted(allocation.values(), key=lambda kind: kind['total'], reverse=True),
+        # None as the name: not set on the security (or an account with no
+        # holdings, such as a gold account).
+        'by_country': _shares(by_country, end_total),
+        'by_sector': _shares(by_sector, end_total),
     }
+
+
+def _shares(groups: Dict[str, Dict[str, Any]], whole: float) -> List[Dict[str, Any]]:
+    rows = [{'name': g['name'], 'total': round(g['total'], 2), 'percent': _pct(g['total'], whole)}
+            for g in groups.values()]
+    # Largest first; "not set" last whatever its size.
+    return sorted(rows, key=lambda row: (row['name'] is None, -row['total']))
 
 
 def yearly_return_since_start(db, owner_id: Optional[int] = None) -> Dict[str, Any]:

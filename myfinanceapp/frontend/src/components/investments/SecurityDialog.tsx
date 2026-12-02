@@ -156,20 +156,29 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="securitySector">Sector (Optional)</Label>
+                <Label htmlFor="securitySector">Sector (optional)</Label>
                 <Input
                   id="securitySector"
+                  list="security-sectors"
                   value={securityForm.sector}
                   onChange={(e) =>
                     setSecurityForm({ ...securityForm, sector: e.target.value })
                   }
-                  placeholder="e.g., Technology, Finance"
+                  placeholder="e.g. Technology, Health, Diversified"
                 />
+                <datalist id="security-sectors">
+                  {["Diversified", "Technology", "Health", "Finance", "Energy", "Industry",
+                    "Consumer", "Real estate", "Government bonds", "Gold"].map((v) => <option key={v} value={v} />)}
+                </datalist>
+                <p className="text-xs text-foreground-muted">
+                  Used in Reports › Investments. For a fund covering everything: Diversified.
+                </p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="securityCountry">Country (Optional)</Label>
+                <Label htmlFor="securityCountry">Region or country (optional)</Label>
                 <Input
                   id="securityCountry"
+                  list="security-regions"
                   value={securityForm.country}
                   onChange={(e) =>
                     setSecurityForm({
@@ -177,8 +186,15 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                       country: e.target.value,
                     })
                   }
-                  placeholder="e.g., United States, Germany"
+                  placeholder="e.g. World, Europe, France"
                 />
+                <datalist id="security-regions">
+                  {["World", "Europe", "United States", "Emerging markets", "Asia", "France",
+                    "Germany", "Sweden", "Denmark"].map((v) => <option key={v} value={v} />)}
+                </datalist>
+                <p className="text-xs text-foreground-muted">
+                  Where it invests. For a fund, its main region, not where the fund is registered.
+                </p>
               </div>
             </div>
 

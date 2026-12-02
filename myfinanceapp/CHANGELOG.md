@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.36.0
+
+**Where your money is invested**
+- **Reports › Investments** shows two new cards: **By region** (World, Europe, France…) and **By sector** (Diversified, Technology…), with what each holds and its share
+- They use the *region or country* and the *sector* of each investment. Set them on the **Holdings** page, in the window of each security: the fields now say what to write, and suggest common answers so the same region is always written the same way
+- What has nothing set yet shows as *Region not set* / *Sector not set*, with a link to where to fill it in
+
 ## 2.35.0
 
 **Your yearly return**

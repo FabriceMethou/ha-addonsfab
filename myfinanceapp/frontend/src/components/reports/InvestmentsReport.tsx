@@ -1,5 +1,6 @@
 // Reports › Investments: what the portfolio did in a period. The figures add up:
 // end value = start value + net contributed + market gain.
+import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO, startOfYear, subMonths } from "date-fns";
@@ -426,6 +427,24 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
             )}
           </Card>
 
+          {/* Where the money is: by region and by sector (2.36.0) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Breakdown
+              title="By region"
+              rows={data.by_country || []}
+              money={money}
+              notSet="Region not set"
+              hint="The region or country set on each investment. For a fund, the main region it invests in."
+            />
+            <Breakdown
+              title="By sector"
+              rows={data.by_sector || []}
+              money={money}
+              notSet="Sector not set"
+              hint="The sector set on each investment. For a fund covering everything, Diversified."
+            />
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
               <h3 className="text-lg font-semibold text-foreground mb-4">
@@ -465,5 +484,54 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
         </>
       )}
     </div>
+  );
+}
+
+
+/** Ranked bars of where the money is, "not set" last with where to set it. */
+function Breakdown({
+  title, rows, money, notSet, hint,
+}: {
+  title: string;
+  rows: { name: string | null; total: number; percent: number | null }[];
+  money: (value: number) => string;
+  notSet: string;
+  hint: string;
+}) {
+  const top = rows.reduce((max, row) => Math.max(max, row.total), 0);
+  const missing = rows.find((row) => row.name === null);
+  return (
+    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+      <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+      <p className="text-sm text-foreground-muted mb-4">{hint}</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-foreground-muted">Nothing held at the end of this period.</p>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {rows.map((row) => (
+            <div key={row.name ?? "-"} className="grid items-center gap-3 text-sm"
+                 style={{ gridTemplateColumns: "minmax(90px, 160px) minmax(0, 1fr) auto" }}>
+              <span className={`truncate ${row.name ? "text-foreground" : "text-foreground-muted italic"}`}>
+                {row.name ?? notSet}
+              </span>
+              <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
+                <div className={`h-full rounded-full bg-gradient-to-r ${row.name ? "from-primary/30 to-primary" : "from-foreground-subtle/20 to-foreground-subtle/50"}`}
+                     style={{ width: `${top > 0 ? Math.max(2, (row.total / top) * 100) : 0}%` }} />
+              </div>
+              <span className="tabular-nums text-right text-foreground whitespace-nowrap">
+                {money(row.total)}{row.percent != null ? ` · ${Math.round(row.percent)}%` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {missing && (
+        <p className="text-xs text-foreground-subtle mt-4">
+          {money(missing.total)} has no {title === "By region" ? "region" : "sector"} yet: set it on the{" "}
+          <Link to="/investments" className="text-primary hover:underline">Holdings</Link> page,
+          in each security&apos;s window (Securities tab).
+        </p>
+      )}
+    </Card>
   );
 }
