@@ -1,14 +1,12 @@
 
 name: "Finance Tracker"
 description: "Personal finance management with transaction tracking and reporting (React + FastAPI)"
-version: "2.30.0"
+version: "2.31.0"
 slug: "myfinanceapp"
 init: false
 arch:
   - amd64
   - aarch64
-  - armv7
-  - armhf
 
 startup: services
 ports:

@@ -88,7 +88,7 @@ def update_type(
     current_user: User = Depends(get_current_user)
 ):
     """Update transaction type"""
-    update_data = type_data.dict(exclude_unset=True)
+    update_data = type_data.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -173,7 +173,7 @@ def update_subtype(
     current_user: User = Depends(get_current_user)
 ):
     """Update transaction subtype"""
-    update_data = subtype_data.dict(exclude_unset=True)
+    update_data = subtype_data.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

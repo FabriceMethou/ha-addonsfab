@@ -275,7 +275,7 @@ def update_debt_payment(payment_id: int, changes: DebtPaymentUpdate,
                         current_user: User = Depends(get_current_user)):
     """Correct a payment: its ledger rows and the loan balance change together."""
     try:
-        result = db.update_debt_payment(payment_id, changes.dict(exclude_unset=True))
+        result = db.update_debt_payment(payment_id, changes.model_dump(exclude_unset=True))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if result is None:

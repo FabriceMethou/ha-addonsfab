@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.31.0
+
+**Behind the scenes** (nothing changes on screen)
+- The app now runs on current versions of everything it is built with (Python 3.14 and the libraries around it), instead of versions from 2023. This keeps it secure and lets future features use what is new
+- Four parts that were installed but never used were removed, so the add-on is smaller
+- The add-on now installs on 64-bit machines only (PC, Intel/AMD mini PC, 64-bit Raspberry Pi). Home Assistant no longer provides the base for 32-bit ones; your server is not affected
+
 ## 2.30.0
 
 **Download all your data**

@@ -5,6 +5,7 @@ Main application file with JWT authentication
 import sys, os
 import logging
 import threading
+from contextlib import asynccontextmanager
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(PROJECT_ROOT)
@@ -45,10 +46,19 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 30
 _docs_url = "/docs" if os.getenv("ENVIRONMENT", "production") != "production" else None
 _redoc_url = "/redoc" if os.getenv("ENVIRONMENT", "production") != "production" else None
 
+@asynccontextmanager
+async def lifespan(_app):
+    # FastAPI deprecated @app.on_event; the two hooks are defined further down.
+    await startup_event()
+    yield
+    await shutdown_event()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.30.0",
+    version="2.31.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -115,9 +125,8 @@ def health_check():
         "database": "connected"
     }
 
-@app.on_event("startup")
 async def startup_event():
-    """Run on application startup"""
+    """Run on application startup (from `lifespan`, above)"""
     import asyncio
 
     # Run auto backup in a background thread so it doesn't block the event loop.
@@ -132,7 +141,7 @@ async def startup_event():
             except Exception as e:
                 logger.warning("Auto backup failed: %s", e)
 
-        asyncio.get_event_loop().run_in_executor(None, _do_backup)
+        asyncio.get_running_loop().run_in_executor(None, _do_backup)
 
     # Keep prices current, and with them the price history.
     threading.Thread(target=price_refresh.run_forever,
@@ -145,7 +154,6 @@ async def startup_event():
     threading.Thread(target=budget_alerts.run_forever, args=(lazy_db,),
                      daemon=True, name="budget-alerts").start()
 
-@app.on_event("shutdown")
 async def shutdown_event():
-    """Run on application shutdown"""
+    """Run on application shutdown (from `lifespan`, above)"""
     logger.info("Shutting down Finance Tracker API...")

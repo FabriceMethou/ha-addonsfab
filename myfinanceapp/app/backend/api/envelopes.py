@@ -83,7 +83,7 @@ def reactivate_envelope(envelope_id: int, current_user: User = Depends(get_curre
 @router.put("/{envelope_id}")
 def update_envelope(envelope_id: int, envelope: EnvelopeUpdate, current_user: User = Depends(get_current_user)):
     """Update envelope"""
-    success = db.update_envelope(envelope_id, envelope.dict(exclude_unset=True))
+    success = db.update_envelope(envelope_id, envelope.model_dump(exclude_unset=True))
     if not success:
         raise HTTPException(status_code=400, detail="Failed to update envelope")
     return {"message": "Envelope updated"}

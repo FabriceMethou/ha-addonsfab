@@ -99,7 +99,7 @@ def create_currency(currency: CurrencyCreate, current_user: User = Depends(get_c
 def update_currency(code: str, currency: CurrencyUpdate, current_user: User = Depends(get_current_user)):
     """Update currency"""
     # Convert is_active boolean to integer for database
-    update_data = currency.dict(exclude_unset=True)
+    update_data = currency.model_dump(exclude_unset=True)
     if 'is_active' in update_data:
         update_data['is_active'] = 1 if update_data['is_active'] else 0
         # An inactive currency has no rate: its accounts would count 1:1.

@@ -156,7 +156,7 @@ def update_account(
         )
 
     # Update fields
-    update_data = account.dict(exclude_unset=True)
+    update_data = account.model_dump(exclude_unset=True)
     if 'name' in update_data:
         update_data['name'] = update_data['name'].strip() if update_data['name'] else ''
         if not update_data['name']:

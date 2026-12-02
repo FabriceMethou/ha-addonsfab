@@ -11,11 +11,12 @@ updates:
       mylife360-backend:
         patterns: ["*"]
 
-  # MyFinance: one grouped pull request a week for minor and patch updates.
-  # Major versions are held back until the planned library upgrade (roadmap
-  # step 3 in myfinanceapp/COMPARISON.md); remove the `ignore` blocks then. CI runs
-  # pytest on Python 3.12, but the add-on image builds on Alpine 3.21 and takes
-  # pandas, scikit-learn, joblib and pillow from Alpine, not from these pins.
+  # MyFinance: one grouped pull request a week for minor and patch updates;
+  # a backend major version comes on its own. Frontend majors (React, Vite,
+  # Tailwind…) are held back until the new look has shipped (roadmap step 4 in
+  # myfinanceapp/COMPARISON.md); remove the npm `ignore` block then. The add-on
+  # image takes pandas, numpy, scikit-learn and joblib from Alpine 3.24, not
+  # from these pins: pandas, numpy and joblib stay pinned to Alpine's versions.
   - package-ecosystem: pip
     directory: /myfinanceapp/app/backend
     schedule:
@@ -25,7 +26,12 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      - dependency-name: "*"
+      # Alpine's versions (see app/backend/requirements.txt), and dateutil 2.x,
+      # which Alpine's pandas depends on.
+      - dependency-name: "pandas"
+      - dependency-name: "numpy"
+      - dependency-name: "joblib"
+      - dependency-name: "python-dateutil"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm

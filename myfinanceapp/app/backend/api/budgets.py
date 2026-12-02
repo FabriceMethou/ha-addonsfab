@@ -126,7 +126,7 @@ def update_budget(
     current_user: User = Depends(get_current_user)
 ):
     """Update budget"""
-    update_data = budget.dict(exclude_unset=True)
+    update_data = budget.model_dump(exclude_unset=True)
 
     if update_data:
         success = db.update_budget(budget_id, update_data)

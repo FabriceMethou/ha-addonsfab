@@ -903,7 +903,7 @@ def save_import_profile(
 ):
     """Remember a bank's column layout so the next import needs no setup."""
     try:
-        profile_id = db.save_import_profile(profile.dict())
+        profile_id = db.save_import_profile(profile.model_dump())
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"message": "Import profile saved", "profile": db.get_import_profile(profile_id)}

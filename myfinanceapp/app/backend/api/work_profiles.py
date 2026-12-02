@@ -83,7 +83,7 @@ def create_or_update_work_profile(
     current_user: User = Depends(get_current_user)
 ):
     """Create or update work profile"""
-    profile_data = profile.dict()
+    profile_data = profile.model_dump()
     if profile_data['salary_source'] == 'manual' and not profile_data.get('monthly_salary'):
         raise HTTPException(status_code=400, detail="Enter the monthly salary, or take it from your salary lines")
 
@@ -109,7 +109,7 @@ def update_work_profile(
         raise HTTPException(status_code=404, detail="Work profile not found")
 
     # Merge updates with existing data
-    updates = profile.dict(exclude_unset=True)
+    updates = profile.model_dump(exclude_unset=True)
     profile_data = {**existing, **updates, 'owner_id': owner_id}
 
     # The typed rate; from the salary lines it is worked out on every read.

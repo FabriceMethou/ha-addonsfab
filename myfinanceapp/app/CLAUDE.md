@@ -84,16 +84,16 @@ Come back to these once the current clean-up is finished; ask before starting.
 A docs-only change needs no version bump.
 
 **CI** (`.github/workflows/ci.yml`) runs on every push to `main`: pytest on
-Python 3.12, `tsc --noEmit`, `npm run lint`, `npm run build`, and a check that
+Python 3.14, `tsc --noEmit`, `npm run lint`, `npm run build`, and a check that
 no database, dump, model, virtualenv or `.pyc` is tracked. `.githooks/pre-commit`
 (active through `core.hooksPath`) refuses staged SQLite files by their header.
 
 ## Commands
 
 ```bash
-# Backend tests, from app/. Python 3.12: pandas 2.1.3 does not build on 3.14.
+# Backend tests, from app/. Python 3.14, as the add-on image (Alpine 3.24).
 # There is no .venv-dev; make a throwaway one outside the repo ($VENV):
-#   uv venv --python 3.12 $VENV && uv pip install -p $VENV/bin/python -r ../requirements-dev.txt
+#   uv venv --python 3.14 $VENV && uv pip install -p $VENV/bin/python -r ../requirements-dev.txt
 PYTHONDONTWRITEBYTECODE=1 JWT_SECRET_KEY=test PYTHONPATH=$PWD \
   $VENV/bin/python -m pytest -p no:cacheprovider tests/ -q
 
@@ -117,7 +117,11 @@ applies the migrations.
 `WEBDAV_PASSWORD`, `YAHOO_PROXY_PREFIX`, `PRICE_UPDATE_DELAY_SECONDS`. The
 frontend calls the same origin (`VITE_API_URL` is empty).
 
-**The add-on:** `../Dockerfile` builds the frontend, then the HA base image.
+**The add-on:** `../Dockerfile` builds the frontend (Node 22), then the HA base
+image: Alpine 3.24, Python 3.14, amd64 and aarch64 only (Home Assistant no
+longer publishes armv7/armhf bases). pandas, numpy, scikit-learn and joblib
+come from Alpine's packages, the rest from pip; a new requirement must have a
+musllinux wheel for Python 3.14 on both, since nothing compiles there.
 `../run.sh` prepares `/data/myfinanceapp` and a JWT secret; supervisord runs
 nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 127.0.0.1:8000, rate limit on sign-in routes, Content-Security-Policy).

@@ -295,7 +295,7 @@ def update_security(
     current_user: User = Depends(get_current_user)
 ):
     """Update security information"""
-    update_data = security.dict(exclude_unset=True)
+    update_data = security.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields to update")
     
@@ -434,7 +434,7 @@ def update_holding(
     current_user: User = Depends(get_current_user)
 ):
     """Update investment holding"""
-    update_data = holding.dict(exclude_unset=True)
+    update_data = holding.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields to update")
 

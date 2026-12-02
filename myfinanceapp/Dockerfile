@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1.4
 
 # Base image for the final Home Assistant add-on (overridden per-arch by build.yaml).
-# Pinned to Alpine 3.21 (Python 3.12) — newer bases ship Python 3.14, for which the
-# pinned pydantic-core==2.14.6 has no wheel and fails to compile.
-ARG BUILD_FROM="ghcr.io/home-assistant/amd64-base:3.21"
+# Alpine 3.24 (Python 3.14), as traccar-backend. Home Assistant publishes it for
+# amd64 and aarch64 only. pandas, numpy, scikit-learn and joblib come from
+# Alpine's packages; every other requirement has a musllinux wheel for 3.14.
+ARG BUILD_FROM="ghcr.io/home-assistant/amd64-base:3.24"
 
 #
 # Stage 1: Build the React frontend
 #
-FROM node:20-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 WORKDIR /frontend
 
@@ -46,7 +47,6 @@ RUN apk add --no-cache \
     py3-joblib \
     py3-numpy \
     py3-pandas \
-    py3-pillow \
     py3-scikit-learn \
     py3-scipy \
     libffi \
@@ -61,7 +61,7 @@ RUN apk add --no-cache --virtual .build-deps \
     python3-dev \
     libffi-dev \
     openssl-dev \
-    && sed -E '/^(pandas|scikit-learn|joblib|pillow)==/d' /tmp/requirements.txt > /tmp/requirements.pip.txt \
+    && sed -E '/^(pandas|numpy|scikit-learn|joblib)==/d' /tmp/requirements.txt > /tmp/requirements.pip.txt \
     && PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install --no-cache-dir -r /tmp/requirements.pip.txt \
     && apk del .build-deps
 
@@ -90,9 +90,9 @@ CMD [ "/run.sh" ]
 LABEL \
     io.hass.name="Finance Tracker" \
     io.hass.description="Personal finance management with transaction tracking and reporting" \
-    io.hass.arch="armhf|armv7|aarch64|amd64|i386" \
+    io.hass.arch="aarch64|amd64" \
     io.hass.type="addon" \
-    io.hass.version="2.30.0" \
+    io.hass.version="2.31.0" \
     maintainer="Fabrice Methou" \
     org.opencontainers.image.title="Finance Tracker" \
     org.opencontainers.image.description="Personal finance management application with React frontend and FastAPI backend" \

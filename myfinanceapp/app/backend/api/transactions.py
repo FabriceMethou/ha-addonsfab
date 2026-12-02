@@ -528,7 +528,7 @@ def update_transaction(
         )
 
     # Update fields
-    update_data = transaction.dict(exclude_unset=True)
+    update_data = transaction.model_dump(exclude_unset=True)
     # A line keeps its own subcategory; it cannot be moved into one of the app's.
     new_subtype = update_data.get('subtype_id')
     if (new_subtype and new_subtype != existing.get('subtype_id')
@@ -632,7 +632,7 @@ def make_refund(transaction_id: int, body: MakeRefund,
     existing = db.get_transaction(transaction_id)
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
-    parts = ([p.dict() for p in body.parts] if body.parts
+    parts = ([p.model_dump() for p in body.parts] if body.parts
              else [{'expense_id': body.expense_id, 'amount': existing['amount']}]
              if body.expense_id else [])
     try:
