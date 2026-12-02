@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.29.2
+
+**Behind the scenes** (nothing changes on screen)
+- The app's lettering now comes from your own server. Opening a page no longer contacts Google
+- A part that was installed but never used was removed, so the add-on is a little smaller
+- Updates to the parts the app is built with are now proposed automatically every week, so they no longer fall years behind
+
 ## 2.29.1
 
 **Fixed**

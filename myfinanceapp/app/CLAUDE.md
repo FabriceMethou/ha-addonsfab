@@ -156,8 +156,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `auth.py` — users, passwords, MFA, lockout, phone keys (see below).
 - `utils.py` — `income_and_expense(category, amount)`, through which **every**
   income/expense total goes.
-- `alerts.py` sends budget alerts by SMTP only (apprise is installed but
-  unused), and nothing schedules it: `POST /api/alerts/check` runs the checks.
+- `alerts.py` sends budget alerts by SMTP only (apprise was removed in
+  2.29.2), and nothing schedules it: `POST /api/alerts/check` runs the checks.
 - `scripts/` — `check_integrity.py` (run on a copy before an upgrade:
   `--db` on a backup copy), `recalculate_balances.py [--dry-run]`, and repairs
   that report only unless `--apply` (`fix_dividend_totals.py`,

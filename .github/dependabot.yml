@@ -11,6 +11,35 @@ updates:
       mylife360-backend:
         patterns: ["*"]
 
+  # MyFinance: one grouped pull request a week for minor and patch updates.
+  # Major versions are held back until the planned library upgrade (roadmap
+  # step 3 in myfinanceapp/COMPARISON.md); remove the `ignore` blocks then. CI runs
+  # pytest on Python 3.12, but the add-on image builds on Alpine 3.21 and takes
+  # pandas, scikit-learn, joblib and pillow from Alpine, not from these pins.
+  - package-ecosystem: pip
+    directory: /myfinanceapp/app/backend
+    schedule:
+      interval: weekly
+    groups:
+      myfinance-backend:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /myfinanceapp/frontend
+    schedule:
+      interval: weekly
+    groups:
+      myfinance-frontend:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
