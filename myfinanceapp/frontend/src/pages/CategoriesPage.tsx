@@ -54,6 +54,7 @@ import {
 import { categoriesAPI } from '../services/api';
 import { ColorPicker, IconPicker } from '../components/IconColorPickers';
 import { useToast } from '../contexts/ToastContext';
+import CategoryRules from '../components/CategoryRules';
 
 interface CategoryFormData {
   name: string;
@@ -678,6 +679,9 @@ export default function CategoriesPage() {
           </ul>
         </Card>
       )}
+
+      {/* Rules: which shop goes to which subcategory */}
+      <CategoryRules categories={categoriesData || []} />
 
       {/* Add/Edit Type Dialog */}
       <Dialog open={typeDialog} onOpenChange={setTypeDialog}>

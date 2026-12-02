@@ -41,6 +41,7 @@ INCLUDED: Dict[str, str] = {
     'price_history': 'Investment prices by date',
     'work_profiles': 'Work Hours settings',
     'import_profiles': 'Saved bank statement layouts',
+    'category_rules': 'Your rules: which shop goes to which subcategory',
     'balance_validations': 'Balance checks you recorded',
 }
 

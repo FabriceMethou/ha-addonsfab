@@ -320,6 +320,15 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   Salary lines (bonus/overtime in, subcategories named like "reimburs" out),
   converted at each line's date. `effective_work_profile` applies it on every
   read; `WorkCost` shows "≈ 3 h 10 of work" on expenses.
+- **Rules** (2.33.0, `category_rules`, schema 13): "shop or description
+  contains X → subcategory". `match_category_rule` (longest text wins)
+  runs before the history suggestion in `/transactions/auto-categorize`, and
+  the add window applies a rule by itself while the category is empty or came
+  from a rule (typed lines and bank statement lines, which open that window).
+  Never a rule into an app-managed category or app-owned subcategory; a rule
+  goes with its subcategory (ON DELETE CASCADE). UI: `CategoryRules` on the
+  Categories page, "Always file lines from …" in `TransactionDialog`. The
+  Wallet capture (planned) must use the same `match_category_rule`.
 - `recategorize(ids, subtype)` changes the category of ticked lines (Transactions
   page) and backs "Move its lines" on the Categories page: trade and loan
   payment rows and refunds stay, transfers only go to a transfer category.

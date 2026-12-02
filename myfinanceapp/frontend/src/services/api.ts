@@ -366,6 +366,13 @@ export const recipientsAPI = {
 
 // Categories API
 export const categoriesAPI = {
+  // Rules: "lines whose shop or description contains REWE go to Groceries".
+  getRules: () => api.get("/api/categories/rules"),
+  saveRule: (data: { match_text: string; subtype_id: number }) =>
+    api.post("/api/categories/rules", data),
+  deleteRule: (id: number) => api.delete(`/api/categories/rules/${id}`),
+  matchRule: (recipient?: string, description?: string) =>
+    api.get("/api/categories/rules/match", { params: { recipient, description } }),
   getTypes: () => api.get("/api/categories/types"),
   getSubtypes: (typeId?: number) =>
     api.get("/api/categories/subtypes", { params: { type_id: typeId } }),

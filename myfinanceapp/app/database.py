@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -1462,6 +1462,20 @@ class FinanceDatabase:
             # Recipient catalogue (schema 2), filled from the payees already in
             # the ledger. Placed last: it reads the link columns added above.
             self._sync_recipients(cursor)
+
+            # Categorization rules (schema 13, 2.33.0): "lines from REWE go to
+            # Groceries". A rule goes with its subcategory when that is deleted.
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS category_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    match_text TEXT NOT NULL,
+                    subtype_id INTEGER NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (subtype_id) REFERENCES transaction_subtypes(id) ON DELETE CASCADE
+                )
+            """)
+            cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_category_rules_text "
+                           "ON category_rules (LOWER(match_text))")
 
             cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -5788,6 +5802,70 @@ class FinanceDatabase:
                     if row_id:
                         groups[row_id] = row['key']
             return groups
+
+    # ==================== CATEGORIZATION RULES ====================
+    # "Lines whose shop or description contains REWE go to Food › Groceries."
+    # A rule wins over the suggestion from past lines; the longest matching
+    # text wins over a shorter one ("REWE CITY" over "REWE").
+
+    _RULE_SELECT = """
+        SELECT r.id, r.match_text, r.subtype_id, ts.name AS subtype_name,
+               ts.type_id, tt.name AS type_name, tt.category AS kind, r.created_at
+          FROM category_rules r
+          JOIN transaction_subtypes ts ON ts.id = r.subtype_id
+          JOIN transaction_types tt ON tt.id = ts.type_id
+    """
+
+    def list_category_rules(self) -> List[Dict[str, Any]]:
+        with self.db_connection(commit=False) as conn:
+            return [dict(row) for row in conn.execute(
+                self._RULE_SELECT + " ORDER BY LOWER(r.match_text)").fetchall()]
+
+    def save_category_rule(self, match_text: str, subtype_id: int) -> Dict[str, Any]:
+        """Add a rule, or point an existing one with the same text elsewhere.
+        Raises ValueError with a message for the user."""
+        text = (match_text or "").strip()
+        if len(text) < 2:
+            raise ValueError("Type at least 2 letters of the shop or description")
+        if len(text) > 100:
+            raise ValueError("Keep it under 100 letters")
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            sub = cursor.execute(
+                "SELECT ts.id, tt.name AS type_name FROM transaction_subtypes ts "
+                "JOIN transaction_types tt ON tt.id = ts.type_id WHERE ts.id = ?",
+                (subtype_id,)).fetchone()
+            if not sub:
+                raise ValueError("That subcategory does not exist")
+            if sub['type_name'] in _APP_MANAGED_TYPE_NAMES or self._is_app_owned_subtype(cursor, subtype_id):
+                raise ValueError("The app files lines under this category itself; choose another one")
+            existing = cursor.execute("SELECT id FROM category_rules WHERE LOWER(match_text) = LOWER(?)",
+                                      (text,)).fetchone()
+            if existing:
+                cursor.execute("UPDATE category_rules SET match_text = ?, subtype_id = ? WHERE id = ?",
+                               (text, subtype_id, existing['id']))
+                rule_id = existing['id']
+            else:
+                rule_id = cursor.execute("INSERT INTO category_rules (match_text, subtype_id) VALUES (?, ?)",
+                                         (text, subtype_id)).lastrowid
+            return dict(cursor.execute(self._RULE_SELECT + " WHERE r.id = ?", (rule_id,)).fetchone())
+
+    def delete_category_rule(self, rule_id: int) -> bool:
+        with self.db_connection(commit=True) as conn:
+            return conn.execute("DELETE FROM category_rules WHERE id = ?", (rule_id,)).rowcount == 1
+
+    def match_category_rule(self, recipient: Optional[str], description: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """The rule for a line, by its shop or person, else its description."""
+        texts = [t.lower() for t in (recipient, description) if t and t.strip()]
+        if not texts:
+            return None
+        best = None
+        for rule in self.list_category_rules():
+            needle = rule['match_text'].lower()
+            if any(needle in text for text in texts):
+                if best is None or len(needle) > len(best['match_text']):
+                    best = rule
+        return best
 
     def get_app_owned_subtype_ids(self) -> set:
         """Subcategories only the app files rows under."""

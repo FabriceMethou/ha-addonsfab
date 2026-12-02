@@ -250,3 +250,41 @@ def get_category_hierarchy(current_user: User = Depends(get_current_user)):
         })
 
     return {"categories": hierarchy}
+
+
+# ── Categorization rules (2.33.0) ────────────────────────────────────────────
+# "Lines whose shop or description contains REWE go to Food › Groceries."
+# Applied in the add window (typed lines and bank statement lines) and to the
+# payments the phone collects; a rule wins over the suggestion from past lines.
+
+class RuleIn(BaseModel):
+    match_text: str
+    subtype_id: int
+
+
+@router.get("/rules")
+def list_rules(current_user: User = Depends(get_current_user)):
+    return {"rules": db.list_category_rules()}
+
+
+@router.post("/rules")
+def save_rule(rule: RuleIn, current_user: User = Depends(get_current_user)):
+    """Add a rule; the same text again moves the existing rule instead."""
+    try:
+        return db.save_category_rule(rule.match_text, rule.subtype_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/rules/{rule_id}")
+def delete_rule(rule_id: int, current_user: User = Depends(get_current_user)):
+    if not db.delete_category_rule(rule_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
+    return {"message": "Rule deleted"}
+
+
+@router.get("/rules/match")
+def match_rule(recipient: Optional[str] = None, description: Optional[str] = None,
+               current_user: User = Depends(get_current_user)):
+    """The rule that files a line with this shop or description, if any."""
+    return {"rule": db.match_category_rule(recipient, description)}

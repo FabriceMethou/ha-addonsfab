@@ -195,6 +195,9 @@ function TransactionDialog({
   );
   const [autoCategorizingDescription, setAutoCategorizingDescription] =
     useState(false);
+  // Rules (2.33.0): the rule that filed this line, and "always do this".
+  const [ruleApplied, setRuleApplied] = useState<string | null>(null);
+  const [alwaysRule, setAlwaysRule] = useState(false);
   const [autoCategorizerConfidence, setAutoCategorizerConfidence] = useState<
     number | null
   >(null);
@@ -311,7 +314,19 @@ function TransactionDialog({
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => transactionsAPI.create(data),
+    mutationFn: async (data: any) => {
+      const response = await transactionsAPI.create(data);
+      // "Always file lines from … here": the rule is made once the line is in.
+      if (alwaysRule && data.destinataire && data.subtype_id) {
+        try {
+          await categoriesAPI.saveRule({ match_text: data.destinataire, subtype_id: data.subtype_id });
+          toast.success(`From now on, lines from "${data.destinataire}" are filed there`);
+        } catch (error: any) {
+          toast.error(`The line is saved, but not the rule: ${errorDetail(error)}`);
+        }
+      }
+      return response;
+    },
     onSuccess: () => {
       toast.success("Transaction created successfully!");
       afterCreate();
@@ -381,6 +396,8 @@ function TransactionDialog({
       tags: currentValues.tags,
     });
     setAutoCategorizerConfidence(null);
+    setRuleApplied(null);
+    setAlwaysRule(false);
     setRefundOf(null);
     setLoanPaymentType("monthly");
   };
@@ -389,6 +406,8 @@ function TransactionDialog({
     resetForm({ ...emptyForm(), ...preset });
     setSelectedFormOwner("");
     setAutoCategorizerConfidence(null);
+    setRuleApplied(null);
+    setAlwaysRule(false);
     setRefundOf(null);
     setLoanPaymentType("monthly");
   };
@@ -708,6 +727,44 @@ function TransactionDialog({
       setAutoCategorizingDescription(false);
     }
   };
+
+  // A rule files a new line by itself: typed, or from a bank statement (which
+  // opens this window with the shop and description filled). It does not
+  // replace a category picked by hand; it follows the text while the
+  // category is empty or came from a rule.
+  const ruleRecipient = formData.recipient?.trim() || "";
+  const ruleDescription = formData.description?.trim() || "";
+  useEffect(() => {
+    if (editingTransaction || mode) return;
+    if (formData.type_id && !ruleApplied) return;
+    if (!ruleRecipient && !ruleDescription) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const rule = (await categoriesAPI.matchRule(ruleRecipient, ruleDescription)).data.rule;
+        if (cancelled || !rule) return;
+        setValue("type_id", String(rule.type_id), { shouldValidate: true });
+        setValue("subtype_id", String(rule.subtype_id), { shouldValidate: true });
+        setAutoCategorizerConfidence(null);
+        setRuleApplied(`${rule.match_text}|${rule.type_name} › ${rule.subtype_name}`);
+        setAlwaysRule(false);
+      } catch {
+        // No rule: the category is chosen by hand, as before.
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ruleRecipient, ruleDescription, editingTransaction, mode]);
+
+  const [ruleText, ruleTarget] = (ruleApplied || "|").split("|");
+  // "Always file lines from … here": a new line with a shop and a category
+  // picked by hand.
+  const canMakeRule =
+    !editingTransaction && !mode && !ruleApplied &&
+    ruleRecipient.length >= 2 && !!formData.subtype_id && !isTransfer;
 
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
@@ -1145,6 +1202,30 @@ function TransactionDialog({
                     )}
                   />
                 </FormField>
+              )}
+
+              {/* Filed by a rule */}
+              {ruleApplied && (
+                <p className="sm:col-span-2 text-xs text-success">
+                  Filed by your rule: lines with "{ruleText}" go to {ruleTarget}. You can still change it.
+                </p>
+              )}
+              {canMakeRule && (
+                <label className="sm:col-span-2 flex items-start gap-2 text-sm text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 mt-0.5 accent-primary"
+                    checked={alwaysRule}
+                    onChange={(e) => setAlwaysRule(e.target.checked)}
+                  />
+                  <span>
+                    Always file lines from "{ruleRecipient}" under this category
+                    <span className="block text-xs text-foreground-muted">
+                      Next time, typed or imported from a bank statement, they are filed by themselves.
+                      Your rules are on the Categories page.
+                    </span>
+                  </span>
+                </label>
               )}
 
               {/* Auto-categorizer confidence feedback */}

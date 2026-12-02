@@ -907,6 +907,21 @@ def auto_categorize_transaction(
     try:
         recipient = (request.recipient or "").strip()
 
+        # A rule the user set ("lines from REWE go to Groceries") wins over
+        # the history, and also matches on the description (bank lines).
+        rule = db.match_category_rule(recipient, request.description)
+        if rule:
+            return {
+                "type_id": rule['type_id'],
+                "type_name": rule['type_name'],
+                "subtype_id": rule['subtype_id'],
+                "subtype_name": rule['subtype_name'],
+                "confidence": 1.0,
+                "source": "rule",
+                "rule_id": rule['id'],
+                "rule_text": rule['match_text'],
+            }
+
         if not recipient:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -930,6 +945,7 @@ def auto_categorize_transaction(
             "subtype_id":   top['subtype_id'],
             "subtype_name": top['subtype_name'],
             "confidence":   top['percentage'] / 100,  # 0.0–1.0
+            "source":       "history",
             "total_transactions": sum(s['count'] for s in suggestions),
             "all_suggestions": suggestions,  # full breakdown for UI if needed
         }

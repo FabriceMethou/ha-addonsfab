@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.33.0
+
+**Rules: lines that file themselves**
+- A rule says where the lines of a shop go: *lines from REWE go to Food › Groceries*. When you add a line, or add one from a bank statement, and its shop or description contains those words, the category is filled in by itself, with a note saying which rule did it. You can still change it
+- **Make a rule from the add window**: after choosing the category for a shop, tick *Always file lines from "REWE" under this category*
+- **See and change your rules** on the **Categories** page, in the new *Rules* card: add one (the words to look for, and the subcategory), or delete one
+- A rule wins over the suggestion made from your past lines. When two rules match, the longer words win (*REWE Getränke* before *REWE*)
+- Rules are in *Download all my data*
+
 ## 2.32.0
 
 **A new look, if you want it**
