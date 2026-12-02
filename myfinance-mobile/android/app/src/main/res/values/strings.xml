@@ -2,4 +2,6 @@
 <resources>
     <string name="budget_widget_label">MyFinance budget</string>
     <string name="budget_widget_description">Where this month\'s budget stands, against how much of the month has gone.</string>
+    <!-- Shown in Android's "Notification access" list. -->
+    <string name="payment_capture_label">MyFinance: payment notifications</string>
 </resources>

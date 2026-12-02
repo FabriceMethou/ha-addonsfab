@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../lock/app_lock.dart';
+import '../update/update_prompt.dart';
+import 'payment_capture_tile.dart';
 
 /// The few things worth changing on the phone.
 ///
 /// Everything else — currencies, categories, budgets — belongs to the website,
-/// which owns the data. This holds only what is a property of *this device*.
+/// which owns the data. This holds only what is a property of *this device*,
+/// including whether it sends its payment notifications.
 class SettingsSheet extends ConsumerWidget {
   const SettingsSheet({super.key});
 
@@ -67,6 +70,20 @@ class SettingsSheet extends ConsumerWidget {
 
           const Divider(height: 1),
 
+          const PaymentCaptureTile(),
+
+          const Divider(height: 1),
+
+          ListTile(
+            leading: const Icon(Icons.system_update_outlined),
+            title: const Text('Check for updates'),
+            subtitle: const Text('New versions come from your server.'),
+            onTap: () {
+              final messengerContext = Navigator.of(context).context;
+              Navigator.of(context).pop();
+              offerUpdate(messengerContext);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: const Text('Server'),

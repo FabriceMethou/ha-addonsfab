@@ -1,5 +1,6 @@
 import 'package:workmanager/workmanager.dart';
 
+import 'payment_capture.dart';
 import 'widget_sync.dart';
 
 /// Unique name of the recurring refresh, used to replace it rather than stack
@@ -8,6 +9,9 @@ const _periodicTaskName = 'budget-widget-refresh';
 
 /// Name of the one-off refresh the widget's ↻ button asks for.
 const kImmediateRefreshTask = 'budget-widget-refresh-now';
+
+/// Sends the collected payment notifications while collection is on.
+const kCaptureTask = 'payment-capture-send';
 
 /// How often to look for new figures.
 ///
@@ -28,6 +32,10 @@ void callbackDispatcher() {
     // Runs in a fresh isolate: nothing the app built at start-up exists here.
     // Everything WidgetSync needs is constructed on the spot, which is why no
     // business logic may live behind a provider or a widget.
+    // Collected payment notifications go out on every wake-up; the 15-minute
+    // capture task does only that, the others also redraw the widget.
+    await const PaymentCapture().flush();
+    if (task == kCaptureTask) return true;
     await const WidgetSync().refresh();
 
     // Always reports success. A failed refresh is not an error worth retrying
@@ -73,4 +81,21 @@ Future<void> widgetInteractionCallback(Uri? uri) async {
   if (uri?.host == 'refresh') {
     await const WidgetSync().refresh();
   }
+}
+
+/// Starts or stops the 15-minute send of collected payment notifications.
+/// Android's floor for periodic work is 15 minutes; the app also sends when
+/// it opens, and every other background wake-up sends too.
+Future<void> scheduleCaptureSend({required bool enabled}) async {
+  if (!enabled) {
+    await Workmanager().cancelByUniqueName(kCaptureTask);
+    return;
+  }
+  await Workmanager().registerPeriodicTask(
+    kCaptureTask,
+    kCaptureTask,
+    frequency: const Duration(minutes: 15),
+    constraints: Constraints(networkType: NetworkType.connected),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+  );
 }

@@ -5,6 +5,7 @@ import '../budgets/budgets_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../reports/reports_screen.dart';
 import '../transactions/transactions_screen.dart';
+import '../update/update_prompt.dart';
 
 /// The five destinations, behind one bottom bar.
 ///
@@ -21,6 +22,16 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // A newer version on the server is offered once a day, after the first
+    // frame so the figures show first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) offerUpdate(context, daily: true);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

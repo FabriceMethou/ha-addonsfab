@@ -50,6 +50,33 @@
             </intent-filter>
         </receiver>
 
+        <!-- Reads the notifications of payment apps (Google and Samsung
+             Wallet, Trade Republic) once the user allows "Notification
+             access" for MyFinance, and only while collection is on in the
+             app's settings. It writes them to a private file; the app sends
+             them. See capture/PaymentNotificationListener.kt. -->
+        <service
+            android:name=".capture.PaymentNotificationListener"
+            android:label="@string/payment_capture_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Hands a downloaded update to Android's installer. Its own
+             authority, so it cannot clash with a plugin's provider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -68,6 +95,11 @@
          sync that already fetches the figures: no push server, no third party,
          and no financial data leaving the device. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Updates come from the user's own server, not a store: the app
+         downloads the new version and opens Android's installer, which asks
+         once to allow installs from MyFinance. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.

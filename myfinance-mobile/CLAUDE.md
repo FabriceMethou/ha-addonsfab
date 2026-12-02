@@ -4,9 +4,10 @@ Guidance for Claude Code working in this repository.
 
 ## What this is
 
-A read-only Flutter companion for the MyFinance tracker. It displays budgets,
-accounts, transactions and reports, and drives a home-screen widget showing
-budget status against the pace of the month. **It never writes financial data.**
+A Flutter companion for the MyFinance tracker. It displays budgets, accounts,
+transactions and reports, and drives a home-screen widget showing budget
+status against the pace of the month. **It writes no financial data**, apart
+from the payment notifications it collects (see below).
 
 Android is the target that ships. iOS builds from the same code but its widget
 is a separate WidgetKit extension that does not exist yet.
@@ -28,9 +29,30 @@ and the project needs Dart 3.13 or newer, and the Android SDK is at
 
 ## Non-negotiable rules
 
-**Read-only, structurally.** `lib/data/finance_api.dart` declares only `GET`
-methods for financial data, plus the phone's own sign-in calls (sign in, MFA,
-create its access key, revoke it). Do not add a write path.
+**Read-only, structurally, with one agreed exception.** `lib/data/finance_api.dart`
+declares only `GET` methods for financial data, plus the phone's own sign-in
+calls (sign in, MFA, create its access key, revoke it). Do not add a write path
+there. The exception, agreed with the user (Dec 2026): `lib/data/capture_api.dart`
+posts the payment-app notifications the phone saw (Google/Samsung Wallet, Trade
+Republic) to `/api/capture/notifications`, the only path the server lets a
+phone key write to. A planned second step lets the key confirm and categorise
+lines marked *To review*; nothing beyond that without asking.
+
+**Payment capture.** `android/.../capture/PaymentNotificationListener.kt` is a
+NotificationListenerService that only appends JSON lines to a private file
+(`capture/queue.jsonl`), never networks and holds no key.
+`lib/bridge/payment_capture.dart` sends the file (renaming it first) at start,
+from Settings, and from a 15-minute WorkManager task while the switch is on.
+The list of apps comes from the server (`/api/capture/apps`).
+
+**Updates come from the user's server, not a store.** The website uploads an
+APK (`/api/phone-app/upload`); the app checks `/api/phone-app/latest` daily,
+downloads, verifies the SHA-256 natively, and opens Android's installer
+(`lib/bridge/app_update.dart`, `MainActivity.kt`). Bump `version:` in
+pubspec.yaml (the build number must grow) for every release. **Release builds
+are signed with the key in `~/.myfinance-signing/`** (copied to the gitignored
+`android/key.properties`). An APK signed with any other key cannot update the
+installed app: never build a release without it, and keep it backed up.
 
 **A phone access key, not tokens** (server 2.17+). After sign-in the app asks
 for a key (`POST /api/auth/device-keys`), stores only that, and sends it as the
