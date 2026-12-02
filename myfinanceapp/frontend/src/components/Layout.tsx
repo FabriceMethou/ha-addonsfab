@@ -27,6 +27,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
+import { useAppearance } from "../contexts/AppearanceContext";
 import { notificationsAPI } from "../services/api";
 import Button from "./shadcn/Button";
 import { Popover, PopoverTrigger, PopoverContent, PopoverClose } from "./shadcn";
@@ -248,6 +249,7 @@ function NavContent({
   onNavigate: (path: string) => void;
 }) {
   const [foldedGroups, setFoldedGroups] = useState<string[]>(readFoldedGroups);
+  const { isNew } = useAppearance();
 
   const toggleGroup = (label: string) => {
     setFoldedGroups((prev) => {
@@ -267,7 +269,18 @@ function NavContent({
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="h-16 flex items-center px-4 border-b border-border">
-        {collapsed ? (
+        {isNew ? (
+          // The new look's name and mark (Settings › Appearance).
+          <span className={`flex items-center gap-2.5 ${collapsed ? "mx-auto" : ""}`}>
+            <span className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center flex-shrink-0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2"
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 19V9l8 6 8-6v10" />
+              </svg>
+            </span>
+            {!collapsed && <span className="text-lg font-semibold text-foreground">MyFinance</span>}
+          </span>
+        ) : collapsed ? (
           <span className="text-xl font-bold text-foreground mx-auto">FT</span>
         ) : (
           <span className="text-xl font-bold text-foreground">

@@ -74,6 +74,11 @@ main.app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), n
 
 @main.app.get("/{path:path}", include_in_schema=False)
 def spa(path: str):
+    # Files at the root of the build (public/appearance-boot.js) as themselves,
+    # every other path as the app, like nginx's try_files.
+    candidate = os.path.realpath(os.path.join(DIST, path))
+    if path and candidate.startswith(os.path.realpath(DIST) + os.sep) and os.path.isfile(candidate):
+        return FileResponse(candidate)
     return FileResponse(os.path.join(DIST, "index.html"))
 
 

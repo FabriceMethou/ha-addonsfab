@@ -1,0 +1,221 @@
+/*
+ * The new look (2.32.0). Applies only under <html data-look="new">, set by
+ * AppearanceContext for someone who chose it in Settings › Appearance; the
+ * classic look (index.css, tailwind.config.cjs) is never changed by it.
+ *
+ * - The colour utilities below come from tailwind.new.cjs: every named colour
+ *   is redrawn from the --n-… variables, light or dark.
+ * - Then the glass, the background and a few corrections the utilities
+ *   cannot make (solid buttons, glows, chart colours, type weight).
+ *
+ * Values: the approved mockup (calm glass, "medium"), see COMPARISON.md.
+ */
+@config "../../tailwind.new.cjs";
+@tailwind utilities;
+
+/* ── The two themes ───────────────────────────────────────────────────────── */
+
+html[data-look="new"] {
+  color-scheme: dark;
+  --n-bg: 11 15 23;
+  --n-paper: 22 27 37;
+  --n-elevated: 28 33 44;
+  --n-surface: 24 29 40;      --n-surface-a: 0.55;
+  --n-card: 24 29 40;         --n-card-a: 0.55;  --n-card-hover-a: 0.72;
+  --n-hover: 255 255 255;     --n-hover-a: 0.06;
+  --n-line: 255 255 255;      --n-line-a: 0.09;  --n-line-strong-a: 0.16;
+  --n-field: 255 255 255;     --n-field-a: 0.16;
+  --n-tint-a: 0.16;
+  --n-fg: 221 226 234;
+  --n-muted: 163 172 186;
+  --n-subtle: 144 153 167;
+  --n-primary: 155 188 243;   --n-primary-solid: 63 104 207;
+  --n-good: 122 207 164;      --n-good-solid: 42 125 93;
+  --n-bad: 238 154 146;       --n-bad-solid: 181 71 60;
+  --n-warn: 231 193 110;      --n-warn-solid: 142 91 18;
+  --n-info: 110 196 206;
+  --n-violet: 167 152 240;
+  --n-glow-1: rgba(59, 130, 246, 0.22);
+  --n-glow-2: rgba(168, 85, 247, 0.14);
+  --n-glow-3: rgba(20, 184, 166, 0.12);
+  --n-highlight: rgba(255, 255, 255, 0.07);
+  --n-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+html[data-look="new"][data-theme="light"] {
+  color-scheme: light;
+  --n-bg: 238 241 246;
+  --n-paper: 255 255 255;
+  --n-elevated: 255 255 255;
+  --n-surface: 255 255 255;   --n-surface-a: 0.62;
+  --n-card: 255 255 255;      --n-card-a: 0.62;  --n-card-hover-a: 0.8;
+  --n-hover: 15 23 42;        --n-hover-a: 0.05;
+  --n-line: 15 23 42;         --n-line-a: 0.08;  --n-line-strong-a: 0.16;
+  --n-field: 15 23 42;        --n-field-a: 0.18;
+  --n-tint-a: 0.12;
+  --n-fg: 39 49 66;
+  --n-muted: 86 97 115;
+  --n-subtle: 95 102 115;
+  --n-primary: 58 95 192;     --n-primary-solid: 63 104 207;
+  --n-good: 42 125 93;        --n-good-solid: 42 125 93;
+  --n-bad: 181 71 60;         --n-bad-solid: 181 71 60;
+  --n-warn: 142 91 18;        --n-warn-solid: 142 91 18;
+  --n-info: 30 111 124;
+  --n-violet: 98 79 176;
+  --n-glow-1: rgba(59, 130, 246, 0.16);
+  --n-glow-2: rgba(168, 85, 247, 0.12);
+  --n-glow-3: rgba(20, 184, 166, 0.12);
+  --n-highlight: rgba(255, 255, 255, 0.85);
+  --n-shadow: 0 8px 28px rgba(15, 23, 42, 0.07);
+}
+
+/* ── Page, glass and type ─────────────────────────────────────────────────── */
+
+html[data-look="new"] body {
+  background:
+    radial-gradient(900px 600px at 8% 0%, var(--n-glow-1), transparent 60%),
+    radial-gradient(800px 600px at 95% 25%, var(--n-glow-2), transparent 60%),
+    radial-gradient(1000px 700px at 40% 100%, var(--n-glow-3), transparent 60%),
+    rgb(var(--n-bg));
+  background-attachment: fixed;
+  color: rgb(var(--n-fg));
+}
+
+/* The page wrapper paints bg-background over the body: let the glows through. */
+html[data-look="new"] .min-h-screen.bg-background {
+  background-color: transparent;
+}
+
+html[data-look="new"] .glass,
+html[data-look="new"] .glass-soft {
+  background: rgb(var(--n-card) / var(--n-card-a));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgb(var(--n-line) / var(--n-line-a));
+  box-shadow: inset 0 1px 0 var(--n-highlight), var(--n-shadow);
+}
+html[data-look="new"] .glass-soft {
+  box-shadow: inset 0 1px 0 var(--n-highlight);
+}
+
+/* No growing on hover, no glow behind each figure. */
+html[data-look="new"] .glass:hover,
+html[data-look="new"] .hover\:scale-\[1\.01\]:hover {
+  transform: none;
+}
+html[data-look="new"] .blur-3xl.rounded-full,
+html[data-look="new"] .blur-2xl.rounded-full {
+  display: none;
+}
+html[data-look="new"] [class*="shadow-glow"] {
+  box-shadow: none;
+}
+
+/* Calmer type: semi-bold at most. */
+html[data-look="new"] .font-bold,
+html[data-look="new"] .font-extrabold {
+  font-weight: 600;
+}
+html[data-look="new"] .muted {
+  color: rgb(var(--n-muted));
+}
+
+/* Solid buttons keep white text readable in both themes. */
+html[data-look="new"] .bg-primary,
+html[data-look="new"] .hover\:bg-primary-600:hover {
+  background-color: rgb(var(--n-primary-solid));
+}
+html[data-look="new"] .bg-success,
+html[data-look="new"] .hover\:bg-success-dark:hover {
+  background-color: rgb(var(--n-good-solid));
+}
+html[data-look="new"] .bg-error,
+html[data-look="new"] .hover\:bg-error-dark:hover {
+  background-color: rgb(var(--n-bad-solid));
+}
+html[data-look="new"] .bg-warning {
+  background-color: rgb(var(--n-warn-solid));
+}
+html[data-look="new"] :focus-visible {
+  outline-color: rgb(var(--n-primary));
+}
+
+/* ── Charts (Recharts): grid, axes and tooltips follow the theme ──────────── */
+
+html[data-look="new"] .recharts-cartesian-grid line {
+  stroke: rgb(var(--n-line) / var(--n-line-strong-a));
+}
+html[data-look="new"] .recharts-cartesian-axis-line,
+html[data-look="new"] .recharts-cartesian-axis-tick-line {
+  stroke: rgb(var(--n-line) / var(--n-line-strong-a));
+}
+html[data-look="new"] .recharts-cartesian-axis-tick-value,
+html[data-look="new"] .recharts-legend-item-text,
+html[data-look="new"] .recharts-label {
+  fill: rgb(var(--n-muted));
+  color: rgb(var(--n-muted));
+}
+html[data-look="new"] .recharts-default-tooltip {
+  background-color: rgb(var(--n-paper)) !important;
+  border: 1px solid rgb(var(--n-line) / var(--n-line-strong-a)) !important;
+  border-radius: 10px;
+  box-shadow: var(--n-shadow);
+}
+html[data-look="new"] .recharts-tooltip-label {
+  color: rgb(var(--n-muted)) !important;
+}
+html[data-look="new"] .recharts-tooltip-item {
+  color: rgb(var(--n-fg)) !important;
+}
+
+/* ── Transactions: one glass panel, lines grouped by day ──────────────────── */
+
+html[data-look="new"] .tx-list {
+  border-radius: 1rem;
+  overflow: hidden;
+  background: rgb(var(--n-card) / var(--n-card-a));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgb(var(--n-line) / var(--n-line-a));
+  box-shadow: inset 0 1px 0 var(--n-highlight), var(--n-shadow);
+}
+html[data-look="new"] .tx-day {
+  padding: 0.6rem 1.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgb(var(--n-muted));
+  background: rgb(var(--n-hover) / calc(var(--n-hover-a) * 1.2));
+  border-top: 1px solid rgb(var(--n-line) / var(--n-line-a));
+}
+html[data-look="new"] .tx-list > .tx-day:first-child {
+  border-top: 0;
+}
+html[data-look="new"] .tx-row.glass {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid rgb(var(--n-line) / var(--n-line-a));
+  border-radius: 0;
+}
+html[data-look="new"] .tx-day + .tx-row.glass {
+  border-top: 0;
+}
+
+/* ── Windows and pop-ups: the shared kit hard-codes the classic dark ──────── */
+
+html[data-look="new"] .bg-\[\#262730\],
+html[data-look="new"] .bg-\[\#0a0a0a\] {
+  background-color: rgb(var(--n-paper));
+}
+html[data-look="new"] .border-\[\#404040\],
+html[data-look="new"] .border-\[\#2a2a2a\] {
+  border-color: rgb(var(--n-line) / var(--n-line-strong-a));
+}
+html[data-look="new"] .bg-black\/60 {
+  background-color: rgb(var(--n-bg) / 0.55);
+}
+html[data-look="new"][data-theme="light"] .bg-black\/60 {
+  background-color: rgb(15 23 42 / 0.28);
+}

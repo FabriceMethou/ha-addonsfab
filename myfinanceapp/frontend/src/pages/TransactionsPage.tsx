@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useMemo } from "react";
 import { AccountOptions } from "../components/AccountOptions";
 import { Link, useLocation } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
@@ -65,6 +65,7 @@ import {
   type RefundPart,
 } from "../components/Refunds";
 import { useTransactionDialog } from "../components/TransactionDialog";
+import { useAppearance } from "../contexts/AppearanceContext";
 
 // KPI Card Component
 // Rows written by a loan payment change only from their own page: the server
@@ -221,6 +222,20 @@ function FlowBanner({
   );
 }
 
+/** New look: the header above a day's lines. */
+function dayLabel(date: string): string {
+  const day = new Date(`${date.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(day.getTime())) return date;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((today.getTime() - day.getTime()) / 86400000);
+  const sameYear = day.getFullYear() === today.getFullYear();
+  const label = format(day, sameYear ? "EEE d MMM" : "EEE d MMM yyyy");
+  if (days === 0) return `Today · ${label}`;
+  if (days === 1) return `Yesterday · ${label}`;
+  return label;
+}
+
 export default function TransactionsPage() {
   const toast = useToast();
   const location = useLocation();
@@ -231,6 +246,8 @@ export default function TransactionsPage() {
   const [turningIntoLoan, setTurningIntoLoan] = useState<any>(null);
   // Lines ticked for "Change category".
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  // The new look groups the lines by day (Settings › Appearance).
+  const { isNew } = useAppearance();
   const [showFilters, setShowFilters] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   // The expense whose "Record refund" dialog is open.
@@ -1091,8 +1108,13 @@ export default function TransactionsPage() {
       />
 
       {/* Transactions List */}
-      <div className="space-y-2">
-        {paginatedTransactions.map((transaction: any) => {
+      <div className={isNew ? "tx-list" : "space-y-2"}>
+        {paginatedTransactions.map((transaction: any, index: number) => {
+          // New look: a header above the first line of each day.
+          const dayHeader =
+            isNew && (index === 0 || paginatedTransactions[index - 1].date !== transaction.date)
+              ? dayLabel(transaction.date)
+              : null;
           const isTransfer = transaction.category === "transfer";
           const isIncome = transaction.amount >= 0;
           const isExpanded = expandedRow === transaction.id;
@@ -1109,6 +1131,10 @@ export default function TransactionsPage() {
             amountColor = isIncome ? "text-blue-400" : "text-orange-400";
             amountSign = isIncome ? "+" : "-";
           }
+          // New look: ordinary spending stays plain; only money in is green.
+          if (isNew) {
+            amountColor = isTransfer ? "text-foreground-muted" : isIncome ? "text-success" : "text-foreground";
+          }
 
           // Build transfer direction label
           const transferLabel =
@@ -1119,9 +1145,10 @@ export default function TransactionsPage() {
               : null;
 
           return (
+            <Fragment key={transaction.id}>
+            {dayHeader && <div className="tx-day">{dayHeader}</div>}
             <Card
-              key={transaction.id}
-              className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-all ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
+              className={`${isNew ? "tx-row" : "rounded-xl"} overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-all ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
             >
               {/* Collapsed View - Click to Expand */}
               <div
@@ -1148,9 +1175,11 @@ export default function TransactionsPage() {
                       setSelected(next);
                     }}
                   />
-                  <div className="text-sm text-foreground-muted w-24 flex-shrink-0">
-                    {formatTransactionDate(transaction.date)}
-                  </div>
+                  {!isNew && (
+                    <div className="text-sm text-foreground-muted w-24 flex-shrink-0">
+                      {formatTransactionDate(transaction.date)}
+                    </div>
+                  )}
                   <Badge variant="outline" size="sm" className="flex-shrink-0">
                     {transaction.type_name}
                   </Badge>
@@ -1192,7 +1221,7 @@ export default function TransactionsPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    <span className={`font-bold ${amountColor}`}>
+                    <span className={`font-bold tabular-nums ${amountColor}`}>
                       {amountSign}
                       {amountDisplay}
                     </span>
@@ -1461,6 +1490,7 @@ export default function TransactionsPage() {
                 </div>
               )}
             </Card>
+            </Fragment>
           );
         })}
 

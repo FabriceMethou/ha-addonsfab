@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.32.0
+
+**A new look, if you want it**
+- **Settings › Appearance** now offers a **New look** next to the **Classic** one you know. Each of you chooses your own; it is saved with your account, so it follows you on every computer and phone. Switching changes only how the screens look, never your data, and you can switch back at any time
+- Nothing changes until you choose it: everyone starts on Classic
+- The new look is calmer and easier to read: frosted panels, softer colours, no glow behind every figure. It comes in **light** or **dark**, or **the same as your device** (light by day, dark at night if your phone or computer does that)
+- The app is called **MyFinance** in the menu when the new look is on
+
+**In the new look only**
+- **A new dashboard** that answers first: *how much is left in this month's budgets*. Then the budgets nearly used, this month in numbers, what you own minus debts over the last 12 months, where the money went, and your investments
+- **Edit dashboard** (top right): hide what you do not need and change the order. It is remembered for you
+- **Transactions** are grouped by day, under *Today*, *Yesterday*, *Mon 17 Nov*…, in one panel; ordinary spending is no longer red, only money coming in is green
+- **Adding a line**: your six most used categories are buttons above the list, one tap each
+
 ## 2.31.0
 
 **Behind the scenes** (nothing changes on screen)

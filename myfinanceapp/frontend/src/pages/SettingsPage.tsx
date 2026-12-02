@@ -44,6 +44,7 @@ import {
 } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import PhoneAppCard from "../components/PhoneAppCard";
+import AppearanceSettings from "../components/AppearanceSettings";
 import { reciprocalRate } from "../lib/money";
 
 /** A rate to EUR as the edit form shows it: six significant digits. */
@@ -324,6 +325,9 @@ export default function SettingsPage() {
           <p className="text-error">{errorMessage}</p>
         </div>
       )}
+
+      {/* Appearance: Classic or New look, chosen by each person */}
+      <AppearanceSettings />
 
       {/* Account Information */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">

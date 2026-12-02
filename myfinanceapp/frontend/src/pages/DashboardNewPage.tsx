@@ -1,0 +1,465 @@
+/**
+ * The dashboard in the new look (2.32.0), from the approved mockup.
+ *
+ * One answer first (what is left in this month's budgets), then what needs a
+ * look, the month in numbers, net worth, where the money went and the
+ * investments. Each block can be hidden or moved ("Edit dashboard"), per
+ * person, on this browser. Blocks that need features not built yet (bills to
+ * come, payments to check, the yearly return) are left out until they exist.
+ *
+ * It reads the same queries as the classic DashboardPage, so both share the
+ * cache; the classic page is unchanged.
+ */
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
+import { addMonths, endOfMonth, format, isSameMonth, startOfMonth, subMonths } from "date-fns";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
+import {
+  budgetsAPI, investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
+} from "../services/api";
+import { DashboardSkeleton } from "../components/shadcn";
+import QueryError from "../components/QueryError";
+import { formatCurrency } from "../lib/utils";
+import { subtractMoney } from "../lib/money";
+import { useAuth } from "../contexts/AuthContext";
+import { useAppearance } from "../contexts/AppearanceContext";
+
+/** The accent of styles/new-look.css (--n-primary): SVG attributes cannot read CSS variables. */
+const CHART_ACCENT = { light: "rgb(58, 95, 192)", dark: "rgb(155, 188, 243)" };
+
+type BlockId = "attention" | "month" | "networth" | "spending" | "investments";
+const BLOCKS: { id: BlockId; label: string }[] = [
+  { id: "attention", label: "Needs a look" },
+  { id: "month", label: "This month" },
+  { id: "networth", label: "What you own, minus debts" },
+  { id: "spending", label: "Where the money went" },
+  { id: "investments", label: "Investments" },
+];
+
+interface Layout { order: BlockId[]; hidden: BlockId[] }
+const DEFAULT_LAYOUT: Layout = { order: BLOCKS.map((b) => b.id), hidden: [] };
+
+function readLayout(key: string): Layout {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
+      const known = BLOCKS.map((b) => b.id);
+      const order = saved.order.filter((id: BlockId) => known.includes(id));
+      // A block added in a later version shows up at the end.
+      known.forEach((id) => { if (!order.includes(id)) order.push(id); });
+      return { order, hidden: saved.hidden.filter((id: BlockId) => known.includes(id)) };
+    }
+  } catch {
+    // the default layout
+  }
+  return DEFAULT_LAYOUT;
+}
+
+const card = "glass rounded-2xl border border-border";
+
+export default function DashboardNewPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { resolvedTheme } = useAppearance();
+  const accent = CHART_ACCENT[resolvedTheme];
+  const today = new Date();
+  const [viewDate, setViewDate] = useState(today);
+  const isCurrentMonth = isSameMonth(viewDate, today);
+  const monthStart = format(startOfMonth(viewDate), "yyyy-MM-dd");
+  const monthEnd = format(endOfMonth(viewDate), "yyyy-MM-dd");
+  const previous = subMonths(viewDate, 1);
+  const prevStart = format(startOfMonth(previous), "yyyy-MM-dd");
+  const prevEnd = format(endOfMonth(previous), "yyyy-MM-dd");
+  const netWorthAsOf = isCurrentMonth ? format(today, "yyyy-MM-dd") : monthEnd;
+
+  const layoutKey = `dashboard-layout:${user?.username ?? ""}`;
+  const [layout, setLayout] = useState<Layout>(() => readLayout(layoutKey));
+  const [editing, setEditing] = useState(false);
+  const saveLayout = (next: Layout) => {
+    setLayout(next);
+    try { localStorage.setItem(layoutKey, JSON.stringify(next)); } catch { /* this visit only */ }
+  };
+
+  // ── Data: the same queries (and cache keys) as the classic dashboard ──────
+  const { data: settings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => (await settingsAPI.getAll()).data.settings || {},
+  });
+  const currency = settings?.display_currency || "EUR";
+  const money = (amount: number) => formatCurrency(amount, currency);
+
+  const summary = useQuery({
+    queryKey: ["transactions-summary", monthStart, monthEnd],
+    queryFn: async () => (await transactionsAPI.getSummary({ start_date: monthStart, end_date: monthEnd })).data,
+  });
+  const { data: prevSummary } = useQuery({
+    queryKey: ["transactions-summary-previous", prevStart, prevEnd],
+    queryFn: async () => (await transactionsAPI.getSummary({ start_date: prevStart, end_date: prevEnd })).data,
+  });
+  const netWorth = useQuery({
+    queryKey: ["net-worth"],
+    queryFn: async () => (await reportsAPI.getNetWorth()).data,
+  });
+  const { data: netWorthMonth } = useQuery({
+    queryKey: ["net-worth-change", prevEnd, netWorthAsOf],
+    queryFn: async () => (await reportsAPI.getNetWorthChange({ start_date: prevEnd, end_date: netWorthAsOf })).data,
+  });
+  const { data: trend } = useQuery({
+    queryKey: ["net-worth-trend-dashboard"],
+    queryFn: async () => (await reportsAPI.getNetWorthTrend({ months: 12 })).data.trend || [],
+  });
+  const { data: spending } = useQuery({
+    queryKey: ["spending-by-category", monthStart, monthEnd],
+    queryFn: async () => (await reportsAPI.getSpendingByCategory({ start_date: monthStart, end_date: monthEnd })).data.categories || [],
+  });
+  const { data: budgets } = useQuery({
+    queryKey: ["budgets-vs-actual", viewDate.getFullYear(), viewDate.getMonth()],
+    queryFn: async () => {
+      const categories = (await budgetsAPI.getVsActual(viewDate.getFullYear(), viewDate.getMonth() + 1)).data.categories || [];
+      return categories.map((item: any) => ({
+        category_name: item.type_name, budget_amount: item.budget, spent: item.actual, ...item,
+      }));
+    },
+  });
+  const { data: invested } = useQuery({
+    queryKey: ["monthly-investments", monthStart, monthEnd],
+    queryFn: async () => (await investmentsAPI.getMonthly({ start_date: monthStart, end_date: monthEnd })).data,
+  });
+  const { data: prevInvested } = useQuery({
+    queryKey: ["monthly-investments-previous", prevStart, prevEnd],
+    queryFn: async () => (await investmentsAPI.getMonthly({ start_date: prevStart, end_date: prevEnd })).data,
+  });
+  const { data: holdings } = useQuery({
+    queryKey: ["investment-holdings"],
+    queryFn: async () => (await investmentsAPI.getHoldings()).data,
+  });
+
+  const showTransactions = (flow: string) =>
+    navigate("/transactions", { state: { presetFilters: { start_date: monthStart, end_date: monthEnd, flow } } });
+
+  // ── Figures ───────────────────────────────────────────────────────────────
+  const monthly = useMemo(
+    () => (Array.isArray(budgets) ? budgets : []).filter((b: any) => b.period !== "yearly"),
+    [budgets],
+  );
+  const budgeted = monthly.reduce((sum: number, b: any) => sum + (b.budget || 0), 0);
+  const spentInBudgets = monthly.reduce((sum: number, b: any) => sum + Math.max(0, b.actual || 0), 0);
+  const leftInBudgets = subtractMoney(budgeted, spentInBudgets);
+  const spentPct = budgeted > 0 ? Math.min(100, (spentInBudgets / budgeted) * 100) : 0;
+
+  const nearlyUsed = (Array.isArray(budgets) ? budgets : [])
+    .filter((b: any) => (b.percentage ?? 0) >= 80)
+    .sort((a: any, b: any) => (b.percentage ?? 0) - (a.percentage ?? 0))
+    .slice(0, 4);
+
+  const income = summary.data?.total_income ?? 0;
+  const spent = summary.data?.total_expense ?? 0;
+  const saved = subtractMoney(income, spent);
+  const prevIncome = prevSummary?.total_income ?? 0;
+  const prevSpent = prevSummary?.total_expense ?? 0;
+  const investedNow = invested?.total_invested ?? 0;
+  const investedBefore = prevInvested?.total_invested ?? 0;
+  const prevName = format(previous, "MMMM");
+
+  const compare = (now: number, before: number, moreIsGood: boolean) => {
+    // A month in progress against a whole month says nothing yet ("−100%" on
+    // the 2nd): show last month's figure as a reference instead.
+    if (isCurrentMonth) return { text: `${prevName}: ${money(before)}`, tone: "muted" };
+    const diff = subtractMoney(now, before);
+    if (Math.abs(diff) < 0.005) return { text: `Same as ${prevName}`, tone: "muted" };
+    const more = diff > 0;
+    return {
+      text: `${money(Math.abs(diff))} ${more ? "more" : "less"} than ${prevName}`,
+      tone: more === moreIsGood ? "good" : "muted",
+    };
+  };
+
+  const netWorthNow = isCurrentMonth ? (netWorth.data?.net_worth ?? 0) : (netWorthMonth?.end_net_worth ?? 0);
+  const netWorthChange: number | undefined = netWorthMonth?.change;
+  const trendData = useMemo(
+    () => (Array.isArray(trend) ? trend : []).map((p: any) => ({ month: p.month, value: p.net_worth })),
+    [trend],
+  );
+
+  const categories = (Array.isArray(spending) ? spending : [])
+    .filter((c: any) => (c.total ?? 0) > 0)
+    .slice(0, 8);
+  const topCategory = categories.length ? Math.max(...categories.map((c: any) => c.total)) : 0;
+
+  const holdingRows = useMemo(() => {
+    const list = (holdings?.holdings || []).filter((h: any) => (h.current_value_display ?? 0) > 0);
+    const total = list.reduce((sum: number, h: any) => sum + h.current_value_display, 0);
+    return {
+      total,
+      top: [...list].sort((a: any, b: any) => b.current_value_display - a.current_value_display).slice(0, 3)
+        .map((h: any) => ({ ...h, share: total > 0 ? Math.round((h.current_value_display / total) * 100) : 0 })),
+    };
+  }, [holdings]);
+
+  if (summary.isLoading || netWorth.isLoading) return <DashboardSkeleton />;
+  if (summary.isError || netWorth.isError) {
+    return <QueryError message="The dashboard could not load. Please try again." onRetry={() => window.location.reload()} />;
+  }
+
+  // ── Blocks ────────────────────────────────────────────────────────────────
+  const tone = (t: string) => (t === "good" ? "text-success" : "text-foreground-muted");
+
+  const blocks: Record<BlockId, JSX.Element> = {
+    attention: (
+      <section aria-labelledby="att-title" className={`${card} p-5 flex flex-col gap-4`}>
+        <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used</h2>
+        {nearlyUsed.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-foreground-muted">
+            <CheckCircle2 className="w-5 h-5 text-success" />
+            All budgets are on track. Nothing to check.
+          </p>
+        ) : nearlyUsed.map((b: any) => {
+          const over = (b.difference ?? 0) < 0;
+          const pct = Math.min(100, b.percentage ?? 0);
+          return (
+            <div key={b.budget_id} className="flex flex-col gap-1.5">
+              <div className="flex justify-between gap-3 text-sm">
+                <span className="text-foreground">{b.type_name}{b.owner_name ? ` (${b.owner_name})` : ""}</span>
+                <span className="tabular-nums text-foreground-muted">{money(b.actual)} of {money(b.budget)}</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden">
+                <div className={`h-full rounded-full bg-gradient-to-r ${over ? "from-error/40 to-error" : "from-warning/40 to-warning"}`}
+                     style={{ width: `${pct}%` }} />
+              </div>
+              <span className={`text-xs ${over ? "text-error" : "text-warning"}`}>
+                {over ? `${money(-b.difference)} over` : `${money(b.difference)} left`}
+                {b.period === "yearly" ? ` · ${b.period_key} so far` : ""}
+              </span>
+            </div>
+          );
+        })}
+        <Link to="/budgets" className="mt-auto text-sm text-primary hover:underline">All budgets →</Link>
+      </section>
+    ),
+    month: (
+      <section aria-labelledby="month-title" className="flex flex-col gap-3">
+        <h2 id="month-title" className="text-lg font-semibold text-foreground">This month</h2>
+        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Money in", value: income, note: compare(income, prevIncome, true), flow: "income" },
+            { label: "Spent", value: spent, note: compare(spent, prevSpent, false), flow: "expense" },
+            { label: "Saved", value: saved,
+              note: { text: income > 0 ? `${Math.round((saved / income) * 100)}% of what came in` : "Nothing came in yet", tone: "muted" },
+              flow: "savings" },
+            { label: "Invested", value: investedNow, note: compare(investedNow, investedBefore, true), flow: "invested" },
+          ].map((k) => (
+            <button key={k.label} type="button" onClick={() => showTransactions(k.flow)}
+                    className={`${card} p-5 text-left hover:bg-card-hover transition-colors`}
+                    aria-label={`${k.label}: ${money(k.value)}. Show the lines`}>
+              <div className="text-sm text-foreground-muted">{k.label}</div>
+              <div className="text-2xl font-semibold tabular-nums text-foreground mt-1.5 mb-1">{money(k.value)}</div>
+              <div className={`text-xs ${tone(k.note.tone)}`}>{k.note.text}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+    ),
+    networth: (
+      <section aria-labelledby="nw-title" className={`${card} p-6 flex flex-col gap-1`}>
+        <h2 id="nw-title" className="text-sm font-semibold text-foreground-muted">What you own, minus debts</h2>
+        <div className="text-3xl font-semibold tabular-nums text-foreground">{money(netWorthNow)}</div>
+        {netWorthChange !== undefined && (
+          <div className={`text-sm ${netWorthChange >= 0 ? "text-success" : "text-error"}`}>
+            {netWorthChange >= 0 ? "+" : "−"}{money(Math.abs(netWorthChange))} since the start of {format(viewDate, "MMMM")}
+          </div>
+        )}
+        {trendData.length > 1 && (
+          <div className="h-36 mt-3" role="img"
+               aria-label={`Over the last 12 months, from ${money(trendData[0].value)} to ${money(trendData[trendData.length - 1].value)}`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={trendData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={accent} stopOpacity={0.24} />
+                    <stop offset="100%" stopColor={accent} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="month" hide />
+                <YAxis hide domain={["dataMin", "dataMax"]} />
+                <Tooltip formatter={(value: number) => [money(value), "Net worth"]} />
+                <Area type="monotone" dataKey="value" stroke={accent} strokeWidth={2}
+                      fill="url(#nw-fill)" dot={false} activeDot={{ r: 4 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        {trendData.length > 1 && (
+          <div className="flex justify-between text-xs text-foreground-subtle">
+            <span>{trendData[0].month}</span><span>{trendData[trendData.length - 1].month}</span>
+          </div>
+        )}
+      </section>
+    ),
+    spending: (
+      <section aria-labelledby="sp-title" className={`${card} p-6 flex flex-col gap-3`}>
+        <div className="flex items-baseline justify-between">
+          <h2 id="sp-title" className="text-sm font-semibold text-foreground-muted">Where the money went</h2>
+          <Link to="/reports" className="text-sm text-primary hover:underline">Details →</Link>
+        </div>
+        {categories.length === 0 ? (
+          <p className="text-sm text-foreground-muted">No spending this month yet.</p>
+        ) : categories.map((c: any) => (
+          <div key={c.category} className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(90px, 140px) minmax(0, 1fr) auto" }}>
+            <span className="truncate text-foreground">{c.category || "Other"}</span>
+            <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
+              <div className="h-full rounded-full bg-gradient-to-r from-primary/30 to-primary"
+                   style={{ width: `${topCategory > 0 ? Math.max(2, (c.total / topCategory) * 100) : 0}%` }} />
+            </div>
+            <span className="tabular-nums text-right text-foreground">{money(c.total)}</span>
+          </div>
+        ))}
+      </section>
+    ),
+    investments: (
+      <section aria-labelledby="inv-title" className={`${card} p-6 flex flex-wrap gap-8`}>
+        <div className="flex-1 min-w-[220px]">
+          <h2 id="inv-title" className="text-sm font-semibold text-foreground-muted mb-2">Investments</h2>
+          <div className="text-3xl font-semibold tabular-nums text-foreground">{money(holdingRows.total)}</div>
+          <Link to="/reports" className="inline-block mt-2 text-sm text-primary hover:underline">How they are doing →</Link>
+        </div>
+        <div className="flex-[3] min-w-[280px] flex flex-col">
+          {holdingRows.top.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No investments yet. Add an investment account on the Accounts page, then a purchase from the Add button.
+            </p>
+          ) : holdingRows.top.map((h: any) => (
+            <div key={h.id} className="grid items-center gap-3 py-3 border-b border-border last:border-0 text-sm"
+                 style={{ gridTemplateColumns: "minmax(0, 1fr) auto 3rem" }}>
+              <span className="min-w-0">
+                <span className="block truncate text-foreground">{h.name || h.symbol}</span>
+                <span className="block text-xs text-foreground-subtle">{h.account_name}</span>
+              </span>
+              <span className="tabular-nums font-semibold text-foreground text-right">{money(h.current_value_display)}</span>
+              <span className="tabular-nums text-foreground-muted text-right">{h.share}%</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    ),
+  };
+
+  const move = (id: BlockId, step: number) => {
+    const order = [...layout.order];
+    const at = order.indexOf(id);
+    const to = at + step;
+    if (to < 0 || to >= order.length) return;
+    [order[at], order[to]] = [order[to], order[at]];
+    saveLayout({ ...layout, order });
+  };
+  const toggle = (id: BlockId) =>
+    saveLayout({ ...layout, hidden: layout.hidden.includes(id) ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id] });
+
+  return (
+    <div className="flex flex-col gap-6 max-w-[1400px]">
+      {/* Month */}
+      <header className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => setViewDate(subMonths(viewDate, 1))} aria-label="Previous month"
+                className="w-10 h-10 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-surface-hover">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <h1 className="text-2xl font-semibold text-foreground tracking-tight">{format(viewDate, "MMMM yyyy")}</h1>
+        <button type="button" onClick={() => setViewDate(addMonths(viewDate, 1))} aria-label="Next month"
+                disabled={isCurrentMonth}
+                className="w-10 h-10 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-surface-hover disabled:opacity-40">
+          <ChevronRight className="w-5 h-5" />
+        </button>
+        {!isCurrentMonth && (
+          <button type="button" onClick={() => setViewDate(today)} className="text-sm text-primary hover:underline">
+            Back to this month
+          </button>
+        )}
+        <button type="button" onClick={() => setEditing(!editing)} aria-pressed={editing}
+                className="ml-auto flex items-center gap-2 h-10 px-4 rounded-xl border border-border text-sm text-foreground hover:bg-surface-hover">
+          <SlidersHorizontal className="w-4 h-4" />
+          {editing ? "Done" : "Edit dashboard"}
+        </button>
+      </header>
+
+      {editing && (
+        <section aria-label="Edit dashboard" className={`${card} p-5`}>
+          <p className="text-sm text-foreground-muted mb-3">
+            Choose what the dashboard shows, and in which order. It is remembered on this computer for you.
+          </p>
+          <ul className="flex flex-col divide-y divide-border">
+            {layout.order.map((id, index) => {
+              const block = BLOCKS.find((b) => b.id === id)!;
+              const hidden = layout.hidden.includes(id);
+              return (
+                <li key={id} className="flex items-center gap-3 py-2">
+                  <span className={`flex-1 text-sm ${hidden ? "text-foreground-subtle line-through" : "text-foreground"}`}>{block.label}</span>
+                  <button type="button" onClick={() => toggle(id)} aria-label={`${hidden ? "Show" : "Hide"} ${block.label}`}
+                          className="w-10 h-10 rounded-lg flex items-center justify-center text-foreground-muted hover:bg-surface-hover">
+                    {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                  <button type="button" onClick={() => move(id, -1)} disabled={index === 0} aria-label={`Move ${block.label} up`}
+                          className="w-10 h-10 rounded-lg flex items-center justify-center text-foreground-muted hover:bg-surface-hover disabled:opacity-30">
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <button type="button" onClick={() => move(id, 1)} disabled={index === layout.order.length - 1}
+                          aria-label={`Move ${block.label} down`}
+                          className="w-10 h-10 rounded-lg flex items-center justify-center text-foreground-muted hover:bg-surface-hover disabled:opacity-30">
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" onClick={() => saveLayout(DEFAULT_LAYOUT)} className="mt-3 text-sm text-primary hover:underline">
+            Back to the usual layout
+          </button>
+        </section>
+      )}
+
+      {/* The answer first */}
+      <section aria-labelledby="hero-title" className={`${card} p-7 flex flex-col gap-4`}>
+        {budgeted > 0 ? (
+          <>
+            <div>
+              <div id="hero-title" className="text-sm text-foreground-muted mb-1.5">
+                Left in {isCurrentMonth ? "this month's" : `${format(viewDate, "MMMM")}'s`} budgets
+              </div>
+              <div className={`text-4xl font-semibold tabular-nums tracking-tight ${leftInBudgets < 0 ? "text-error" : "text-foreground"}`}>
+                {leftInBudgets < 0 ? `${money(-leftInBudgets)} over` : money(leftInBudgets)}
+              </div>
+              {isCurrentMonth && (
+                <div className="text-sm text-foreground-muted mt-2">
+                  {(() => {
+                    const daysLeft = Math.max(0, endOfMonth(today).getDate() - today.getDate());
+                    return daysLeft === 0 ? "Last day of the month." : `${daysLeft} day${daysLeft === 1 ? "" : "s"} to go.`;
+                  })()}
+                </div>
+              )}
+            </div>
+            <div role="img" aria-label={`${money(spentInBudgets)} spent of ${money(budgeted)} budgeted`}
+                 className="h-2.5 rounded-full bg-surface-hover overflow-hidden">
+              <div className="h-full rounded-full bg-gradient-to-r from-primary/40 to-primary" style={{ width: `${spentPct}%` }} />
+            </div>
+            <div className="flex flex-wrap gap-6 text-sm text-foreground-muted">
+              <span>Spent <strong className="font-semibold tabular-nums text-foreground">{money(spentInBudgets)}</strong></span>
+              <span>of <strong className="font-semibold tabular-nums text-foreground">{money(budgeted)}</strong> budgeted</span>
+            </div>
+          </>
+        ) : (
+          <div>
+            <div id="hero-title" className="text-sm text-foreground-muted mb-1.5">Spent so far in {format(viewDate, "MMMM")}</div>
+            <div className="text-4xl font-semibold tabular-nums tracking-tight text-foreground">{money(spent)}</div>
+            <p className="text-sm text-foreground-muted mt-2">
+              Set monthly budgets on the <Link to="/budgets" className="text-primary hover:underline">Budgets page</Link> to see here what is left to spend.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => (
+        <div key={id}>{blocks[id]}</div>
+      ))}
+    </div>
+  );
+}

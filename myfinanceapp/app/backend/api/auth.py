@@ -352,6 +352,31 @@ def read_users_me(current_user: User = Depends(get_current_user)):
     """Get current user info"""
     return current_user
 
+
+class Appearance(BaseModel):
+    #: 'classic' or 'new'
+    look: str
+    #: for the new look: 'device', 'light' or 'dark'
+    theme: str = "device"
+
+
+@router.get("/appearance")
+def get_appearance(current_user: User = Depends(get_current_user)):
+    """This person's look (Settings › Appearance). Classic unless they chose the new one."""
+    return auth_mgr.get_appearance(current_user.username)
+
+
+@router.put("/appearance")
+def set_appearance(appearance: Appearance, current_user: User = Depends(get_current_user)):
+    """Save this person's look; it follows them on every device."""
+    if appearance.look not in auth_mgr.UI_LOOKS:
+        raise HTTPException(status_code=400, detail="The look must be 'classic' or 'new'")
+    if appearance.theme not in auth_mgr.UI_THEMES:
+        raise HTTPException(status_code=400, detail="The theme must be 'device', 'light' or 'dark'")
+    if not auth_mgr.set_appearance(current_user.username, appearance.look, appearance.theme):
+        raise HTTPException(status_code=404, detail="User not found")
+    return auth_mgr.get_appearance(current_user.username)
+
 @router.post("/register", response_model=dict)
 def register_user(user_create: UserCreate, current_user: User = Depends(get_current_user)):
     """Register new user (admin only)"""

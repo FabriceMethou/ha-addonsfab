@@ -4,6 +4,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'r
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastContextProvider } from './contexts/ToastContext';
+import { AppearanceProvider, useAppearance } from './contexts/AppearanceContext';
 
 // Eager imports — needed immediately
 import LoginPage from './pages/LoginPage';
@@ -13,6 +14,7 @@ import NotFoundPage from './pages/NotFoundPage';
 
 // Lazy-loaded pages — each becomes its own chunk
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const DashboardNewPage = lazy(() => import('./pages/DashboardNewPage'));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
 const AccountsPage = lazy(() => import('./pages/AccountsPage'));
 const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
@@ -77,6 +79,12 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+/** The new look's version of a page for someone who chose it, else the classic one. */
+const ByLook = ({ classic, fresh }: { classic: React.ReactNode; fresh: React.ReactNode }) => {
+  const { isNew } = useAppearance();
+  return <>{isNew ? fresh : classic}</>;
+};
+
 function AppRoutes() {
   return (
     <ErrorBoundary>
@@ -91,7 +99,7 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<DashboardPage />} />
+          <Route index element={<ByLook classic={<DashboardPage />} fresh={<DashboardNewPage />} />} />
           <Route path="transactions" element={<TransactionsPage />} />
           <Route path="accounts" element={<AccountsPage />} />
           <Route path="categories" element={<CategoriesPage />} />
@@ -121,9 +129,11 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <Router>
         <AuthProvider>
-          <ToastContextProvider>
-            <AppRoutes />
-          </ToastContextProvider>
+          <AppearanceProvider>
+            <ToastContextProvider>
+              <AppRoutes />
+            </ToastContextProvider>
+          </AppearanceProvider>
         </AuthProvider>
       </Router>
     </QueryClientProvider>

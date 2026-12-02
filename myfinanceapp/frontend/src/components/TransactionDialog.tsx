@@ -24,6 +24,7 @@ import {
   transactionsAPI,
 } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
+import { useAppearance } from "../contexts/AppearanceContext";
 import {
   transactionSchema,
   type TransactionFormData,
@@ -462,6 +463,30 @@ function TransactionDialog({
   );
   const pickableSubtypes = selectedType?.subtypes?.filter(pickable);
 
+  // New look: the categories used most in the last 300 lines, as one-tap
+  // buttons above the list (new lines only; the list stays for the rest).
+  const { isNew } = useAppearance();
+  const { data: recentLines } = useQuery({
+    queryKey: ["recent-lines-for-categories"],
+    queryFn: async () =>
+      (await transactionsAPI.getAll({ limit: 300 })).data.transactions || [],
+    enabled: isNew,
+    staleTime: 10 * 60 * 1000,
+  });
+  const frequentCategories = useMemo(() => {
+    if (!isNew || !recentLines || !pickableCategories) return [];
+    const counts = new Map<string, number>();
+    for (const line of recentLines as any[]) {
+      if (line.origin || line.refund_of || line.category === "transfer") continue;
+      const id = String(line.type_id);
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return pickableCategories
+      .filter((category: any) => counts.has(String(category.id)))
+      .sort((a: any, b: any) => (counts.get(String(b.id)) || 0) - (counts.get(String(a.id)) || 0))
+      .slice(0, 6);
+  }, [isNew, recentLines, pickableCategories]);
+
   // Form-only categories: a refund or reimbursement, or a loan payment.
   const mode =
     formData.type_id === REFUND_CATEGORY
@@ -559,8 +584,47 @@ function TransactionDialog({
     </FormField>
   );
 
+  const pickCategory = (value: string) => {
+    setValue("type_id", value, { shouldValidate: true });
+    // A new category needs its own subcategory: checked now, so "Add" stays
+    // off and the field says why.
+    setValue("subtype_id", value === REFUND_CATEGORY ? REFUND_SUBTYPE : "", { shouldValidate: true });
+    setRefundOf(null);
+    setRefundParts(null);
+  };
+
+  const showQuickCategories =
+    isNew && !editingTransaction && frequentCategories.length > 0;
+
   const categoryField = (
     <FormField label="Category" required error={errors.type_id?.message}>
+      {showQuickCategories && (
+        <div className="mb-2">
+          <div role="group" aria-label="Most used categories" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {frequentCategories.map((category: any) => {
+              const on = formData.type_id === String(category.id);
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => pickCategory(String(category.id))}
+                  className={`h-11 px-3 rounded-xl text-sm truncate transition-colors ${
+                    on
+                      ? "border-2 border-primary bg-primary/10 text-primary font-semibold"
+                      : "border border-border text-foreground hover:bg-surface-hover"
+                  }`}
+                >
+                  {category.name}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-foreground-subtle mt-1.5">
+            Your most used categories. All the others are in the list below.
+          </p>
+        </div>
+      )}
       <Controller
         name="type_id"
         control={control}

@@ -185,6 +185,10 @@ export default api;
 
 // Auth API
 export const authAPI = {
+  // Each person's look: { look: 'classic' | 'new', theme: 'device' | 'light' | 'dark' }
+  getAppearance: () => api.get("/api/auth/appearance"),
+  setAppearance: (data: { look: string; theme: string }) =>
+    api.put("/api/auth/appearance", data),
   login: (username: string, password: string) =>
     api.post("/api/auth/token", new URLSearchParams({ username, password }), {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },

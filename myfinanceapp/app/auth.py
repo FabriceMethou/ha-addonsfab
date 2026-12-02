@@ -98,6 +98,12 @@ class AuthManager:
         # Failures before this moment no longer count towards a lockout.
         if 'failures_reset_at' not in columns:
             cursor.execute("ALTER TABLE users ADD COLUMN failures_reset_at TIMESTAMP")
+        # Each person's look (2.32.0): 'classic' or 'new', and for the new look
+        # the theme: 'device' (follow the system), 'light' or 'dark'.
+        if 'ui_look' not in columns:
+            cursor.execute("ALTER TABLE users ADD COLUMN ui_look TEXT DEFAULT 'classic'")
+        if 'ui_theme' not in columns:
+            cursor.execute("ALTER TABLE users ADD COLUMN ui_theme TEXT DEFAULT 'device'")
 
         # Login history for audit
         cursor.execute("""
@@ -279,6 +285,33 @@ class AuthManager:
         if result:
             return dict(result)
         return None
+
+    UI_LOOKS = ('classic', 'new')
+    UI_THEMES = ('device', 'light', 'dark')
+
+    def get_appearance(self, username: str) -> Dict[str, str]:
+        """The person's look and theme; an unknown user gets the defaults."""
+        conn = self._get_connection()
+        try:
+            row = conn.execute("SELECT ui_look, ui_theme FROM users WHERE username = ?",
+                               (username.lower(),)).fetchone()
+        finally:
+            conn.close()
+        look = row[0] if row and row[0] in self.UI_LOOKS else 'classic'
+        theme = row[1] if row and row[1] in self.UI_THEMES else 'device'
+        return {'look': look, 'theme': theme}
+
+    def set_appearance(self, username: str, look: str, theme: str) -> bool:
+        if look not in self.UI_LOOKS or theme not in self.UI_THEMES:
+            return False
+        conn = self._get_connection()
+        try:
+            cursor = conn.execute("UPDATE users SET ui_look = ?, ui_theme = ? WHERE username = ?",
+                                  (look, theme, username.lower()))
+            conn.commit()
+            return cursor.rowcount == 1
+        finally:
+            conn.close()
 
     def update_user_password(self, user_id: int, new_password: str, clear_password_change_requirement: bool = True) -> Tuple[bool, str]:
         """Update user password and optionally clear password change requirement."""
