@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.37.0
+
+**Dividends expected**
+- **Reports › Investments** shows **Dividends expected in the next 12 months**: month by month, with the total, and which investments pay them
+- It is the same as the last 12 months, per share, for what you hold today: if you bought more since, it expects more; an investment you sold is left out. Companies can change their dividend, so it is an expectation, not a promise
+
 ## 2.36.0
 
 **Where your money is invested**

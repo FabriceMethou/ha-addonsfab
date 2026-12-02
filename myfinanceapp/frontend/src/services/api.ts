@@ -578,6 +578,9 @@ export interface ReportPeriodParams {
 
 export const reportsAPI = {
   /** What the portfolio did in a period. */
+  // Dividends expected over the next 12 months, from the last 12.
+  getDividendsAhead: (ownerId?: number) =>
+    api.get("/api/reports/investments/dividends-ahead", { params: { owner_id: ownerId } }),
   // Money-weighted return since the first investment.
   getInvestmentsYearlyReturn: (ownerId?: number) =>
     api.get("/api/reports/investments/yearly-return", { params: { owner_id: ownerId } }),

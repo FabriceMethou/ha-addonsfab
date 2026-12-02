@@ -582,3 +582,58 @@ def yearly_return_since_start(db, owner_id: Optional[int] = None) -> Dict[str, A
     return {'since': first,
             'yearly_return_pct': report['summary']['yearly_return_pct'],
             'period_return_pct': report['summary']['period_return_pct']}
+
+
+def dividends_ahead(db, owner_id: Optional[int] = None, today: Optional[date] = None) -> Dict[str, Any]:
+    """Dividends expected over the next 12 months (2.37.0).
+
+    Each dividend of the last 12 months comes again a year later, at the same
+    amount per share, for the shares held today: a holding bought since pays
+    more, one sold pays nothing. An expectation, not a promise: the page says so.
+    """
+    today = today or date.today()
+    display_currency = db.get_preference('display_currency', 'EUR')
+    rates = db.get_exchange_rates_map()
+    year_ago = date(today.year - 1, today.month, min(today.day, 28)).isoformat()
+
+    def held_on(position: _Position, on: str) -> float:
+        bought = sum(t['shares'] or 0 for t in position.trades
+                     if t['transaction_type'] == 'buy' and t['transaction_date'] <= on)
+        sold = sum(t['shares'] or 0 for t in position.trades
+                   if t['transaction_type'] == 'sell' and t['transaction_date'] <= on)
+        return bought - sold
+
+    expected: List[Dict[str, Any]] = []
+    for position in _load_positions(db, owner_id, None):
+        if isinstance(position, _LedgerAccount):
+            continue
+        now_held = held_on(position, today.isoformat())
+        if now_held <= 0:
+            continue
+        for trade in position.trades:
+            if trade['transaction_type'] != 'dividend' or not (year_ago < trade['transaction_date'] <= today.isoformat()):
+                continue
+            then_held = held_on(position, trade['transaction_date'])
+            if then_held <= 0:
+                continue
+            amount = (trade['total_amount'] or 0) * now_held / then_held
+            paid = date.fromisoformat(trade['transaction_date'])
+            due = date(paid.year + 1, paid.month, min(paid.day, 28))
+            expected.append({
+                'holding_id': position.row['id'],
+                'name': position.row['name'] or position.row['symbol'],
+                'month': due.strftime('%Y-%m'),
+                'amount': round(db.convert_with_rates(amount, trade['currency'] or position.row['currency'],
+                                                      display_currency, rates), 2),
+            })
+
+    months: Dict[str, Dict[str, Any]] = {}
+    for item in sorted(expected, key=lambda e: e['month']):
+        month = months.setdefault(item['month'], {'month': item['month'], 'total': 0.0, 'items': []})
+        month['total'] = round(month['total'] + item['amount'], 2)
+        month['items'].append({'name': item['name'], 'amount': item['amount']})
+    return {
+        'currency': display_currency,
+        'total': round(sum(e['amount'] for e in expected), 2),
+        'months': list(months.values()),
+    }

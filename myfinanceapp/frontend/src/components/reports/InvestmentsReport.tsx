@@ -481,6 +481,8 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
               )}
             </Card>
           </div>
+
+          <DividendsAhead money={money} />
         </>
       )}
     </div>
@@ -531,6 +533,57 @@ function Breakdown({
           <Link to="/investments" className="text-primary hover:underline">Holdings</Link> page,
           in each security&apos;s window (Securities tab).
         </p>
+      )}
+    </Card>
+  );
+}
+
+
+/** Dividends expected over the next 12 months (2.37.0): last year's, per share,
+ *  for what is held today. Not tied to the period chosen above. */
+function DividendsAhead({ money }: { money: (value: number) => string }) {
+  const { data } = useQuery({
+    queryKey: ["dividends-ahead"],
+    queryFn: async () => (await reportsAPI.getDividendsAhead()).data as {
+      total: number; months: { month: string; total: number; items: { name: string; amount: number }[] }[];
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+  const top = (data?.months || []).reduce((max, m) => Math.max(max, m.total), 0);
+  return (
+    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-semibold text-foreground">Dividends expected in the next 12 months</h3>
+        {data && data.total > 0 && (
+          <span className="text-lg font-semibold tabular-nums text-foreground">{money(data.total)}</span>
+        )}
+      </div>
+      <p className="text-sm text-foreground-muted mb-4">
+        The same as the last 12 months, per share, for what you hold today. Companies can change
+        their dividend: this is an expectation, not a promise.
+      </p>
+      {!data || data.months.length === 0 ? (
+        <p className="text-sm text-foreground-muted">No dividends received in the last 12 months, so none expected.</p>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          {data.months.map((month) => (
+            <div key={month.month} className="grid items-center gap-3 text-sm"
+                 style={{ gridTemplateColumns: "minmax(80px, 120px) minmax(0, 1fr) auto" }}>
+              <span className="text-foreground">{format(parseISO(`${month.month}-01`), "MMMM yyyy")}</span>
+              <div title={month.items.map((i) => `${i.name}: ${money(i.amount)}`).join(", ")}
+                   className="h-2 rounded-full bg-surface-hover overflow-hidden">
+                <div className="h-full rounded-full bg-gradient-to-r from-success/30 to-success"
+                     style={{ width: `${top > 0 ? Math.max(2, (month.total / top) * 100) : 0}%` }} />
+              </div>
+              <span className="tabular-nums text-right text-foreground whitespace-nowrap">
+                {money(month.total)}
+                <span className="block text-xs text-foreground-subtle truncate max-w-[220px]">
+                  {month.items.map((i) => i.name).join(", ")}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
       )}
     </Card>
   );

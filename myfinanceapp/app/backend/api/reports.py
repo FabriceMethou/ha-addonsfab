@@ -161,6 +161,13 @@ def investments_report(
     return portfolio.investment_report(db, start_date, end_date, owner_id, account_id)
 
 
+@router.get("/investments/dividends-ahead")
+def investments_dividends_ahead(owner_id: Optional[int] = None,
+                                current_user: User = Depends(get_current_user)):
+    """Dividends expected over the next 12 months, from the last 12."""
+    return portfolio.dividends_ahead(db, owner_id)
+
+
 @router.get("/investments/yearly-return")
 def investments_yearly_return(owner_id: Optional[int] = None,
                               current_user: User = Depends(get_current_user)):

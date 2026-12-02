@@ -152,7 +152,10 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (`_xirr`, bisection) on the period's flows: the value at the start as put
   in, buys in, sales and dividends out, the value at the end out; per year
   only over a year or more (`_money_weighted`), else for the period.
-  `yearly_return_since_start` for the dashboard. `price_refresh.py` — the daily price refresh
+  `yearly_return_since_start` for the dashboard. `by_country` / `by_sector`
+  (2.36.0) group end values by the security's free-text fields.
+  `dividends_ahead` (2.37.0): last 12 months' dividends per share, again a
+  year later, for today's shares. `price_refresh.py` — the daily price refresh
   (`auto_refresh_prices`); `price_history` holds prices by date.
   `exchange_rates.py` — the daily ECB rates (`auto_refresh_rates`), through the
   same once-a-day check.
