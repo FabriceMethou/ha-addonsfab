@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -941,6 +941,25 @@ class FinanceDatabase:
             cursor.execute("PRAGMA table_info(notifications)")
             if 'signal_sent_at' not in [col[1] for col in cursor.fetchall()]:
                 cursor.execute("ALTER TABLE notifications ADD COLUMN signal_sent_at TIMESTAMP")
+            # Notifications the phone app saw from payment apps (Google and
+            # Samsung Wallet, Trade Republic), stored as they came. Collected
+            # first, to learn their wording before reading them into lines.
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS captured_notifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL,
+                    device_key_id INTEGER,
+                    package TEXT NOT NULL,
+                    title TEXT,
+                    text TEXT,
+                    big_text TEXT,
+                    sub_text TEXT,
+                    posted_at TIMESTAMP NOT NULL,
+                    phone_key TEXT NOT NULL,
+                    received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (username, phone_key)
+                )
+            """)
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS notification_reads (
                     notification_id INTEGER NOT NULL
@@ -6072,6 +6091,37 @@ class FinanceDatabase:
                     SELECT id, ? FROM notifications WHERE id = ?
                 """, [(username, i) for i in ids])
             return cursor.rowcount
+
+    # ==================== CAPTURED PHONE NOTIFICATIONS ====================
+
+    def add_captured_notification(self, item: Dict[str, Any]) -> bool:
+        """Store one. False when this phone already sent it."""
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.execute("""
+                INSERT OR IGNORE INTO captured_notifications
+                    (username, device_key_id, package, title, text, big_text, sub_text,
+                     posted_at, phone_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (item['username'], item.get('device_key_id'), item['package'],
+                  item.get('title'), item.get('text'), item.get('big_text'),
+                  item.get('sub_text'), item['posted_at'], item['phone_key']))
+            return cursor.rowcount > 0
+
+    def get_captured_notifications(self, limit: int = 200) -> List[Dict[str, Any]]:
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT * FROM captured_notifications
+                ORDER BY posted_at DESC, id DESC LIMIT ?
+            """, (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_captured_notifications(self, notification_id: Optional[int] = None) -> int:
+        """Delete one, or all of them when no id is given."""
+        with self.db_connection(commit=True) as conn:
+            if notification_id is None:
+                return conn.execute("DELETE FROM captured_notifications").rowcount
+            return conn.execute("DELETE FROM captured_notifications WHERE id = ?",
+                                (notification_id,)).rowcount
 
     # ==================== REPORTING ====================
 

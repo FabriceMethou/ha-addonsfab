@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.29.0
+
+**The phone app collects your payment notifications** (first step)
+- With phone app 1.2.0, the phone can send the notifications of **Google Wallet**, **Samsung Wallet** and **Trade Republic** to your server. Turn it on in the phone app: Settings › *Send my payment notifications*, and allow MyFinance in Android's *Notification access*
+- For now they are **only collected**, exactly as they came: no line is added yet. Once a few real ones are in, they will be read into lines to review
+- See them on the **Notifications** page, under *Payments seen by the phones* (administrators only); each can be deleted, or all at once
+- The phone's access key can add these notifications and nothing else: it still cannot change or delete anything
+
+**The phone app updates itself from your server**
+- **Settings › Phone app**: download the app (to install it on a new phone), and, for an administrator, **Upload a new version**. The version is read from the file
+- The phone app then offers the update by itself, once a day or from its settings (*Check for updates*): one tap downloads it from your server and opens Android's installer. No store, no cable
+
 ## 2.28.0
 
 **Budget alerts on Signal**

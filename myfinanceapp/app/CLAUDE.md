@@ -33,13 +33,19 @@ Come back to these once the current clean-up is finished; ask before starting.
   user's own signal-cli-rest-api on TrueNAS, linked to their own account).
   Still to do, agreed: **everything in our own apps, not through Home
   Assistant or n8n.**
-  - **Wallet payments** (Google Wallet, and Samsung Wallet on her phone):
-    the phone app reads their notifications and sends the raw text; the
-    server reads amount and shop and adds a line marked *To review*, which
-    counts towards budgets at once; per-shop "add automatically"; the
-    statement import must match these lines, not add them twice. The user
-    agreed the phone key may **add to To review and nothing else**: the one
-    exception to the phone app's read-only rule.
+  - **Wallet payments** (Google Wallet, Samsung Wallet on her phone, Trade
+    Republic). Step 1 is done (2.29.0, phone app 1.2.0): the phone sends the
+    raw notifications, `captured_notifications` keeps them, nothing else.
+    The user wants a few real ones collected **before** step 2 is built.
+    Step 2: read amount, shop and **card** (a person has several cards on
+    Wallet: map each card to an account; unknown card → ask); add a line
+    flagged *To review* (a new flag, not `confirmed`, which means "not in
+    the balance"); a shop never seen stays in a built-in **Uncategorized**
+    (neutral) category until reviewed; per-shop "add automatically"; turn
+    step 1's collected ones into lines; the statement import matches these
+    lines (±5 days). **Reviewing on the phone too** (agreed): the key may
+    then also confirm/categorise To-review lines, nothing more. Phone key
+    write paths are listed in `get_current_user` (`PHONE_CAPTURE_PATH`).
   - **REWE eBon**: the server reads Gmail over IMAP (app password); the
     receipt is a text PDF attached to the mail (date, SUMME, payment,
     items). Attach it to the matching Wallet line, or create the line.

@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { alertsAPI } from '../services/api';
 import SignalSettings from '../components/SignalSettings';
+import CollectedNotifications from '../components/CollectedNotifications';
 import { useToast } from '../contexts/ToastContext';
 import { format } from 'date-fns';
 
@@ -292,6 +293,8 @@ export default function NotificationsPage() {
       </div>
 
       <SignalSettings />
+
+      <CollectedNotifications />
 
       {/* Email Configuration */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">

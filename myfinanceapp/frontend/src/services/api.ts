@@ -636,6 +636,24 @@ export const notificationsAPI = {
     api.post("/api/notifications/signal/test", data),
 };
 
+// Payment-app notifications collected by the phone app (admin)
+export const captureAPI = {
+  list: () => api.get("/api/capture/notifications"),
+  remove: (id: number) => api.delete(`/api/capture/notifications/${id}`),
+  clear: () => api.delete("/api/capture/notifications"),
+};
+
+// The Android phone app served by this server
+export const phoneAppAPI = {
+  latest: () => api.get("/api/phone-app/latest"),
+  download: () => api.get("/api/phone-app/download", { responseType: "blob" }),
+  upload: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api.post("/api/phone-app/upload", form, { timeout: 300000 });
+  },
+};
+
 // Reconciliation API
 export const reconciliationAPI = {
   upload: (

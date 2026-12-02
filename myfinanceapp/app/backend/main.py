@@ -28,7 +28,7 @@ from predictions import SpendingPredictor
 logger = logging.getLogger(__name__)
 
 # Import API routers
-from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients, notifications
+from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients, notifications, capture, phone_app
 
 # Configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
@@ -48,7 +48,7 @@ _redoc_url = "/redoc" if os.getenv("ENVIRONMENT", "production") != "production" 
 app = FastAPI(
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.28.0",
+    version="2.29.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -92,6 +92,8 @@ app.include_router(settings.router, prefix="/api/settings", tags=["Settings"])
 app.include_router(work_profiles.router, prefix="/api/work-profiles", tags=["Work Profiles"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["Alerts"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
+app.include_router(capture.router, prefix="/api/capture", tags=["Phone capture"])
+app.include_router(phone_app.router, prefix="/api/phone-app", tags=["Phone app"])
 app.include_router(reconciliation.router, prefix="/api/reconciliation", tags=["Reconciliation"])
 
 @app.get("/")

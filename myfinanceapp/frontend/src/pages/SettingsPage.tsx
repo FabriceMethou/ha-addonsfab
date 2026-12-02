@@ -43,6 +43,7 @@ import {
   settingsAPI,
 } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
+import PhoneAppCard from "../components/PhoneAppCard";
 import { reciprocalRate } from "../lib/money";
 
 /** A rate to EUR as the edit form shows it: six significant digits. */
@@ -344,6 +345,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </Card>
+
+      <PhoneAppCard />
 
       {/* Display Currency Preference */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
