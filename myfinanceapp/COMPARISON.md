@@ -161,7 +161,9 @@ Out of scope by `CLAUDE.md`: local-first or offline sync, iOS/desktop clients, a
 - **Dependencies:** Dependabot now covers this add-on; the base-image pin and why.
 - **Design:** a pointer to a `DESIGN.md` (tokens, no hard-coded colours, `EmptyState`, chart library choice) if you want one, as Actual keeps.
 
-## Roadmap to par (agreed on 2026-12-02, not started)
+## Roadmap to par (agreed on 2026-12-02)
+
+**Done:** steps 1 to 5 and 8 to 11 (2.29.2 to 2.37.0). **Waiting on the user:** step 6 (real Wallet notifications and the card-to-account mapping) and step 7 (a sample eBon). **Dropped:** step 12.
 
 Each step waits for the user's go and ships as its own release. Proposed order:
 
@@ -179,7 +181,7 @@ Each step waits for the user's go and ships as its own release. Proposed order:
 9. **Yearly return** (XIRR), per holding and in total, respecting statement values.
 10. **Where the money is invested,** by country and sector.
 11. **Dividends expected over the next 12 months.**
-12. **More kinds of assets:** house, car, gold and private-loan accounts valued by a statement; accounts shared 50/50. ⚠ Needs an agreed table-rebuild migration.
+12. ~~More kinds of assets and 50/50 shared accounts~~: **dropped on 2026-12-02**. There is no mortgage and no shared account, and the only loan is within the household (it does not change the household's net worth; the Debts page can hold it as a reminder). Gold already works as an investment account with a statement value.
 **Taken out on 2026-12-02:** read-only keys, MCP and a local AI assistant. The user will treat it as a separate side project.
 
 **Dropped by the user on 2026-12-02:** MSCI World comparison, rebalancing hint, Trade Republic trade import.
