@@ -21,6 +21,7 @@ import {
 } from "../services/api";
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
+import UpcomingBills, { useUpcomingBills } from "../components/UpcomingBills";
 import { formatCurrency } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import { useAuth } from "../contexts/AuthContext";
@@ -29,9 +30,10 @@ import { useAppearance } from "../contexts/AppearanceContext";
 /** The accent of styles/new-look.css (--n-primary): SVG attributes cannot read CSS variables. */
 const CHART_ACCENT = { light: "rgb(58, 95, 192)", dark: "rgb(155, 188, 243)" };
 
-type BlockId = "attention" | "month" | "networth" | "spending" | "investments";
+type BlockId = "attention" | "bills" | "month" | "networth" | "spending" | "investments";
 const BLOCKS: { id: BlockId; label: string }[] = [
-  { id: "attention", label: "Needs a look" },
+  { id: "attention", label: "Budgets nearly used" },
+  { id: "bills", label: "Bills coming up" },
   { id: "month", label: "This month" },
   { id: "networth", label: "What you own, minus debts" },
   { id: "spending", label: "Where the money went" },
@@ -148,6 +150,12 @@ export default function DashboardNewPage() {
   const spentInBudgets = monthly.reduce((sum: number, b: any) => sum + Math.max(0, b.actual || 0), 0);
   const leftInBudgets = subtractMoney(budgeted, spentInBudgets);
   const spentPct = budgeted > 0 ? Math.min(100, (spentInBudgets / budgeted) * 100) : 0;
+
+  const { data: bills } = useUpcomingBills();
+  const monthKey = format(today, "yyyy-MM");
+  const billsThisMonth = (bills?.soon || [])
+    .filter((b) => b.due_date.startsWith(monthKey))
+    .reduce((sum, b) => sum + b.amount, 0);
 
   const nearlyUsed = (Array.isArray(budgets) ? budgets : [])
     .filter((b: any) => (b.percentage ?? 0) >= 80)
@@ -285,7 +293,7 @@ export default function DashboardNewPage() {
                 <YAxis hide domain={["dataMin", "dataMax"]} />
                 <Tooltip formatter={(value: number) => [money(value), "Net worth"]} />
                 <Area type="monotone" dataKey="value" stroke={accent} strokeWidth={2}
-                      fill="url(#nw-fill)" dot={false} activeDot={{ r: 4 }} />
+                      fill="url(#nw-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -316,6 +324,11 @@ export default function DashboardNewPage() {
           </div>
         ))}
       </section>
+    ),
+    bills: (
+      <div className={`${card} p-5`}>
+        <UpcomingBills />
+      </div>
     ),
     investments: (
       <section aria-labelledby="inv-title" className={`${card} p-6 flex flex-wrap gap-8`}>
@@ -432,7 +445,8 @@ export default function DashboardNewPage() {
                 <div className="text-sm text-foreground-muted mt-2">
                   {(() => {
                     const daysLeft = Math.max(0, endOfMonth(today).getDate() - today.getDate());
-                    return daysLeft === 0 ? "Last day of the month." : `${daysLeft} day${daysLeft === 1 ? "" : "s"} to go.`;
+                    const days = daysLeft === 0 ? "Last day of the month." : `${daysLeft} day${daysLeft === 1 ? "" : "s"} to go.`;
+                    return billsThisMonth > 0 ? `${days} Bills still to come this month: ${money(billsThisMonth)}.` : days;
                   })()}
                 </div>
               )}

@@ -355,6 +355,21 @@ def spending_prediction(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Prediction failed: {str(e)}")
 
+@router.get("/upcoming-bills")
+def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user)):
+    """Bills still to come: the next `days` days, then quarterly and yearly
+    ones later in the year (predictions.upcoming_bills). Read-only: found from
+    what was paid in past months, nothing is written."""
+    try:
+        display_currency = db.get_preference('display_currency', 'EUR')
+        transactions = db.get_transactions_for_prediction(
+            months=36, display_currency=display_currency, confirmed_only=True)
+        bills = SpendingPredictor(transactions=transactions).upcoming_bills(soon_days=max(1, min(days, 92)))
+        return {**bills, "currency": display_currency}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Upcoming bills failed: {str(e)}")
+
+
 @router.get("/net-worth/trend")
 def net_worth_trend(
     months: int = 12,

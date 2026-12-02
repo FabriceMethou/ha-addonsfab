@@ -30,6 +30,7 @@ import { useIsMobile } from "../hooks/useBreakpoint";
 import KPICard from "../components/KPICard";
 import PageHeader from "../components/PageHeader";
 import QueryError from "../components/QueryError";
+import UpcomingBills from "../components/UpcomingBills";
 import {
   TrendingUp,
   PiggyBank,
@@ -1111,6 +1112,11 @@ export default function DashboardPage() {
           </div>
         </Card>
       )}
+
+      {/* Bills still to come (2.34.0) */}
+      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+        <UpcomingBills />
+      </Card>
 
       {/* Spending Prediction: the month in progress first, next month below.
           A past month shows how its forecast compared with what was spent. */}

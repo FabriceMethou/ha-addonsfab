@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.34.0
+
+**Bills coming up**
+- New card on the dashboard (both looks): **Bills coming up** lists the bills of the next 30 days, with the day and the usual amount, and below, the ones that come every 3 months or every year later in the year (*Health insurance · January · €480*)
+- The app finds them by itself from what you paid in past months: a shop or person paid every month (or every quarter or year) for about the same amount. Nothing needs to be set up, and nothing is added to your lines
+- A bill already paid this month moves to next month. One whose usual day has passed without a payment says *Usually paid by now, not seen yet*
+- In the new look, the top of the dashboard also says how much is still to come in bills this month
+
 ## 2.33.0
 
 **Rules: lines that file themselves**

@@ -22,7 +22,7 @@ what came before it, to measure how far off it usually is. That measured
 error, not a formula, is what the dashboard shows.
 """
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -123,6 +123,62 @@ class SpendingPredictor:
                 target, forecast['by_category'], this_month['by_category']),
             'pending_amount': float(sum(
                 abs(p['amount']) for p in self.pending if p.get('category') == 'expense')),
+        })
+
+    def upcoming_bills(self, soon_days: int = 30) -> Dict:
+        """The bills still to come (2.33.0, "Bills coming up").
+
+        From the same bill detection as the forecast: a recipient paid every
+        month (or every quarter or year) for a steady amount. A monthly bill
+        already paid this month is next due next month; one whose usual day has
+        passed without a payment is listed as late. `soon` holds what falls in
+        the next `soon_days` days; `later` the quarterly and yearly bills due
+        after that, within a year. Nothing is written: these are expectations.
+        """
+        empty = {'soon': [], 'later': [], 'soon_total': 0.0}
+        if self.expenses.empty:
+            return empty
+        cutoff = self.current_month
+        history = self.expenses[self.expenses['month'] < cutoff]
+        monthly, periodic = self._find_bills(history, cutoff)
+        this_month = self.expenses[self.expenses['month'] == cutoff]
+        paid_now = {(p, c) for p, c in zip(this_month['payee'], this_month['category'])}
+
+        def on_day(period: pd.Period, day: int) -> date:
+            last = period.days_in_month
+            return date(period.year, period.month, min(max(int(day), 1), last))
+
+        horizon = self.today + timedelta(days=soon_days)
+        year_ahead = self.today + timedelta(days=365)
+        soon: List[Dict] = []
+        later: List[Dict] = []
+        for bill in monthly:
+            key = (bill['payee'], bill['category'])
+            due = on_day(cutoff + 1 if key in paid_now else cutoff, bill['day'])
+            entry = {'payee': bill['payee'], 'category': bill['category'],
+                     'amount': round(bill['amount'], 2), 'kind': 'monthly',
+                     'due_date': due.isoformat(), 'late': due < self.today}
+            if due <= horizon:
+                soon.append(entry)
+        for bill in periodic:
+            due_month = bill['due_month']
+            if (bill['payee'], bill['category']) in paid_now and due_month == cutoff:
+                continue
+            if due_month < cutoff:
+                continue   # missed or stopped: not a promise any more
+            due = on_day(due_month, bill['day'])
+            entry = {'payee': bill['payee'], 'category': bill['category'],
+                     'amount': round(bill['amount'], 2), 'kind': bill['kind'],
+                     'due_date': due.isoformat(), 'late': due < self.today}
+            if due <= horizon:
+                soon.append(entry)
+            elif due <= year_ahead:
+                later.append(entry)
+        soon.sort(key=lambda b: (b['due_date'], b['payee']))
+        later.sort(key=lambda b: (b['due_date'], b['payee']))
+        return convert_numpy_types({
+            'soon': soon, 'later': later,
+            'soon_total': round(sum(b['amount'] for b in soon), 2),
         })
 
     def predict_category_spending(self, months_ahead: int = 1) -> List[Dict]:

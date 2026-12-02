@@ -152,7 +152,10 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (`auto_refresh_prices`); `price_history` holds prices by date.
   `exchange_rates.py` — the daily ECB rates (`auto_refresh_rates`), through the
   same once-a-day check.
-- `predictions.py` — next-month spending prediction (`SpendingPredictor`).
+- `predictions.py` — next-month spending prediction (`SpendingPredictor`), and
+  `upcoming_bills()` (2.34.0, `/api/reports/upcoming-bills`, the shared
+  `UpcomingBills` card on both dashboards): bills from the same detection,
+  read-only. Recurring transactions stay removed.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

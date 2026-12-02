@@ -606,6 +606,9 @@ export const reportsAPI = {
   getIncomeVsExpenses: (params?: Record<string, unknown>) =>
     api.get("/api/reports/income-vs-expenses", { params }),
   /** reviewMonth (YYYY-MM, a past month) adds its forecast vs what was spent. */
+  // Bills still to come, found from past payments (nothing is written).
+  getUpcomingBills: (days: number = 30) =>
+    api.get("/api/reports/upcoming-bills", { params: { days } }),
   getSpendingPrediction: (monthsAhead: number = 1, reviewMonth?: string) =>
     api.get("/api/reports/spending-prediction", {
       params: { months_ahead: monthsAhead, review_month: reviewMonth },
