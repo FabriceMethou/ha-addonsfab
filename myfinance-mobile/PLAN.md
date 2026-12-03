@@ -79,6 +79,9 @@ against `MAX_CONTAINER_CHILDREN`.
 
 ## Phase 4 — The restyle
 
+**App part done in 1.3.0** (Dec 2026): new palette, Home tab, glass tab bar,
+theme from the website. The widget part below is still to do.
+
 Last, deliberately. Behaviour settles first; a restyle over shifting layouts is
 work done twice.
 

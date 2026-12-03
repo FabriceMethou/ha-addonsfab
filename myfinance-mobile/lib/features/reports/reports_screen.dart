@@ -148,7 +148,8 @@ class _Reports extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      // Room for the see-through tab bar the list scrolls under.
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (cached.isStale)
           StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),

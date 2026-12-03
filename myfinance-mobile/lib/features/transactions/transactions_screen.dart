@@ -116,7 +116,7 @@ class _TransactionList extends StatelessWidget {
     // changes rather than needing the list grouped up front.
     return ListView.builder(
       controller: scroll,
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       // One extra slot at each end: the stale banner on top, the count below.
       itemCount: state.rows.length + 2,
       itemBuilder: (context, index) {

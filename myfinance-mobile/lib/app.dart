@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/providers.dart';
+import 'domain/models/home.dart';
 import 'domain/models/auth.dart';
 import 'features/lock/app_lock.dart';
 import 'features/shell/home_shell.dart';
@@ -56,6 +57,34 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
+/// Light or dark, as chosen on the website (Settings › Appearance, new look);
+/// otherwise the phone's own setting. Remembered, so a start without network
+/// keeps the last choice instead of flashing the other theme.
+final themeModeProvider = FutureProvider<ThemeMode>((ref) async {
+  final store = ref.watch(snapshotStoreProvider);
+  ThemeMode modeOf(Appearance? a) {
+    if (a == null || a.look != 'new') return ThemeMode.system;
+    return switch (a.theme) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  }
+
+  final api = ref.watch(financeApiProvider);
+  try {
+    final fresh = await api?.appearance();
+    if (fresh != null) {
+      await store.write('appearance', {'look': fresh.look, 'theme': fresh.theme});
+      return modeOf(fresh);
+    }
+  } catch (_) {
+    // Offline or signed out: the last known choice below.
+  }
+  final saved = await store.read('appearance');
+  return modeOf(saved == null ? null : Appearance.fromJson(saved.payload));
+});
+
 class MyFinanceApp extends ConsumerWidget {
   const MyFinanceApp({super.key});
 
@@ -66,7 +95,7 @@ class MyFinanceApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildLightTheme(),
       darkTheme: buildDarkTheme(),
-      themeMode: ThemeMode.system,
+      themeMode: ref.watch(themeModeProvider).value ?? ThemeMode.system,
       routerConfig: ref.watch(routerProvider),
       // Wraps whatever the router built, so the gate covers every screen
       // including the sign-in flow.

@@ -9,24 +9,33 @@ import '../domain/budget_pace.dart';
 /// background. The light variants below are darkened until they carry enough
 /// contrast against white while staying recognisably the same hue.
 abstract final class AppColors {
-  /// `#3b82f6` in `tailwind.config.cjs`.
-  static const primary = Color(0xFF3B82F6);
+  /// The new look's accent (website `styles/new-look.css`, 1.3.0). A solid
+  /// button keeps white text readable on it in both themes.
+  static const primary = Color(0xFF3F68CF);
 
-  /// Under budget. `success` on the website.
-  static const healthy = Color(0xFF10B981);
-  static const healthyOnLight = Color(0xFF047857);
+  /// Under budget, money in, a good change.
+  static const healthy = Color(0xFF7ACFA4);
+  static const healthyOnLight = Color(0xFF2A7D5D);
 
-  /// Approaching the limit. `warning` on the website.
-  static const close = Color(0xFFF59E0B);
-  static const closeOnLight = Color(0xFFB45309);
+  /// Approaching the limit (from 80 %).
+  static const close = Color(0xFFE7C16E);
+  static const closeOnLight = Color(0xFF8E5B12);
 
-  /// At or past the limit. `error` on the website.
-  static const over = Color(0xFFEF4444);
-  static const overOnLight = Color(0xFFB91C1C);
+  /// At or past the limit (from 100 %).
+  static const over = Color(0xFFEE9A92);
+  static const overOnLight = Color(0xFFB5473C);
 
-  /// The website's page background.
-  static const darkBackground = Color(0xFF040617);
-  static const darkSurface = Color(0xFF0F172A);
+  /// Page and card backgrounds of the new look.
+  static const lightBackground = Color(0xFFEEF1F6);
+  static const lightCard = Color(0xFFFFFFFF);
+  static const darkBackground = Color(0xFF0B0F17);
+  static const darkSurface = Color(0xFF171C25);
+
+  /// Text, softer than black and white.
+  static const lightText = Color(0xFF273142);
+  static const lightMuted = Color(0xFF566173);
+  static const darkText = Color(0xFFDDE2EA);
+  static const darkMuted = Color(0xFFA3ACBA);
 }
 
 /// Whether a figure is good news, worth watching, or bad news.
@@ -63,7 +72,15 @@ ThemeData buildLightTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.primary,
     brightness: Brightness.light,
-  ).copyWith(error: AppColors.overOnLight);
+  ).copyWith(
+    primary: AppColors.primary,
+    surface: AppColors.lightBackground,
+    surfaceContainerLow: AppColors.lightCard,
+    surfaceContainer: AppColors.lightCard,
+    onSurface: AppColors.lightText,
+    onSurfaceVariant: AppColors.lightMuted,
+    error: AppColors.overOnLight,
+  );
   return _base(scheme);
 }
 
@@ -72,40 +89,83 @@ ThemeData buildDarkTheme() {
     seedColor: AppColors.primary,
     brightness: Brightness.dark,
   ).copyWith(
+    // A softer blue for text and icons on the dark background; solid buttons
+    // keep the darker one (see _base) so white text stays readable.
+    primary: const Color(0xFF9BBCF3),
+    onPrimary: const Color(0xFF0B1220),
     surface: AppColors.darkBackground,
+    surfaceContainerLow: AppColors.darkSurface,
     surfaceContainer: AppColors.darkSurface,
+    onSurface: AppColors.darkText,
+    onSurfaceVariant: AppColors.darkMuted,
     error: AppColors.over,
   );
   return _base(scheme);
 }
 
-ThemeData _base(ColorScheme scheme) => ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
-      appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: false,
+/// Equal-width digits: amounts in a list line up, so the eye can compare them.
+const tabularFigures = [FontFeature.tabularFigures()];
+
+ThemeData _base(ColorScheme scheme) {
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  // Semi-bold at most, as on the website's new look.
+  final text = base.textTheme.apply(
+    bodyColor: scheme.onSurface,
+    displayColor: scheme.onSurface,
+  ).copyWith(
+    displaySmall: base.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
+    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
+    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
+    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
+    titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
+    bodyLarge: base.textTheme.bodyLarge?.copyWith(fontFeatures: tabularFigures),
+    bodyMedium: base.textTheme.bodyMedium?.copyWith(fontFeatures: tabularFigures),
+  );
+  final dark = scheme.brightness == Brightness.dark;
+  return base.copyWith(
+    scaffoldBackgroundColor: scheme.surface,
+    textTheme: text,
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: text.titleLarge,
+    ),
+    // The tab bar is drawn see-through over a blur (HomeShell).
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: (dark ? const Color(0xFF10141C) : Colors.white).withValues(alpha: 0.72),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      indicatorColor: AppColors.primary.withValues(alpha: dark ? 0.24 : 0.14),
+      labelTextStyle: WidgetStatePropertyAll(text.labelMedium),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      filled: true,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-        filled: true,
+    ),
+    // Opaque under every figure (PLAN.md): legibility first, and no blur
+    // above a scrolling list.
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.25 : 0.35)),
       ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
-      ),
-      // Digits in a budget list have to line up, or the eye cannot compare them.
-      textTheme: const TextTheme().apply(fontFamilyFallback: const ['monospace']),
-    );
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+    ),
+  );
+}

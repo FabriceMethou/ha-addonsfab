@@ -84,6 +84,19 @@ figures as current — on a finance app that is the one unforgivable bug. A
 failure with nothing cached throws, because an error page is honest where an
 empty state would read as "you have no data".
 
+**The new look (1.3.0).** Same palette as the website's new look
+(`ui/theme.dart`, `AppColors`): soft green/amber/red for the ≥80 % and ≥100 %
+meanings, accent `#3F68CF`, light and dark. Glass only on the tab bar
+(`HomeShell`, `extendBody` + blur), opaque cards under every figure; lists
+add `MediaQuery.paddingOf(context).bottom` so their end clears the bar. The
+theme follows the one chosen on the website (Settings › Appearance, new look:
+`/api/auth/appearance`, cached), else the phone's setting. **Home is the first
+tab** (`features/home/`): left in this month's budgets (`BudgetOverview`),
+budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
+2.34+), this month, net worth with "growing x% a year"
+(`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
+yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
+
 **Stay consistent with the website.** Colour thresholds (≥100 % over, ≥80 %
 close), category colours from the API, `display_currency` from
 `/api/settings/`, two-decimal currency formatting. If the two clients disagree

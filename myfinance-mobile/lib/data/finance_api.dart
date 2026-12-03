@@ -5,6 +5,7 @@ import '../domain/models/account.dart';
 import '../domain/models/auth.dart';
 import '../domain/models/budget.dart';
 import '../domain/models/category.dart';
+import '../domain/models/home.dart';
 import '../domain/models/reports.dart';
 import '../domain/models/settings.dart';
 import '../domain/models/transaction.dart';
@@ -16,6 +17,17 @@ import '../domain/models/transaction.dart';
 /// here every `catch (e) { if (e is ApiException) … }` upstream — including the
 /// error views — silently takes the fallback branch and shows a stack trace
 /// where a sentence belonged.
+/// A read that an older server does not have: its 404 is "not there yet",
+/// not a failure. Every other error still surfaces.
+Future<T?> _optional<T>(Future<T> Function() body) async {
+  try {
+    return await _unwrapped(body);
+  } on ApiException catch (e) {
+    if (e.failure == ApiFailure.notFound) return null;
+    rethrow;
+  }
+}
+
 Future<T> _unwrapped<T>(Future<T> Function() body) async {
   try {
     return await body();
@@ -121,6 +133,13 @@ class FinanceApi {
   Future<AuthUser> me() => _unwrapped(() async {
         final r = await _dio.get<Map<String, dynamic>>('/api/auth/me');
         return AuthUser.fromJson(r.data ?? const {});
+      });
+
+  /// The look chosen on the website (server 2.32+), which the phone follows
+  /// for light and dark. Null on an older server.
+  Future<Appearance?> appearance() => _optional(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/auth/appearance');
+        return Appearance.fromJson(r.data ?? const {});
       });
 
   // ------------------------------------------------------------- settings
@@ -255,6 +274,20 @@ class FinanceApi {
           queryParameters: {'months': months, 'owner_id': ?ownerId},
         );
         return NetWorthTrend.fromJson(r.data ?? const {});
+      });
+
+  /// Bills still to come, found by the server from past payments (2.34+).
+  /// Null on an older server: the Home tab then leaves the card out.
+  Future<UpcomingBills?> upcomingBills() => _optional(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/reports/upcoming-bills');
+        return UpcomingBills.fromJson(r.data ?? const {});
+      });
+
+  /// Money-weighted return since the first investment (2.35+). Null on an
+  /// older server.
+  Future<YearlyReturn?> yearlyReturn() => _optional(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/api/reports/investments/yearly-return');
+        return YearlyReturn.fromJson(r.data ?? const {});
       });
 
   // -------------------------------------------------------------- budgets

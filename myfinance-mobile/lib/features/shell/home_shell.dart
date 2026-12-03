@@ -1,13 +1,16 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
-import '../dashboard/dashboard_screen.dart';
+import '../home/home_screen.dart';
 import '../reports/reports_screen.dart';
 import '../transactions/transactions_screen.dart';
 import '../update/update_prompt.dart';
 
-/// The five destinations, behind one bottom bar.
+/// The five destinations, behind one bottom bar. Home first (1.3.0): the
+/// answer to "how are we doing this month"; the old Overview opens from it.
 ///
 /// Built on an IndexedStack rather than swapping widgets, so each screen keeps
 /// its scroll position and its loaded data while you move between them. On a
@@ -36,46 +39,54 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // The lists scroll under the see-through tab bar (glass on the chrome,
+      // never under a figure: PLAN.md).
+      extendBody: true,
       body: IndexedStack(
         index: _index,
         children: const [
-          BudgetsScreen(),
-          DashboardScreen(),
+          HomeScreen(),
           TransactionsScreen(),
+          BudgetsScreen(),
           ReportsScreen(),
           AccountsScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.donut_small_outlined),
-            selectedIcon: Icon(Icons.donut_small),
-            label: 'Budgets',
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long),
+                label: 'Activity',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.donut_small_outlined),
+                selectedIcon: Icon(Icons.donut_small),
+                label: 'Budgets',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.bar_chart_outlined),
+                selectedIcon: Icon(Icons.bar_chart),
+                label: 'Reports',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.account_balance_outlined),
+                selectedIcon: Icon(Icons.account_balance),
+                label: 'Accounts',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Overview',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Activity',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Reports',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_outlined),
-            selectedIcon: Icon(Icons.account_balance),
-            label: 'Accounts',
-          ),
-        ],
+        ),
       ),
     );
   }
