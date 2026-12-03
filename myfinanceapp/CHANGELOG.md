@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.39.1
+
+**Review: no more comparisons with months you were not tracking yet**
+- A month or year with no income and no spending recorded (for example before you started with the app, even if some investment purchases were entered for it) now shows **Not tracked** instead of a difference, and is no longer used in the sentence at the top or in *What changed most*
+- A month is now summed up against **the month before** (*…€414.61 less than in October 2026*); the same month last year stays on the cards when it was tracked
+- The *usual month* in *What changed most* only counts tracked months, so it no longer looks lower than it is
+
 ## 2.39.0
 
 **Review: your month or your year on one page**

@@ -248,7 +248,13 @@ export default function ReviewReport({
     (c: any) => data.compared[c.key],
   );
   const lastYear = data.compared.last_year;
-  const savedMore = totals.savings - lastYear.savings;
+  // The sentence compares a month with the month before, a year with the
+  // year before, and only with a period that was tracked (2.39.1).
+  const against =
+    period.kind === "month" && data.compared.previous?.lines > 0
+      ? data.compared.previous
+      : lastYear;
+  const savedMore = totals.savings - against.savings;
   const whoseLabel = ownerId
     ? owners?.find((o: any) => String(o.id) === ownerId)?.name
     : null;
@@ -265,10 +271,10 @@ export default function ReviewReport({
         {totals.savings_rate != null && (
           <>, {totals.savings_rate} % of what came in</>
         )}
-        {lastYear.lines > 0 && Math.abs(savedMore) >= 1 && (
+        {against.lines > 0 && Math.abs(savedMore) >= 1 && (
           <>
             : {money(Math.abs(savedMore))} {savedMore > 0 ? "more" : "less"}{" "}
-            than in {lastYear.label}
+            than in {against.label}
           </>
         )}
         .
@@ -277,10 +283,10 @@ export default function ReviewReport({
       <>
         In {period.label}, <strong>{money(-totals.savings)}</strong> more went
         out than came in
-        {lastYear.lines > 0 && Math.abs(savedMore) >= 1 && (
+        {against.lines > 0 && Math.abs(savedMore) >= 1 && (
           <>
             {" "}
-            ({savedMore > 0 ? "better" : "worse"} than {lastYear.label} by{" "}
+            ({savedMore > 0 ? "better" : "worse"} than {against.label} by{" "}
             {money(Math.abs(savedMore))})
           </>
         )}
@@ -358,10 +364,14 @@ export default function ReviewReport({
 
       <Card className="p-6 rounded-xl border border-border bg-card/50">
         <p className="text-lg text-foreground">{answer}</p>
-        {period.partial && (
+        {period.partial && comparisons.some((c) => c.lines > 0) && (
           <p className="text-sm text-foreground-muted mt-2">
             {period.label} is not over yet: it is compared with the same days of{" "}
-            {comparisons.map((c) => c.label).join(" and of ")}.
+            {comparisons
+              .filter((c) => c.lines > 0)
+              .map((c) => c.label)
+              .join(" and of ")}
+            .
           </p>
         )}
       </Card>
@@ -386,7 +396,7 @@ export default function ReviewReport({
                     Against {c.label}
                   </span>
                   {c.lines === 0 ? (
-                    <span className="text-foreground-muted">No lines</span>
+                    <span className="text-foreground-muted">Not tracked</span>
                   ) : (
                     <span
                       className={`tabular-nums ${
@@ -420,7 +430,7 @@ export default function ReviewReport({
               <span className="text-foreground-muted">In {c.label}</span>
               <span className="tabular-nums text-foreground">
                 {c.lines === 0
-                  ? "No lines"
+                  ? "Not tracked"
                   : c.savings_rate == null
                     ? "—"
                     : `${c.savings_rate} %`}
@@ -437,7 +447,7 @@ export default function ReviewReport({
         sentence={
           changes.against === "last_year"
             ? lastYear.lines === 0
-              ? `Nothing to compare with: there are no lines in ${lastYear.label}.`
+              ? `Nothing to compare with: ${lastYear.label} was not tracked.`
               : `Spending by category, against ${lastYear.label}${period.partial ? " (same dates)" : ""}. Click a category to see its lines.`
             : changes.months >= 2
               ? `Spending by category, against a usual month (the middle value of the ${changes.months} months before). Click a category to see its lines.`

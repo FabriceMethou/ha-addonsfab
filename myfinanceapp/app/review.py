@@ -107,12 +107,17 @@ class _Lines:
             filters['owner_id'] = owner_id
         self.rows = db.get_transactions(filters)
         self.income = self.expenses = 0.0
+        # Lines of income or spending. A period without any was not tracked:
+        # investment purchases entered for an earlier year are neither, and
+        # must not make that year look like one with nothing spent (2.39.1).
+        self.tracked = 0
         # Category name -> {'id', 'amount'}: spending by category, refunds deducted.
         self.by_category: Dict[str, Dict[str, Any]] = {}
         for t in self.rows:
             inc, exp = income_and_expense(t.get('category'), t['amount'])
             if not (inc or exp):
                 continue
+            self.tracked += 1
             on = t.get('transaction_date')
             source = t.get('account_currency') or 'EUR'
             t['_value'] = rates.convert(t['amount'], source, currency, on)
@@ -127,8 +132,8 @@ class _Lines:
     def totals(self) -> Dict[str, Any]:
         savings = self.income - self.expenses
         return {
-            # No line at all: nothing to compare with (before the first one).
-            'lines': len(self.rows),
+            # No income or spending line: not tracked, nothing to compare with.
+            'lines': self.tracked,
             'income': round(self.income, 2),
             'expenses': round(self.expenses, 2),
             'savings': round(savings, 2),
@@ -181,15 +186,16 @@ def _changes(current: Dict[str, Dict[str, Any]],
 
 def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, float], int]:
     """Spending by category in the usual month: the median of the months before
-    `start` (up to 12, none before the first line), so one holiday or yearly
-    bill does not move it. Also returns how many months it is made of."""
+    `start` (up to 12, only tracked ones), so one holiday or yearly bill does
+    not move it. Also returns how many months it is made of."""
     months = []
     for k in range(USUAL_MONTHS, 0, -1):
         month_start = _shift(start, -k)
         month_end = _shift(month_start, 1) - timedelta(days=1)
         months.append(_Lines(db, _iso(month_start), _iso(month_end), owner_id, rates, currency))
-    # Months before any line count for nothing.
-    months = [m for m in months if m.rows]
+    # Months not tracked (before the app, or only investment purchases
+    # entered for them) would count as months with nothing spent.
+    months = [m for m in months if m.tracked]
     names = {name for m in months for name in m.by_category}
     usual = {name: float(median(m.by_category.get(name, {}).get('amount', 0.0) for m in months))
              for name in names}
@@ -371,7 +377,7 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         last_year = compared['last_year']
         before = _Lines(db, last_year['start_date'], last_year['end_date'], owner_id, rates, currency)
         found = (_changes(lines.by_category, {k: v['amount'] for k, v in before.by_category.items()})
-                 if before.rows else {'up': [], 'down': []})
+                 if before.tracked else {'up': [], 'down': []})
         changes = {**found, 'against': 'last_year', 'months': None}
 
     start_worth = db.get_net_worth_at(_iso(start - timedelta(days=1)), owner_id=owner_id)

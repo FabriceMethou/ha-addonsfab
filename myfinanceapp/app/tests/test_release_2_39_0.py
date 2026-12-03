@@ -8,6 +8,8 @@
   bills and keep what is bigger than 9 in 10 of the year's purchases.
 - Budgets: a year counts, per budget, the finished months kept and over.
 - Loans repaid and savings goals put in during the period.
+- 2.39.1: a period with no income or spending was not tracked, even when it
+  holds investment purchases entered for it: it is not compared with.
 
 Run:
   cd app && JWT_SECRET_KEY=test PYTHONPATH=$PWD \
@@ -18,7 +20,8 @@ from datetime import date
 import pytest
 
 import review
-from tests.test_release_2_11_1 import add_account, add_debt, pay
+from tests.test_release_2_11_1 import add_account, add_broker, add_debt, pay
+from tests.test_release_2_15_0 import buy_shares
 
 
 def category(db, kind, nth=0):
@@ -231,3 +234,32 @@ def test_the_first_year_has_nothing_to_compare_with(api, household):
     data = get_review(api, year=2025)
     assert data["compared"]["last_year"]["lines"] == 0
     assert (data["changes"]["up"], data["changes"]["down"]) == ([], [])
+
+
+@pytest.fixture
+def bought_before_tracking(api, household):
+    """Tracking starts in January 2025; shares bought in November and December
+    2024 were entered with their real dates."""
+    broker = add_broker(api.db, household["mine"])
+    buy_shares(api, broker, "OLD", date_="2024-11-15")
+    buy_shares(api, broker, "OLDER", date_="2024-12-10")
+    assert api.db.get_transactions({"start_date": "2024-11-01", "end_date": "2024-12-31"})
+    return household
+
+
+def test_a_month_with_only_purchases_was_not_tracked(api, bought_before_tracking):
+    data = get_review(api, year=2025, month=11)
+    assert data["compared"]["last_year"]["lines"] == 0
+    assert data["compared"]["previous"]["lines"] > 0
+
+
+def test_a_year_with_only_purchases_has_nothing_to_compare_with(api, bought_before_tracking):
+    data = get_review(api, year=2025)
+    assert data["compared"]["last_year"]["lines"] == 0
+    assert (data["changes"]["up"], data["changes"]["down"]) == ([], [])
+
+
+def test_the_usual_month_counts_tracked_months_only(api, bought_before_tracking):
+    # January 2025 has November and December 2024 before it: purchases only.
+    assert get_review(api, year=2025, month=1)["changes"]["months"] == 0
+    assert get_review(api, year=2025, month=3)["changes"]["months"] == 2

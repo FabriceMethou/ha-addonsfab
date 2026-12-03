@@ -174,6 +174,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   Flow's. "Unusual purchases" = not a bill (`SpendingPredictor.bills_during`),
   above the year's 90th percentile of purchases (bills left out) and at least
   3 times its category's median. Printing uses `styles/print.css`.
+  A period with no income or spending line is "not tracked" (2.39.1:
+  investment buys were entered for 2025, before tracking began in January
+  2026): never compared with, nor counted in the usual month.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
