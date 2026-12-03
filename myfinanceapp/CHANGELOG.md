@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.38.0
+
+**Who lent you the money**
+- In **Add transaction › Loan received**, a new field **Lent by** asks for the bank or person who lent you the money. Pick one from your recipients or type a new name
+- Left empty, the line keeps the loan's name, as before
+
 ## 2.37.0
 
 **Dividends expected**

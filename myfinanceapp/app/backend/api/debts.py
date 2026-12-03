@@ -215,6 +215,8 @@ class LoanReceived(BaseModel):
     date: str
     description: Optional[str] = None
     owner_id: Optional[int] = None
+    # Who lent the money; the loan's name when left out.
+    destinataire: Optional[str] = None
 
 
 @router.post("/{debt_id}/received")
@@ -226,7 +228,8 @@ def add_loan_received(debt_id: int, body: LoanReceived,
         transaction_id = db.add_loan_received(debt_id, {
             'account_id': body.account_id, 'amount': body.amount,
             'transaction_date': body.date, 'description': body.description,
-            'owner_id': body.owner_id})
+            'owner_id': body.owner_id,
+            'destinataire': (body.destinataire or '').strip() or None})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"message": "Money received recorded", "transaction_id": transaction_id}

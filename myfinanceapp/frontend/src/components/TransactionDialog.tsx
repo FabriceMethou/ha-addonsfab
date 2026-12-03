@@ -900,6 +900,7 @@ function TransactionDialog({
         amount: Math.abs(parseFloat(formValues.amount)),
         date: formValues.date,
         description: formValues.description || null,
+        destinataire: formValues.recipient?.trim() || null,
       },
     });
   };
@@ -1345,13 +1346,19 @@ function TransactionDialog({
                 </FormField>
               )}
 
-              {/* Recipient Field (non-transfer). On a refund, whoever paid it back. */}
+              {/* Recipient Field (non-transfer). On a refund, whoever paid it
+                  back; on money received from a loan, whoever lent it. */}
               {!isTransfer &&
                 (!mode ||
-                  (mode === "refund" && (refundOf || editingTransaction))) && (
+                  (mode === "refund" && (refundOf || editingTransaction)) ||
+                  (mode === "loan_received" && loan)) && (
                   <div className="sm:col-span-2 space-y-1.5">
                     <Label htmlFor="transaction-recipient">
-                      {mode ? "Paid back by" : "Recipient"}
+                      {mode === "loan_received"
+                        ? "Lent by"
+                        : mode
+                          ? "Paid back by"
+                          : "Recipient"}
                     </Label>
                     <div className="flex gap-2">
                       <div className="flex-1">
@@ -1365,12 +1372,18 @@ function TransactionDialog({
                               value={field.value || ""}
                               onChange={field.onChange}
                               placeholder={
-                                mode
-                                  ? "The shop, insurer or employer who paid you back"
-                                  : "Select or enter recipient"
+                                mode === "loan_received"
+                                  ? loan?.creditor
+                                  : mode
+                                    ? "The shop, insurer or employer who paid you back"
+                                    : "Select or enter recipient"
                               }
                               freeSolo
-                              helperText="Select from previous recipients or enter a new one"
+                              helperText={
+                                mode === "loan_received"
+                                  ? `The bank or person who lent you the money. Left empty, it is "${loan?.creditor}".`
+                                  : "Select from previous recipients or enter a new one"
+                              }
                             />
                           )}
                         />
