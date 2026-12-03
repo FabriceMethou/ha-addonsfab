@@ -166,6 +166,14 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `upcoming_bills()` (2.34.0, `/api/reports/upcoming-bills`, the shared
   `UpcomingBills` card on both dashboards): bills from the same detection,
   read-only. Recurring transactions stay removed.
+- `review.py` — Reports › Review (2.39.0, `/api/reports/review`, the
+  first tab, `components/reports/ReviewReport.tsx`): a month or a year,
+  compared with the month before and the same period last year (a running
+  period with the same dates). Built only from the other tabs' rules, and
+  `test_release_2_39_0.py` holds its totals equal to Overview's and Money
+  Flow's. "Unusual purchases" = not a bill (`SpendingPredictor.bills_during`),
+  above the year's 90th percentile of purchases (bills left out) and at least
+  3 times its category's median. Printing uses `styles/print.css`.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

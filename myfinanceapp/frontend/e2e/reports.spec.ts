@@ -29,3 +29,28 @@ test("the daily price refresh can be turned off in Settings", async ({ page }) =
   await expect(page.getByText("Refresh investment prices every day")).toBeVisible();
   await expect(page.getByText(/sends the symbols of your holdings to Yahoo/)).toBeVisible();
 });
+
+test("Reports opens on the Review, and every other tab is still there", async ({ page }) => {
+  await signIn(page, "/reports");
+  await expect(page.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "true");
+
+  // The year of serve.py's shop, 10 days ago, whatever today is.
+  const shopDay = new Date(Date.now() - 10 * 86_400_000);
+  await page.getByRole("button", { name: "A whole year" }).click();
+  await page.getByRole("combobox", { name: "Year" }).click();
+  await page.getByRole("option", { name: String(shopDay.getFullYear()), exact: true }).click();
+
+  await expect(page.getByText("What changed most")).toBeVisible();
+  await expect(page.getByRole("button", { name: /E2E Market/ }).first()).toBeVisible();
+  await expect(page.getByText(/Needs at least 20 purchases/)).toBeVisible();
+  // Under Loans (its interest is also among the biggest expenses).
+  await expect(page.locator("p").filter({ hasText: /^E2E Loan$/ })).toBeVisible();
+
+  for (const tab of ["Overview", "Spending Trends", "Monthly Summary", "Net Worth History",
+                     "Investments", "By Category", "Money Flow", "Tag Reports"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+  }
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.getByText("Income vs Expenses")).toBeVisible();
+});

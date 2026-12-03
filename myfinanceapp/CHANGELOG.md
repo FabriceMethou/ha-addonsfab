@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.39.0
+
+**Review: your month or your year on one page**
+- **Reports** now opens on a new tab, **Review**, made for going through your finances together. Pick **A month** (last month to start with) or **A whole year**, and both of you or one person
+- It starts with one sentence, for example *In November 2026 you saved €3,299, 58.9 % of what came in*, then money in, money out, saved and the share saved, each **against the month before and the same month last year** (for a year: against last year). A month or year not finished yet is compared with the same days of the other one
+- **What changed most**: the categories you spent more and less on. For a month, against a usual month; for a year, against last year. Click one to see its lines
+- **Biggest expenses**: the largest lines, bills included
+- **Unusual purchases**: the ones that stand out, that is not a regular bill (like the rent) and much bigger than what you usually pay for that kind of thing
+- **Budgets**: kept or over for the month; for a year, how many months each was kept, and which months it went over
+- **What you own** at the start and the end, with your investments' return and dividends; **loans** repaid and still owed; **savings goals** and what you put aside
+- **Print / Save as PDF** gives a clean page to keep
+- All the other tabs are unchanged
+
 ## 2.38.0
 
 **Who lent you the money**

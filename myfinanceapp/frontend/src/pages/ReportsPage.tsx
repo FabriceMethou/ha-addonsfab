@@ -60,6 +60,7 @@ import {
   ChevronDown,
   ChevronRight,
   Layers,
+  ClipboardCheck,
 } from "lucide-react";
 import {
   reportsAPI,
@@ -91,6 +92,7 @@ import { ResponsivePie } from "@nivo/pie";
 import { ResponsiveSankey } from "@nivo/sankey";
 import InvestmentsReport from "../components/reports/InvestmentsReport";
 import WhereMoneyWent from "../components/reports/WhereMoneyWent";
+import ReviewReport from "../components/reports/ReviewReport";
 
 // Enhanced KPI Card with percentage changes (matching Dashboard style)
 function KPICard({
@@ -281,7 +283,8 @@ export default function ReportsPage() {
   }) => {
     navigate("/transactions", { state: { presetFilters: filters } });
   };
-  const [currentTab, setCurrentTab] = useState("overview");
+  // The Review opens first: it is what the monthly and yearly reviews use.
+  const [currentTab, setCurrentTab] = useState("review");
   const [dateRange, setDateRange] = useState("current_month");
   const [startDate, setStartDate] = useState(
     format(startOfMonth(new Date()), "yyyy-MM-dd"),
@@ -993,6 +996,10 @@ export default function ReportsPage() {
         onValueChange={(value) => setCurrentTab(value as string)}
       >
         <TabsList className="flex-wrap">
+          <TabsTrigger value="review" className="flex items-center gap-1">
+            <ClipboardCheck className="w-4 h-4" />
+            Review
+          </TabsTrigger>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="trends">Spending Trends</TabsTrigger>
           <TabsTrigger value="monthly">Monthly Summary</TabsTrigger>
@@ -1011,6 +1018,10 @@ export default function ReportsPage() {
             Tag Reports
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="review">
+          <ReviewReport owners={owners} onOpenTab={setCurrentTab} />
+        </TabsContent>
 
         {/* Overview Tab */}
         <TabsContent value="overview">

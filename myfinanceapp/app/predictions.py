@@ -337,6 +337,22 @@ class SpendingPredictor:
                         break
         return monthly, periodic
 
+    def bills_during(self, first_month: pd.Period, last_month: pd.Period) -> set:
+        """(recipient, category) of every bill recognised at the end of any
+        month from `first_month` to `last_month` (Reports › Review, 2.39.0): a
+        bill that stopped mid-year still counts as one for that year."""
+        keys: set = set()
+        if self.expenses.empty:
+            return keys
+        month = first_month
+        while month <= last_month:
+            cutoff = month + 1
+            monthly, periodic = self._find_bills(
+                self.expenses[self.expenses['month'] < cutoff], cutoff)
+            keys.update((bill['payee'], bill['category']) for bill in monthly + periodic)
+            month += 1
+        return keys
+
     def _steady(self, amounts, reference: float) -> bool:
         return reference > 0 and all(
             abs(float(a) - reference) <= self.AMOUNT_TOLERANCE * reference for a in amounts)

@@ -1,0 +1,790 @@
+// Reports › Review (2.39.0): a month or a year on one page, for the monthly
+// and yearly reviews. Every figure comes from the same rules as the other
+// tabs (app/review.py), so they always agree.
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { format, subMonths } from "date-fns";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Landmark,
+  PiggyBank,
+  Printer,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import {
+  Button,
+  Card,
+  Progress,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+} from "../shadcn";
+import QueryError from "../QueryError";
+import { reportsAPI } from "../../services/api";
+import { formatCurrency } from "../../lib/utils";
+import "../../styles/print.css";
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => ({
+  value: String(i + 1),
+  label: format(new Date(2000, i, 1), "MMMM"),
+}));
+
+type Line = {
+  id: number;
+  date: string;
+  recipient: string;
+  description: string;
+  category: string;
+  subcategory: string;
+  account: string;
+  owner: string;
+  amount: number;
+};
+
+/** "+€120.00" / "−€80.00": a difference, always signed. */
+function signed(amount: number, currency: string) {
+  const text = formatCurrency(Math.abs(amount), currency);
+  if (Math.abs(amount) < 0.005) return text;
+  return `${amount > 0 ? "+" : "−"}${text}`;
+}
+
+function Section({
+  icon,
+  title,
+  sentence,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  sentence?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="p-6 rounded-xl border border-border bg-card/50 break-inside-avoid">
+      <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
+        {icon}
+        {title}
+      </h3>
+      {sentence && (
+        <p className="text-sm text-foreground-muted mt-1 mb-4">{sentence}</p>
+      )}
+      <div className={sentence ? "" : "mt-4"}>{children}</div>
+    </Card>
+  );
+}
+
+export default function ReviewReport({
+  owners,
+  onOpenTab,
+}: {
+  owners?: any[];
+  onOpenTab: (tab: string) => void;
+}) {
+  const navigate = useNavigate();
+  // The last finished month by default: the one a monthly review is about.
+  const lastMonth = subMonths(new Date(), 1);
+  const [kind, setKind] = useState<"month" | "year">("month");
+  const [year, setYear] = useState(String(lastMonth.getFullYear()));
+  const [month, setMonth] = useState(String(lastMonth.getMonth() + 1));
+  const [ownerId, setOwnerId] = useState("");
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["report-review", kind, year, month, ownerId],
+    queryFn: async () =>
+      (
+        await reportsAPI.getReview({
+          year: Number(year),
+          ...(kind === "month" ? { month: Number(month) } : {}),
+          ...(ownerId ? { owner_id: Number(ownerId) } : {}),
+        })
+      ).data,
+  });
+
+  const thisYear = new Date().getFullYear();
+  const firstYear = Math.min(data?.first_year ?? thisYear - 4, Number(year));
+  const years = Array.from({ length: thisYear - firstYear + 1 }, (_, i) =>
+    String(thisYear - i),
+  );
+  // A month that has not started is not offered.
+  const months =
+    Number(year) === thisYear
+      ? MONTHS.filter((m) => Number(m.value) <= new Date().getMonth() + 1)
+      : MONTHS;
+
+  const currency = data?.currency || "EUR";
+  const money = (amount: number) => formatCurrency(amount, currency);
+  const period = data?.period;
+  const openLines = (filters: Record<string, string | undefined>) =>
+    navigate("/transactions", {
+      state: {
+        presetFilters: {
+          start_date: period?.start_date,
+          end_date: period?.end_date,
+          ...filters,
+        },
+      },
+    });
+
+  const controls = (
+    <div className="flex flex-wrap items-end gap-3 no-print">
+      <div
+        role="group"
+        aria-label="Review a month or a whole year"
+        className="flex rounded-lg border border-border overflow-hidden"
+      >
+        {(["month", "year"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={kind === value}
+            onClick={() => setKind(value)}
+            className={`px-4 h-10 text-sm ${
+              kind === value
+                ? "bg-primary text-white"
+                : "text-foreground-muted hover:text-foreground"
+            }`}
+          >
+            {value === "month" ? "A month" : "A whole year"}
+          </button>
+        ))}
+      </div>
+      {kind === "month" && (
+        <Select value={month} onValueChange={(value) => setMonth(value)}>
+          <SelectTrigger className="w-full sm:w-[150px]" aria-label="Month">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {months.map((m) => (
+              <SelectItem key={m.value} value={m.value}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Select
+        value={year}
+        onValueChange={(value) => {
+          setYear(value);
+          // This year's months stop at this month.
+          if (
+            Number(value) === thisYear &&
+            Number(month) > new Date().getMonth() + 1
+          )
+            setMonth(String(new Date().getMonth() + 1));
+        }}
+      >
+        <SelectTrigger className="w-full sm:w-[110px]" aria-label="Year">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {years.map((y) => (
+            <SelectItem key={y} value={y}>
+              {y}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {owners && owners.length > 1 && (
+        <Select value={ownerId} onValueChange={setOwnerId}>
+          <SelectTrigger
+            className="w-full sm:w-[150px]"
+            aria-label="Whose money"
+          >
+            <SelectValue placeholder="Both of you" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Both of you</SelectItem>
+            {owners.map((owner: any) => (
+              <SelectItem key={owner.id} value={String(owner.id)}>
+                {owner.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Button
+        variant="outline"
+        onClick={() => window.print()}
+        disabled={!data}
+        className="ml-auto"
+      >
+        <Printer className="w-4 h-4 mr-2" />
+        Print / Save as PDF
+      </Button>
+    </div>
+  );
+
+  if (isLoading)
+    return (
+      <div className="space-y-6">
+        {controls}
+        <div className="flex justify-center py-16">
+          <Spinner />
+        </div>
+      </div>
+    );
+  if (isError || !data)
+    return (
+      <div className="space-y-6">
+        {controls}
+        <QueryError
+          message={`Could not load the review: ${(error as any)?.response?.data?.detail || (error as any)?.message || ""}`}
+          onRetry={() => refetch()}
+        />
+      </div>
+    );
+
+  const totals = data.totals;
+  const comparisons: any[] = period.comparisons.map(
+    (c: any) => data.compared[c.key],
+  );
+  const lastYear = data.compared.last_year;
+  const savedMore = totals.savings - lastYear.savings;
+  const whoseLabel = ownerId
+    ? owners?.find((o: any) => String(o.id) === ownerId)?.name
+    : null;
+
+  // ── 1. The answer ──────────────────────────────────────────────────────
+  const answer =
+    totals.income <= 0 && totals.expenses <= 0 ? (
+      <>Nothing was recorded in {period.label}.</>
+    ) : totals.savings >= 0 ? (
+      <>
+        In {period.label}
+        {whoseLabel ? `, ${whoseLabel}` : " you"} saved{" "}
+        <strong>{money(totals.savings)}</strong>
+        {totals.savings_rate != null && (
+          <>, {totals.savings_rate} % of what came in</>
+        )}
+        {lastYear.lines > 0 && Math.abs(savedMore) >= 1 && (
+          <>
+            : {money(Math.abs(savedMore))} {savedMore > 0 ? "more" : "less"}{" "}
+            than in {lastYear.label}
+          </>
+        )}
+        .
+      </>
+    ) : (
+      <>
+        In {period.label}, <strong>{money(-totals.savings)}</strong> more went
+        out than came in
+        {lastYear.lines > 0 && Math.abs(savedMore) >= 1 && (
+          <>
+            {" "}
+            ({savedMore > 0 ? "better" : "worse"} than {lastYear.label} by{" "}
+            {money(Math.abs(savedMore))})
+          </>
+        )}
+        .
+      </>
+    );
+
+  // ── 2. In, out, saved ──────────────────────────────────────────────────
+  const figures = [
+    {
+      key: "income",
+      title: "Money in",
+      hint: "Salaries and other income",
+      up: "good",
+    },
+    {
+      key: "expenses",
+      title: "Money out",
+      hint: "Spending, refunds deducted",
+      up: "bad",
+    },
+    {
+      key: "savings",
+      title: "Saved",
+      hint: "Money in minus money out",
+      up: "good",
+    },
+  ] as const;
+
+  const changes = data.changes;
+  // Something earlier to compare with: a last year with lines, or two usual months.
+  const comparable =
+    changes.against === "last_year" ? lastYear.lines > 0 : changes.months >= 2;
+  const budgets = data.budgets;
+
+  const lineRow = (line: Line) => (
+    <button
+      key={line.id}
+      type="button"
+      onClick={() =>
+        openLines({
+          recipient: line.recipient || undefined,
+          category_name: line.category,
+        })
+      }
+      className="w-full flex items-center gap-3 py-2 text-left border-b border-border last:border-0 hover:bg-card/50 rounded"
+    >
+      <span className="text-xs text-foreground-muted tabular-nums w-20 shrink-0">
+        {format(new Date(line.date), "d MMM")}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm text-foreground truncate">
+          {line.recipient || line.description || "—"}
+        </span>
+        <span className="block text-xs text-foreground-muted truncate">
+          {line.category} › {line.subcategory}
+          {line.owner && !ownerId ? ` · ${line.owner}` : ""}
+        </span>
+      </span>
+      <span className="text-sm text-foreground tabular-nums text-right">
+        {money(line.amount)}
+      </span>
+    </button>
+  );
+
+  return (
+    <div className="space-y-6" id="review-print">
+      {controls}
+
+      {/* On paper: what this is */}
+      <h2 className="print-only text-xl font-semibold">
+        Review — {period.label}
+        {whoseLabel ? ` — ${whoseLabel}` : ""}
+      </h2>
+
+      <Card className="p-6 rounded-xl border border-border bg-card/50">
+        <p className="text-lg text-foreground">{answer}</p>
+        {period.partial && (
+          <p className="text-sm text-foreground-muted mt-2">
+            {period.label} is not over yet: it is compared with the same days of{" "}
+            {comparisons.map((c) => c.label).join(" and of ")}.
+          </p>
+        )}
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {figures.map((f) => (
+          <Card
+            key={f.key}
+            className="p-5 rounded-xl border border-border bg-card/50"
+          >
+            <p className="text-sm text-foreground-muted">{f.title}</p>
+            <p className="text-2xl font-semibold text-foreground tabular-nums mt-1">
+              {money(totals[f.key])}
+            </p>
+            <p className="text-xs text-foreground-muted mb-3">{f.hint}</p>
+            {comparisons.map((c) => {
+              const difference = totals[f.key] - c[f.key];
+              const good = f.up === "good" ? difference > 0 : difference < 0;
+              return (
+                <p key={c.key} className="text-xs flex justify-between gap-2">
+                  <span className="text-foreground-muted">
+                    Against {c.label}
+                  </span>
+                  {c.lines === 0 ? (
+                    <span className="text-foreground-muted">No lines</span>
+                  ) : (
+                    <span
+                      className={`tabular-nums ${
+                        Math.abs(difference) < 0.5
+                          ? "text-foreground-muted"
+                          : good
+                            ? "text-success"
+                            : "text-error"
+                      }`}
+                    >
+                      {signed(difference, currency)}
+                    </span>
+                  )}
+                </p>
+              );
+            })}
+          </Card>
+        ))}
+        <Card className="p-5 rounded-xl border border-border bg-card/50">
+          <p className="text-sm text-foreground-muted">
+            Share of money in saved
+          </p>
+          <p className="text-2xl font-semibold text-foreground tabular-nums mt-1">
+            {totals.savings_rate == null ? "—" : `${totals.savings_rate} %`}
+          </p>
+          <p className="text-xs text-foreground-muted mb-3">
+            Saved, out of every 100 that came in
+          </p>
+          {comparisons.map((c) => (
+            <p key={c.key} className="text-xs flex justify-between gap-2">
+              <span className="text-foreground-muted">In {c.label}</span>
+              <span className="tabular-nums text-foreground">
+                {c.lines === 0
+                  ? "No lines"
+                  : c.savings_rate == null
+                    ? "—"
+                    : `${c.savings_rate} %`}
+              </span>
+            </p>
+          ))}
+        </Card>
+      </div>
+
+      {/* ── 3. What changed most ─────────────────────────────────────── */}
+      <Section
+        icon={<TrendingUp className="w-5 h-5 text-primary" />}
+        title="What changed most"
+        sentence={
+          changes.against === "last_year"
+            ? lastYear.lines === 0
+              ? `Nothing to compare with: there are no lines in ${lastYear.label}.`
+              : `Spending by category, against ${lastYear.label}${period.partial ? " (same dates)" : ""}. Click a category to see its lines.`
+            : changes.months >= 2
+              ? `Spending by category, against a usual month (the middle value of the ${changes.months} months before). Click a category to see its lines.`
+              : "Needs at least two earlier months of history to say what a usual month is."
+        }
+      >
+        {comparable && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {(["up", "down"] as const).map((direction) => (
+              <div key={direction}>
+                <p className="text-sm font-semibold text-foreground mb-2 flex items-center gap-1">
+                  {direction === "up" ? (
+                    <ArrowUpRight className="w-4 h-4 text-error" />
+                  ) : (
+                    <ArrowDownRight className="w-4 h-4 text-success" />
+                  )}
+                  {direction === "up" ? "Spent more on" : "Spent less on"}
+                </p>
+                {changes[direction].length === 0 ? (
+                  <p className="text-sm text-foreground-muted">Nothing.</p>
+                ) : (
+                  changes[direction].map((c: any) => (
+                    <button
+                      key={c.category}
+                      type="button"
+                      onClick={() => openLines({ category_name: c.category })}
+                      className="w-full flex items-center gap-3 py-2 text-left border-b border-border last:border-0 hover:bg-card/50 rounded"
+                    >
+                      <span className="flex-1 text-sm text-foreground truncate">
+                        {c.category}
+                      </span>
+                      <span className="text-xs text-foreground-muted tabular-nums">
+                        {money(c.before)} → {money(c.now)}
+                      </span>
+                      <span
+                        className={`text-sm tabular-nums w-28 text-right ${direction === "up" ? "text-error" : "text-success"}`}
+                      >
+                        {signed(c.difference, currency)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      {/* ── 4. Biggest expenses / 5. Unusual purchases ───────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Section
+          icon={<Wallet className="w-5 h-5 text-primary" />}
+          title="Biggest expenses"
+          sentence="The largest lines of the period, bills included. Click one to see it."
+        >
+          {data.biggest.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No spending in this period.
+            </p>
+          ) : (
+            data.biggest.map(lineRow)
+          )}
+        </Section>
+
+        <Section
+          icon={<Sparkles className="w-5 h-5 text-warning" />}
+          title="Unusual purchases"
+          sentence={
+            data.unusual.enough_history
+              ? `Not a regular bill, and much bigger than what you usually pay for that kind of thing (over ${money(data.unusual.threshold)}, and at least 3 times the usual amount in its category).`
+              : "Needs at least 20 purchases over the past year to know what is usual."
+          }
+        >
+          {data.unusual.enough_history && data.unusual.lines.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              Nothing out of the ordinary in this period.
+            </p>
+          ) : (
+            data.unusual.lines.map(lineRow)
+          )}
+          {data.unusual.more > 0 && (
+            <p className="text-xs text-foreground-muted mt-2">
+              And {data.unusual.more} more, smaller.
+            </p>
+          )}
+        </Section>
+      </div>
+
+      {/* ── 6. Budgets ───────────────────────────────────────────────── */}
+      <Section
+        icon={<Target className="w-5 h-5 text-primary" />}
+        title="Budgets"
+        sentence={
+          budgets.budgets.length === 0
+            ? undefined
+            : budgets.kind === "year"
+              ? `How many of the ${budgets.finished_months} finished months each budget was kept.`
+              : budgets.in_progress
+                ? "The month is not over: what is spent so far."
+                : "Each budget for the month."
+        }
+      >
+        {budgets.budgets.length === 0 ? (
+          <p className="text-sm text-foreground-muted">
+            No budgets yet: set them in{" "}
+            <Link to="/budgets" className="text-primary underline">
+              Budgets &amp; Envelopes
+            </Link>
+            .
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {budgets.budgets.map((b: any, i: number) => {
+              const over =
+                b.period === "monthly" && budgets.kind === "year"
+                  ? b.months_over.length > 0
+                  : !b.kept;
+              return (
+                <div
+                  key={i}
+                  className="border-b border-border last:border-0 pb-3"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm text-foreground">
+                      {b.name}
+                      {b.owner ? (
+                        <span className="text-foreground-muted">
+                          {" "}
+                          · {b.owner}
+                        </span>
+                      ) : null}
+                      {b.period === "yearly" && (
+                        <span className="text-foreground-muted">
+                          {" "}
+                          · yearly budget
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-sm tabular-nums text-foreground">
+                      {money(b.spent)}{" "}
+                      <span className="text-foreground-muted">
+                        of {money(b.budget)}
+                      </span>
+                    </span>
+                  </div>
+                  <Progress
+                    value={b.spent}
+                    max={b.budget || 1}
+                    size="sm"
+                    variant={b.spent > b.budget ? "error" : "success"}
+                    className="mt-1"
+                  />
+                  <p
+                    className={`text-xs mt-1 ${over ? "text-error" : "text-success"}`}
+                  >
+                    {b.period === "monthly" && budgets.kind === "year"
+                      ? b.months === 0
+                        ? "Not in place in a finished month yet."
+                        : `Kept ${b.months_kept} month${b.months_kept === 1 ? "" : "s"} out of ${b.months}` +
+                          (b.months_over.length
+                            ? `, over in ${b.months_over.join(", ")}`
+                            : "")
+                      : b.kept
+                        ? `Kept: ${money(b.difference)} left`
+                        : `Over by ${money(-b.difference)}`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Section>
+
+      {/* ── 7. What you own ──────────────────────────────────────────── */}
+      <Section
+        icon={<Landmark className="w-5 h-5 text-primary" />}
+        title="What you own"
+        sentence="Everything on your accounts and investments, minus what you owe."
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <p className="text-xs text-foreground-muted">At the start</p>
+            <p className="text-xl font-semibold tabular-nums text-foreground">
+              {money(data.net_worth.start)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-foreground-muted">At the end</p>
+            <p className="text-xl font-semibold tabular-nums text-foreground">
+              {money(data.net_worth.end)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-foreground-muted">Change</p>
+            <p
+              className={`text-xl font-semibold tabular-nums ${data.net_worth.change >= 0 ? "text-success" : "text-error"}`}
+            >
+              {signed(data.net_worth.change, currency)}
+            </p>
+          </div>
+        </div>
+        {data.investments && (
+          <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <p className="text-xs text-foreground-muted">
+                Investments’ return
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-foreground">
+                {data.investments.yearly_return_pct != null
+                  ? `${data.investments.yearly_return_pct > 0 ? "+" : ""}${data.investments.yearly_return_pct} % a year`
+                  : data.investments.period_return_pct != null
+                    ? `${data.investments.period_return_pct > 0 ? "+" : ""}${data.investments.period_return_pct} % in this period`
+                    : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-foreground-muted">
+                Gain or loss in value
+              </p>
+              <p
+                className={`text-lg font-semibold tabular-nums ${data.investments.market_gain >= 0 ? "text-success" : "text-error"}`}
+              >
+                {signed(data.investments.market_gain, currency)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-foreground-muted">
+                Dividends received
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-foreground">
+                {money(data.investments.dividends)}
+              </p>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 mt-4 no-print">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenTab("networth")}
+          >
+            Net worth history
+          </Button>
+          {data.investments && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenTab("investments")}
+            >
+              Investments in detail
+            </Button>
+          )}
+        </div>
+      </Section>
+
+      {/* ── 8. Loans / 9. Savings goals ──────────────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Section
+          icon={<Landmark className="w-5 h-5 text-primary" />}
+          title="Loans"
+          sentence={
+            data.loans.length
+              ? "Repaid in the period, and what is still owed today."
+              : undefined
+          }
+        >
+          {data.loans.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No loans. Loans are kept on the{" "}
+              <Link to="/debts" className="text-primary underline">
+                Debts
+              </Link>{" "}
+              page.
+            </p>
+          ) : (
+            data.loans.map((loan: any) => (
+              <div
+                key={loan.name}
+                className="border-b border-border last:border-0 py-2"
+              >
+                <p className="text-sm text-foreground">{loan.name}</p>
+                <p className="text-xs text-foreground-muted">
+                  {loan.payments === 0
+                    ? "No payment in this period"
+                    : `Repaid ${money(loan.capital_repaid)}, plus ${money(loan.interest_paid)} interest`}
+                  {" · "}still owed today {money(loan.owed_today)}
+                </p>
+              </div>
+            ))
+          )}
+        </Section>
+
+        <Section
+          icon={<PiggyBank className="w-5 h-5 text-primary" />}
+          title="Savings goals"
+          sentence={
+            data.savings_goals.length
+              ? "Put aside in the period, and where each goal stands today."
+              : undefined
+          }
+        >
+          {data.savings_goals.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No savings goals yet: create one in{" "}
+              <Link to="/envelopes" className="text-primary underline">
+                Budgets &amp; Envelopes
+              </Link>
+              .
+            </p>
+          ) : (
+            data.savings_goals.map((goal: any) => (
+              <div
+                key={goal.name}
+                className="border-b border-border last:border-0 py-2"
+              >
+                <div className="flex justify-between gap-3">
+                  <span className="text-sm text-foreground">{goal.name}</span>
+                  <span className="text-sm tabular-nums text-foreground">
+                    {money(goal.saved)}
+                    {goal.target > 0 && (
+                      <span className="text-foreground-muted">
+                        {" "}
+                        of {money(goal.target)}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                {goal.target > 0 && (
+                  <Progress
+                    value={goal.saved}
+                    max={goal.target}
+                    size="sm"
+                    className="mt-1"
+                  />
+                )}
+                <p className="text-xs text-foreground-muted mt-1">
+                  {goal.put_in > 0
+                    ? `${money(goal.put_in)} put aside in this period`
+                    : "Nothing put aside in this period"}
+                  {goal.deadline &&
+                    ` · for ${format(new Date(goal.deadline), "d MMMM yyyy")}`}
+                </p>
+              </div>
+            ))
+          )}
+        </Section>
+      </div>
+    </div>
+  );
+}

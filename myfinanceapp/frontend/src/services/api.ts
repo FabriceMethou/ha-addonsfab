@@ -577,6 +577,9 @@ export interface ReportPeriodParams {
 }
 
 export const reportsAPI = {
+  /** Reports › Review: a month (or a year, without `month`) on one page. */
+  getReview: (params: { year: number; month?: number; owner_id?: number }) =>
+    api.get("/api/reports/review", { params }),
   /** What the portfolio did in a period. */
   // Dividends expected over the next 12 months, from the last 12.
   getDividendsAhead: (ownerId?: number) =>

@@ -1,0 +1,48 @@
+/* Reports › Review on paper (2.39.0): only the review, dark text on white,
+   without the menu, buttons or glass. Screen styles are untouched. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  /* Same weight as the rule above (an id inside :has counts as an id), so
+     that the review shows again. */
+  html:has(#review-print),
+  body:has(#review-print) {
+    background: #fff !important;
+  }
+  body:has(#review-print) * {
+    visibility: hidden;
+  }
+  body:has(#review-print) #review-print,
+  body:has(#review-print) #review-print * {
+    visibility: visible;
+  }
+  #review-print {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 0 8mm;
+  }
+  #review-print * {
+    color: #111 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: #ccc !important;
+    transform: none !important;
+  }
+  body:has(#review-print) [role="tablist"] {
+    display: none !important;
+  }
+  #review-print .no-print {
+    display: none !important;
+  }
+  #review-print .print-only {
+    display: block;
+  }
+  #review-print .break-inside-avoid {
+    break-inside: avoid;
+  }
+}

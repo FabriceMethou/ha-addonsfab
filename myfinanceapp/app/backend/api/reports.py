@@ -13,6 +13,7 @@ from deps import lazy_db
 from utils import income_and_expense
 from api.auth import get_current_user, User
 import portfolio
+import review
 from predictions import SpendingPredictor
 
 router = APIRouter()
@@ -173,6 +174,23 @@ def investments_yearly_return(owner_id: Optional[int] = None,
                               current_user: User = Depends(get_current_user)):
     """Money-weighted return since the first investment ("Growing 6.2% a year")."""
     return portfolio.yearly_return_since_start(db, owner_id)
+
+
+@router.get("/review")
+def review_report(
+    year: int,
+    month: Optional[int] = None,
+    owner_id: Optional[int] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """Reports › Review: a month (or a whole year) on one page, compared with
+    the month before and the same period last year (review.py)."""
+    if month is not None and not 1 <= month <= 12:
+        raise HTTPException(status_code=400, detail="month must be 1 to 12")
+    try:
+        return review.review(db, year, month, owner_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/where-money-went")
