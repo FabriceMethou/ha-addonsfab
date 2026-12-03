@@ -120,11 +120,14 @@ class WidgetSync {
       WidgetPayload.storageKey,
       payload.encode(),
     );
-    await HomeWidget.updateWidget(
-      qualifiedAndroidName: _androidProvider,
-      iOSName: _iOSWidget,
-    );
+    await redraw();
   }
+
+  /// Asks the launcher to draw the widget again, from what is stored.
+  static Future<void> redraw() => HomeWidget.updateWidget(
+        qualifiedAndroidName: _androidProvider,
+        iOSName: _iOSWidget,
+      );
 
   // ------------------------------------------------------------- alerts
 

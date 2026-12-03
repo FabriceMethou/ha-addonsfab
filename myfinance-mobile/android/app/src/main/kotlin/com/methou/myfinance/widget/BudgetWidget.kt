@@ -42,48 +42,62 @@ import androidx.glance.unit.ColorProvider
 // cannot follow the launcher's theme. Aliased so both can be used here.
 import androidx.glance.color.ColorProvider as dayNightColor
 import com.methou.myfinance.MainActivity
+import com.methou.myfinance.R
 import es.antonborri.home_widget.HomeWidgetGlanceState
 import es.antonborri.home_widget.HomeWidgetGlanceStateDefinition
 import es.antonborri.home_widget.actionStartActivity
 
 /**
- * Colours mirroring the website's, so the two never disagree about severity.
+ * The widget's colours, for its two looks (1.4.0): liquid glass (default) and
+ * solid. Severity keeps its meaning in both — green under, amber from 80 %,
+ * red from 100 % — only the shades change so they stay readable.
  *
  * Each is held as a day/night pair rather than only as a [ColorProvider],
  * because the ring is a Canvas bitmap and Canvas wants a resolved ARGB int. A
  * ColorProvider cannot be unwrapped outside composition, so the pair is the
  * single source and both forms are derived from it.
+ *
+ * [glass] is set from the stored choice before each draw (see provideGlance).
+ * One choice per phone, so a plain field is enough.
  */
 private object WidgetColors {
-    private val backgroundPair = Color(0xFFFFFFFF) to Color(0xFF0F172A)
-    private val onBackgroundPair = Color(0xFF101917) to Color(0xFFE6EEF8)
-    private val mutedPair = Color(0xFF667573) to Color(0xFF9FB0C8)
-    private val trackPair = Color(0xFFDCE3E2) to Color(0xFF243044)
+    var glass: Boolean = true
 
-    // Website values: success #10b981, warning #f59e0b, error #ef4444. The day
-    // variants are darkened until they hold up on white, which the website
-    // never has to deal with because it is dark only.
-    private val healthyPair = Color(0xFF047857) to Color(0xFF10B981)
-    private val closePair = Color(0xFFB45309) to Color(0xFFF59E0B)
-    private val overPair = Color(0xFFB91C1C) to Color(0xFFEF4444)
+    // Solid: the new look's card (website styles/new-look.css).
+    private val backgroundPair = Color(0xFFFFFFFF) to Color(0xFF171C25)
+    private val onBackgroundPair = Color(0xFF273142) to Color(0xFFDDE2EA)
+    private val mutedPair = Color(0xFF566173) to Color(0xFFA3ACBA)
+    private val trackPair = Color(0xFFE3E6EB) to Color(0xFF2A303B)
+    private val healthyPair = Color(0xFF2A7D5D) to Color(0xFF7ACFA4)
+    private val closePair = Color(0xFF8E5B12) to Color(0xFFE7C16E)
+    private val overPair = Color(0xFFB5473C) to Color(0xFFEE9A92)
 
-    val background = backgroundPair.provider()
-    val onBackground = onBackgroundPair.provider()
-    val muted = mutedPair.provider()
-    val track = trackPair.provider()
+    // Glass: white text over the wallpaper, day and night alike, and lighter
+    // severity shades that read on a see-through card.
+    private val glassText = Color(0xFFFFFFFF).let { it to it }
+    private val glassMuted = Color(0xD1FFFFFF).let { it to it }
+    private val glassTrack = Color(0x38FFFFFF).let { it to it }
+    private val glassHealthy = Color(0xFF9CF0C4).let { it to it }
+    private val glassClose = Color(0xFFFFD98A).let { it to it }
+    private val glassOver = Color(0xFFFFB3AA).let { it to it }
+
+    val background get() = backgroundPair.provider()
+    val onBackground get() = (if (glass) glassText else onBackgroundPair).provider()
+    val muted get() = (if (glass) glassMuted else mutedPair).provider()
+    val track get() = (if (glass) glassTrack else trackPair).provider()
 
     fun forLevel(level: String): ColorProvider = levelPair(level).provider()
 
     fun levelArgb(level: String, night: Boolean): Int = levelPair(level).argb(night)
 
-    fun trackArgb(night: Boolean): Int = trackPair.argb(night)
+    fun trackArgb(night: Boolean): Int = (if (glass) glassTrack else trackPair).argb(night)
 
-    fun onBackgroundArgb(night: Boolean): Int = onBackgroundPair.argb(night)
+    fun onBackgroundArgb(night: Boolean): Int = (if (glass) glassText else onBackgroundPair).argb(night)
 
     private fun levelPair(level: String): Pair<Color, Color> = when (level) {
-        "over" -> overPair
-        "close" -> closePair
-        else -> healthyPair
+        "over" -> if (glass) glassOver else overPair
+        "close" -> if (glass) glassClose else closePair
+        else -> if (glass) glassHealthy else healthyPair
     }
 
     private fun Pair<Color, Color>.provider() = dayNightColor(day = first, night = second)
@@ -91,6 +105,9 @@ private object WidgetColors {
     private fun Pair<Color, Color>.argb(night: Boolean) =
         (if (night) second else first).toArgb()
 }
+
+/** The widget's look, stored by the app (lib/bridge/widget_style.dart). */
+private const val STYLE_KEY = "widget_style"
 
 /**
  * Whether the launcher is currently drawing in dark mode.
@@ -131,6 +148,8 @@ class BudgetWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<HomeWidgetGlanceState>().preferences
             val payload = BudgetPayload.parse(prefs.getString(BudgetPayload.STORAGE_KEY, null))
+            // Liquid glass unless solid was chosen in the app's settings.
+            WidgetColors.glass = prefs.getString(STYLE_KEY, "glass") != "solid"
             WidgetBody(payload)
         }
     }
@@ -141,12 +160,18 @@ private fun WidgetBody(payload: BudgetPayload?) {
     val context = LocalContext.current
     val size = LocalSize.current
 
+    val surface = if (WidgetColors.glass) {
+        // Day and night variants in res/drawable(-night)/widget_glass.xml.
+        GlanceModifier.background(ImageProvider(R.drawable.widget_glass))
+    } else {
+        GlanceModifier.background(WidgetColors.background)
+    }
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(WidgetColors.background)
-            .cornerRadius(16.dp)
-            .padding(12.dp)
+            .then(surface)
+            .cornerRadius(28.dp)
+            .padding(14.dp)
             .clickable(actionStartActivity<MainActivity>(context)),
     ) {
         when {

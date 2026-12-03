@@ -15,7 +15,8 @@ radii, translucency and typography are free to differ. That edit to CLAUDE.md is
 part of phase 4, not a footnote to it.
 
 **The widget takes Material You for its surfaces and keeps fixed severity
-colours.** Backgrounds and text follow the wallpaper through `GlanceTheme`;
+colours.** *Superseded in Dec 2026 (1.4.0): the user chose a liquid-glass look
+(see-through, rim and sheen, white text), with Solid as a setting.* Backgrounds and text follow the wallpaper through `GlanceTheme`;
 red, amber and green stay exactly what they are on the website. A colour that
 means "over budget" cannot be allowed to drift with someone's wallpaper.
 
@@ -80,7 +81,8 @@ against `MAX_CONTAINER_CHILDREN`.
 ## Phase 4 — The restyle
 
 **App part done in 1.3.0** (Dec 2026): new palette, Home tab, glass tab bar,
-theme from the website. The widget part below is still to do.
+theme from the website. **Widget look done in 1.4.0**: liquid glass by
+default, Solid in Settings, radius 28 dp.
 
 Last, deliberately. Behaviour settles first; a restyle over shifting layouts is
 work done twice.

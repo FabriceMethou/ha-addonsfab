@@ -97,6 +97,14 @@ budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
 (`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
 yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
 
+**The widget's two looks (1.4.0).** Liquid glass by default, Solid as an
+option in the app's Settings (`lib/bridge/widget_style.dart`, key
+`widget_style` next to the payload, not inside it: no payload version bump).
+Glass is `res/drawable(-night)/widget_glass.xml` (layered translucent
+gradients, rim, sheen): a widget cannot blur, so it is see-through, not
+frosted. On glass the text is white and the severity shades lighter
+(`WidgetColors` in `BudgetWidget.kt`); meanings never change.
+
 **Stay consistent with the website.** Colour thresholds (≥100 % over, ≥80 %
 close), category colours from the API, `display_currency` from
 `/api/settings/`, two-decimal currency formatting. If the two clients disagree

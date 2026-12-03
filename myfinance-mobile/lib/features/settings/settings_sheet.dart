@@ -5,6 +5,7 @@ import '../../core/providers.dart';
 import '../lock/app_lock.dart';
 import '../update/update_prompt.dart';
 import 'payment_capture_tile.dart';
+import 'widget_style_tile.dart';
 
 /// The few things worth changing on the phone.
 ///
@@ -71,6 +72,10 @@ class SettingsSheet extends ConsumerWidget {
           const Divider(height: 1),
 
           const PaymentCaptureTile(),
+
+          const Divider(height: 1),
+
+          const WidgetStyleTile(),
 
           const Divider(height: 1),
 
