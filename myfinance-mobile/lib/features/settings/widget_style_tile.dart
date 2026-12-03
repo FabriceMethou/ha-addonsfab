@@ -47,7 +47,7 @@ class _WidgetStyleTileState extends State<WidgetStyleTile> {
           Row(children: [
             Icon(Icons.widgets_outlined, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 16),
-            Text('Home-screen widget', style: theme.textTheme.bodyLarge),
+            Expanded(child: Text('Home-screen widget', style: theme.textTheme.bodyLarge)),
           ]),
           const SizedBox(height: 10),
           if (style != null)

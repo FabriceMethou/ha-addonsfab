@@ -14,6 +14,7 @@ import '../../ui/pace_widgets.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../settings/settings_screen.dart';
 
 /// Everything Home shows, fetched together (one loading state, as on the
 /// dashboard). Bills and the yearly return are null on a server older than
@@ -88,7 +89,14 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(formatMonth(now.year, now.month)),
-        actions: [OpenOnWebsiteButton(path: '/')],
+        actions: [
+          OpenOnWebsiteButton(path: '/'),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Settings',
+            onPressed: () => SettingsScreen.show(context),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(homeProvider.future),

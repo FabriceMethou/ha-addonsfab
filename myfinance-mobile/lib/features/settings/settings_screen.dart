@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../bridge/app_update.dart';
 import '../../core/providers.dart';
 import '../lock/app_lock.dart';
 import '../update/update_prompt.dart';
@@ -12,12 +13,16 @@ import 'widget_style_tile.dart';
 /// Everything else — currencies, categories, budgets — belongs to the website,
 /// which owns the data. This holds only what is a property of *this device*,
 /// including whether it sends its payment notifications.
-class SettingsSheet extends ConsumerWidget {
-  const SettingsSheet({super.key});
+///
+/// A page of its own since 1.5.1, scrollable: as a bottom sheet it grew taller
+/// than the screen once the widget's look was added, and "Check for updates"
+/// at its foot could no longer be reached.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
 
-  static Future<void> show(BuildContext context) => showModalBottomSheet<void>(
-        context: context,
-        builder: (_) => const SettingsSheet(),
+  /// Opens the page; reachable from Home and Budgets.
+  static Future<void> show(BuildContext context) => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
       );
 
   @override
@@ -26,16 +31,20 @@ class SettingsSheet extends ConsumerWidget {
     final session = ref.watch(sessionProvider).value;
     final lock = ref.watch(lockSettingsProvider);
 
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Text('Settings', style: theme.textTheme.titleLarge),
+    Widget section(String title) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 6),
+          child: Text(
+            title,
+            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary),
           ),
+        );
 
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          section('This phone'),
           FutureBuilder<bool>(
             future: LockSettings.isSupported(),
             builder: (context, snapshot) {
@@ -43,10 +52,10 @@ class SettingsSheet extends ConsumerWidget {
               // Until the device has answered, show the switch rather than
               // flashing a "not available" line that then disappears.
               if (supported == false) {
-                return ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: const Text('Lock with biometrics'),
-                  subtitle: const Text(
+                return const ListTile(
+                  leading: Icon(Icons.lock_outline),
+                  title: Text('Lock with biometrics'),
+                  subtitle: Text(
                     'This device has no fingerprint, face unlock or screen lock '
                     'set up.',
                   ),
@@ -63,32 +72,30 @@ class SettingsSheet extends ConsumerWidget {
                 value: lock.value ?? false,
                 onChanged: lock.isLoading
                     ? null
-                    : (v) =>
-                        ref.read(lockSettingsProvider.notifier).setEnabled(v),
+                    : (v) => ref.read(lockSettingsProvider.notifier).setEnabled(v),
+              );
+            },
+          ),
+          const PaymentCaptureTile(),
+          const WidgetStyleTile(),
+
+          section('App'),
+          FutureBuilder<int>(
+            future: const AppUpdate().installedVersionCode().catchError((Object _) => 0),
+            builder: (context, snapshot) {
+              final build = snapshot.data ?? 0;
+              return ListTile(
+                leading: const Icon(Icons.system_update_outlined),
+                title: const Text('Check for updates'),
+                subtitle: Text(
+                  '${build > 0 ? 'Installed: build $build. ' : ''}New versions come from your server.',
+                ),
+                onTap: () => offerUpdate(context),
               );
             },
           ),
 
-          const Divider(height: 1),
-
-          const PaymentCaptureTile(),
-
-          const Divider(height: 1),
-
-          const WidgetStyleTile(),
-
-          const Divider(height: 1),
-
-          ListTile(
-            leading: const Icon(Icons.system_update_outlined),
-            title: const Text('Check for updates'),
-            subtitle: const Text('New versions come from your server.'),
-            onTap: () {
-              final messengerContext = Navigator.of(context).context;
-              Navigator.of(context).pop();
-              offerUpdate(messengerContext);
-            },
-          ),
+          section('Account'),
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: const Text('Server'),
@@ -99,9 +106,6 @@ class SettingsSheet extends ConsumerWidget {
             title: const Text('Signed in as'),
             subtitle: Text(session?.user?.username ?? 'Unknown'),
           ),
-
-          const Divider(height: 1),
-
           ListTile(
             leading: Icon(Icons.logout, color: theme.colorScheme.error),
             title: Text('Sign out', style: TextStyle(color: theme.colorScheme.error)),
@@ -113,7 +117,6 @@ class SettingsSheet extends ConsumerWidget {
               ref.read(sessionProvider.notifier).signOut();
             },
           ),
-          const SizedBox(height: 8),
         ],
       ),
     );

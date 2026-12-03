@@ -13,7 +13,7 @@ import '../../ui/pace_widgets.dart';
 import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
-import '../settings/settings_sheet.dart';
+import '../settings/settings_screen.dart';
 
 /// Which month the screen is showing. Held as year and month rather than a
 /// DateTime so stepping past a month boundary cannot land on the 31st of a
@@ -80,7 +80,7 @@ class BudgetsScreen extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Settings',
-            onPressed: () => SettingsSheet.show(context),
+            onPressed: () => SettingsScreen.show(context),
           ),
         ],
       ),

@@ -100,6 +100,12 @@ budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
 (`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
 yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
 
+**Settings is a page (1.5.1)**, `features/settings/settings_screen.dart`,
+opened by the gear on Home and Budgets, and it scrolls. It used to be a
+bottom sheet that grew taller than the screen, hiding "Check for updates";
+`test/features/settings_screen_test.dart` keeps every row reachable on a
+360 × 640 phone. Add new settings as rows there, never a sheet.
+
 **Bars, ring and charts (1.5.0).** One style, as on the website: `GradientBar`
 and `SoftCard` in `ui/surfaces.dart` (soft track, pale-to-full gradient,
 rounded), `PacedBar` with a slim faint pace marker, `BudgetRing` slim with a
