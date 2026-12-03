@@ -57,8 +57,11 @@ installed app: never build a release without it, and keep it backed up.
 **A phone access key, not tokens** (server 2.17+). After sign-in the app asks
 for a key (`POST /api/auth/device-keys`), stores only that, and sends it as the
 bearer. The server makes it read-only and never admin; it does not expire, so
-nothing refreshes. A 401 on a key means it was revoked: the app signs out and
-keeps cached figures marked stale. "Sign out" revokes the key
+nothing refreshes. A 401 on a key is checked before anything is dropped
+(1.4.1, `_keyRefused` in `dio_client.dart`): only if `/api/auth/me` also
+answers 401 was the key revoked, and the app signs out keeping cached figures
+marked stale. A single 401 (a server restarting, say) must never cost the key:
+that is what asked people to sign in again after an update. "Sign out" revokes the key
 (`DELETE /api/auth/device-keys/current`). Against an older server, or if the key
 request fails, the token pair is stored as before, and a later start swaps it
 for a key.

@@ -70,6 +70,31 @@ class AuthInterceptor extends Interceptor {
   /// and the session would be thrown away while still perfectly valid.
   Future<String?>? _inFlight;
 
+  /// The key check in flight, if any: a burst of 401s asks the server once.
+  Future<bool>? _keyCheck;
+
+  /// Whether the server confirms the key is refused: `/api/auth/me` answers
+  /// 401 with it. Anything else — success, a server error, no network — keeps
+  /// the key: losing it means signing in again, which is far worse than one
+  /// failed screen.
+  Future<bool> _keyRefused(String key) => _keyCheck ??= () async {
+        try {
+          await dio.get<Object?>(
+            '/api/auth/me',
+            options: Options(
+              headers: {'Authorization': 'Bearer $key'},
+              // Not handled again by this interceptor.
+              extra: {_retriedKey: true},
+            ),
+          );
+          return false;
+        } on DioException catch (e) {
+          return e.response?.statusCode == 401;
+        } catch (_) {
+          return false;
+        }
+      }().whenComplete(() => _keyCheck = null);
+
   @override
   Future<void> onRequest(
     RequestOptions options,
@@ -100,9 +125,15 @@ class AuthInterceptor extends Interceptor {
 
     // A phone access key has nothing to refresh: refused means revoked, from
     // the website or by "Log out everywhere". Signed out, figures kept stale.
-    if (await store.readDeviceKey() != null) {
-      await store.clearTokens();
-      onSessionLost?.call();
+    // But one 401 is not proof (1.4.1): a request caught mid-restart of the
+    // server used to throw a valid key away and ask to sign in again. The
+    // server is asked first, and only a confirmed refusal drops the key.
+    final key = await store.readDeviceKey();
+    if (key != null) {
+      if (await _keyRefused(key)) {
+        await store.clearTokens();
+        onSessionLost?.call();
+      }
       handler.next(response);
       return;
     }
