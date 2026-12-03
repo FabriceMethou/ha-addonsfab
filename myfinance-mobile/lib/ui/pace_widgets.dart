@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../domain/budget_pace.dart';
+import 'surfaces.dart';
 import 'theme.dart';
 
 /// The budget ring: spend as an arc, the month as a tick.
@@ -44,8 +45,8 @@ class BudgetRing extends StatelessWidget {
           spent: spent,
           pace: pace,
           arcColor: colorForLevel(level, theme.brightness),
-          trackColor: theme.colorScheme.surfaceContainerHighest,
-          tickColor: theme.colorScheme.onSurface,
+          trackColor: softTrack(theme),
+          tickColor: theme.colorScheme.onSurface.withValues(alpha: 0.45),
         ),
         child: Center(
           child: Column(
@@ -54,7 +55,7 @@ class BudgetRing extends StatelessWidget {
               Text(
                 label,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   height: 1,
                 ),
               ),
@@ -89,7 +90,9 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = size.width * 0.12;
+    // 1.5.0: a slimmer ring, a soft track, a gradient arc and the pace as a
+    // small dot on the ring instead of a hard tick across it.
+    final stroke = size.width * 0.085;
     final rect = Rect.fromLTWH(0, 0, size.width, size.height)
         .deflate(stroke / 2);
 
@@ -115,24 +118,29 @@ class _RingPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
-          ..strokeCap = StrokeCap.round
-          ..color = arcColor,
+          // Butt ends, rounded by hand below: a round cap at the start would
+          // take the gradient's end colour, which wraps around to it.
+          ..strokeCap = StrokeCap.butt
+          ..shader = SweepGradient(
+            startAngle: 0,
+            endAngle: math.max(sweep, 0.01),
+            colors: [arcColor.withValues(alpha: 0.45), arcColor],
+            transform: const GradientRotation(-math.pi / 2),
+          ).createShader(rect),
       );
     }
 
     final angle = pace.clamp(0.0, 1.0) * math.pi * 2 - math.pi / 2;
     final centre = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2 - stroke / 2;
-    final inner = radius - stroke / 2 - size.width * 0.02;
-    final outer = radius + stroke / 2 + size.width * 0.02;
-    canvas.drawLine(
-      centre + Offset(math.cos(angle) * inner, math.sin(angle) * inner),
-      centre + Offset(math.cos(angle) * outer, math.sin(angle) * outer),
-      Paint()
-        ..strokeWidth = size.width * 0.028
-        ..strokeCap = StrokeCap.round
-        ..color = tickColor,
-    );
+    if (sweep > 0) {
+      Offset onRing(double a) => centre + Offset(math.cos(a) * radius, math.sin(a) * radius);
+      final start = Color.alphaBlend(arcColor.withValues(alpha: 0.45), trackColor);
+      canvas.drawCircle(onRing(-math.pi / 2), stroke / 2, Paint()..color = start);
+      canvas.drawCircle(onRing(-math.pi / 2 + sweep), stroke / 2, Paint()..color = arcColor);
+    }
+    final at = centre + Offset(math.cos(angle) * radius, math.sin(angle) * radius);
+    canvas.drawCircle(at, stroke * 0.32, Paint()..color = tickColor);
   }
 
   @override
@@ -164,9 +172,12 @@ class PacedBar extends StatelessWidget {
     final theme = Theme.of(context);
     final color = colorForLevel(level, theme.brightness);
 
+    // 1.5.0: the website's soft gradient bar, and the pace as a slim rounded
+    // marker in the text colour, faint enough not to fight the bar.
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        const marker = 3.0;
         return SizedBox(
           height: height + 6,
           child: Stack(
@@ -176,38 +187,18 @@ class PacedBar extends StatelessWidget {
                 top: 3,
                 left: 0,
                 right: 0,
-                child: Container(
-                  height: height,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(height / 2),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 3,
-                left: 0,
-                // Clamped so a 340% category does not draw off the end, while
-                // the percentage beside it keeps the real number.
-                width: width * fraction.clamp(0.0, 1.0),
-                child: Container(
-                  height: height,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(height / 2),
-                  ),
-                ),
+                child: GradientBar(fraction: fraction, color: color, height: height),
               ),
               Positioned(
                 top: 0,
-                left: (width * pace.clamp(0.0, 1.0) - 1)
-                    .clamp(0.0, math.max(0.0, width - 2)),
+                left: (width * pace.clamp(0.0, 1.0) - marker / 2)
+                    .clamp(0.0, math.max(0.0, width - marker)),
                 child: Container(
-                  width: 2,
+                  width: marker,
                   height: height + 6,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(1),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(marker),
                   ),
                 ),
               ),

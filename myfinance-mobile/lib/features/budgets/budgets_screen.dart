@@ -10,6 +10,7 @@ import '../../core/providers.dart';
 import '../../domain/budget_pace.dart';
 import '../../domain/models/budget.dart';
 import '../../ui/pace_widgets.dart';
+import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
 import '../settings/settings_sheet.dart';
@@ -201,16 +202,23 @@ class _BudgetList extends StatelessWidget {
       children: [
         if (cached.isStale)
           StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),
-        _Summary(data: data, overview: overview),
-        const SizedBox(height: 8),
-        const Divider(height: 32),
-        for (final category in categories)
-          _CategoryTile(
-            category: category,
-            pace: overview.pace,
-            currency: data.displayCurrency,
-            converted: data.isConverted(category),
+        // 1.5.0: the month in one card, the budgets in another, as on Home.
+        SoftCard(child: _Summary(data: data, overview: overview)),
+        const SizedBox(height: 12),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+          child: Column(
+            children: [
+              for (final category in categories)
+                _CategoryTile(
+                  category: category,
+                  pace: overview.pace,
+                  currency: data.displayCurrency,
+                  converted: data.isConverted(category),
+                ),
+            ],
           ),
+        ),
       ],
     );
   }

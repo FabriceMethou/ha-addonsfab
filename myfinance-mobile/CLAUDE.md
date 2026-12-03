@@ -100,6 +100,12 @@ budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
 (`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
 yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
 
+**Bars, ring and charts (1.5.0).** One style, as on the website: `GradientBar`
+and `SoftCard` in `ui/surfaces.dart` (soft track, pale-to-full gradient,
+rounded), `PacedBar` with a slim faint pace marker, `BudgetRing` slim with a
+gradient arc and the pace as a dot, charts without grid, curved, fading fill,
+labels kept inside (`SideTitleFitInsideData`). Sections sit in cards.
+
 **The widget's two looks (1.4.0).** Liquid glass by default, Solid as an
 option in the app's Settings (`lib/bridge/widget_style.dart`, key
 `widget_style` next to the payload, not inside it: no payload version bump).

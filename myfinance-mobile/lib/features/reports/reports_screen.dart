@@ -7,6 +7,7 @@ import '../../core/cache/cached.dart';
 import '../../core/net/api_exception.dart';
 import '../../core/providers.dart';
 import '../../domain/models/reports.dart';
+import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
 
@@ -153,11 +154,12 @@ class _Reports extends StatelessWidget {
       children: [
         if (cached.isStale)
           StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),
-        _NetWorthChart(trend: data.trend),
-        const Divider(height: 36),
-        _FlowSummary(flow: data.flow),
-        const Divider(height: 36),
-        _SpendingBreakdown(spending: data.spending),
+        // 1.5.0: one card per question, as on Home.
+        SoftCard(child: _NetWorthChart(trend: data.trend)),
+        const SizedBox(height: 12),
+        SoftCard(child: _FlowSummary(flow: data.flow)),
+        const SizedBox(height: 12),
+        SoftCard(child: _SpendingBreakdown(spending: data.spending)),
       ],
     );
   }
@@ -209,7 +211,10 @@ class _NetWorthChart extends StatelessWidget {
 
     final change = trend.change ?? 0;
     final tone = change >= 0 ? SemanticTone.positive : SemanticTone.negative;
+    // The change keeps its green or red; the curve is drawn in the calm
+    // accent, as on the website.
     final lineColor = colorForTone(tone, theme.brightness);
+    final curveColor = theme.colorScheme.primary;
 
     // Padded so the curve never touches the frame, which reads as clipped.
     final span = (trend.maximum - trend.minimum).abs();
@@ -239,15 +244,7 @@ class _NetWorthChart extends StatelessWidget {
             LineChartData(
               minY: trend.minimum - pad,
               maxY: trend.maximum + pad,
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                horizontalInterval: (span == 0 ? 1 : span) / 2,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-                  strokeWidth: 1,
-                ),
-              ),
+              gridData: const FlGridData(show: false),
               titlesData: FlTitlesData(
                 topTitles: const AxisTitles(),
                 rightTitles: const AxisTitles(),
@@ -265,8 +262,12 @@ class _NetWorthChart extends StatelessWidget {
                         return const SizedBox.shrink();
                       }
                       final label = trend.trend[i].month.split(' ').first;
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                      // Kept inside the card: the first and last labels
+                      // used to hang over its edges.
+                      return SideTitleWidget(
+                        meta: meta,
+                        space: 6,
+                        fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
                         child: Text(
                           label.length > 3 ? label.substring(0, 3) : label,
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -298,19 +299,30 @@ class _NetWorthChart extends StatelessWidget {
                       FlSpot(i.toDouble(), trend.trend[i].netWorth),
                   ],
                   isCurved: true,
-                  curveSmoothness: 0.2,
-                  color: lineColor,
-                  barWidth: 2.5,
+                  curveSmoothness: 0.3,
+                  preventCurveOverShooting: true,
+                  color: curveColor,
+                  barWidth: 2,
                   dotData: FlDotData(
-                    // Only the latest point is marked: it is the one that is
-                    // actually a fact rather than a step along the way.
+                    // Only the latest point is marked, small: it is the one
+                    // that is a fact rather than a step along the way.
                     show: true,
                     checkToShowDot: (spot, _) =>
                         spot.x == trend.trend.length - 1,
+                    getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                      radius: 3.5,
+                      color: curveColor,
+                      strokeWidth: 2,
+                      strokeColor: theme.colorScheme.surfaceContainer,
+                    ),
                   ),
                   belowBarData: BarAreaData(
                     show: true,
-                    color: lineColor.withValues(alpha: 0.12),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [curveColor.withValues(alpha: 0.22), curveColor.withValues(alpha: 0)],
+                    ),
                   ),
                 ),
               ],
@@ -330,7 +342,6 @@ class _FlowSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final total = flow.income + flow.expenses;
-    final incomeShare = total > 0 ? flow.income / total : 0.5;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,32 +359,19 @@ class _FlowSummary extends StatelessWidget {
             ),
           ),
         ),
-        // A single split bar rather than two: the comparison is the point, and
-        // side-by-side bars make it something to work out rather than see.
-        if (total > 0)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: (incomeShare * 1000).round().clamp(1, 999),
-                  child: Container(
-                    height: 10,
-                    color:
-                        colorForTone(SemanticTone.positive, theme.brightness),
-                  ),
-                ),
-                Expanded(
-                  flex: ((1 - incomeShare) * 1000).round().clamp(1, 999),
-                  child: Container(
-                    height: 10,
-                    color:
-                        colorForTone(SemanticTone.negative, theme.brightness),
-                  ),
-                ),
-              ],
-            ),
+        // 1.5.0: two bars against the larger of the two. The single split
+        // bar turned all green whenever spending was small and said nothing.
+        if (total > 0) ...[
+          GradientBar(
+            fraction: flow.income / (flow.income > flow.expenses ? flow.income : flow.expenses),
+            color: colorForTone(SemanticTone.positive, theme.brightness),
           ),
+          const SizedBox(height: 8),
+          GradientBar(
+            fraction: flow.expenses / (flow.income > flow.expenses ? flow.income : flow.expenses),
+            color: colorForTone(SemanticTone.negative, theme.brightness),
+          ),
+        ],
         const SizedBox(height: 10),
         Row(
           children: [
@@ -537,18 +535,10 @@ class _CategoryBar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              // Share of total spending, not of a budget: no threshold applies,
-              // so this stays a neutral accent rather than borrowing the
-              // red/amber/green that means "against a limit".
-              value: share.clamp(0.0, 1.0),
-              minHeight: 6,
-              color: theme.colorScheme.primary,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            ),
-          ),
+          // Share of total spending, not of a budget: no threshold applies,
+          // so this stays a neutral accent rather than borrowing the
+          // red/amber/green that means "against a limit".
+          GradientBar(fraction: share, color: theme.colorScheme.primary, height: 7),
         ],
       ),
     );
