@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.43.1
+
+**Savings goals: which account the money is on**
+- Each goal shows where its money is kept: **Kept on** *Daily account €1,650 · Anna's account €400 · Not on a specific account €100*, with a bar for each
+- **Where the money is** now names, under each account, the goals its set-aside money belongs to
+- **Move**: after you moved money between your accounts, note it on the goal (*from Daily account to Livret A, €500*). The goal keeps its total; only where it is kept changes. It is also how money put aside *not on a specific account* gets placed on one. A move is one line in *What went in and out*, which you can correct or delete
+- When you put money aside, the account picker says how much is **free on this account**
+
 ## 2.43.0
 
 **Loans paid back, everywhere**

@@ -19,6 +19,7 @@ import {
   Repeat,
   Trash2,
   Archive,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   Accordion,
@@ -84,6 +85,12 @@ type Goal = {
   day: number;
   account_id: number | null;
   plan: Plan;
+  /** Where its money is kept, per account (null: no account in particular). */
+  by_account: {
+    account_id: number | null;
+    account_name: string | null;
+    amount: number;
+  }[];
 };
 
 type Entry = {
@@ -93,7 +100,7 @@ type Entry = {
   description: string;
   account_id: number | null;
   account_name: string | null;
-  kind: "start" | "manual" | "auto" | "spent";
+  kind: "start" | "manual" | "auto" | "spent" | "move";
   linked_transaction: { description: string; amount: number } | null;
 };
 
@@ -102,6 +109,7 @@ const KIND_WORDS: Record<Entry["kind"], string> = {
   manual: "",
   auto: "Monthly put-aside",
   spent: "Paid from the goal",
+  move: "Moved between accounts",
 };
 
 const today = () => format(new Date(), "yyyy-MM-dd");
@@ -147,6 +155,14 @@ export default function EnvelopesPage() {
   });
   const [closeConfirm, setCloseConfirm] = useState<Goal | null>(null);
   const [deleteGoalConfirm, setDeleteGoalConfirm] = useState<Goal | null>(null);
+  // Moving some of a goal's money to another account (2.43.1).
+  const [moveDialog, setMoveDialog] = useState<Goal | null>(null);
+  const [moveForm, setMoveForm] = useState({
+    from: "",
+    to: "",
+    amount: "",
+    date: today(),
+  });
   const [deleteEntryConfirm, setDeleteEntryConfirm] = useState<{
     goal: Goal;
     entry: Entry;
@@ -232,6 +248,22 @@ export default function EnvelopesPage() {
     },
     onError: (e: any) => toast.error(`Could not delete: ${errorText(e)}`),
   });
+  const moveMoney = useMutation({
+    mutationFn: ({
+      goal,
+      data,
+    }: {
+      goal: number;
+      data: Record<string, unknown>;
+    }) => envelopesAPI.move(goal, data),
+    onSuccess: (response: any) => {
+      refresh();
+      setMoveDialog(null);
+      if (response?.data?.warning) toast.warning(response.data.warning);
+      else toast.success("Moved: the goal's total is the same");
+    },
+    onError: (e: any) => toast.error(`Could not move: ${errorText(e)}`),
+  });
   const saveEntry = useMutation({
     mutationFn: (args: { id?: number; data: Record<string, unknown> }) =>
       args.id
@@ -261,6 +293,13 @@ export default function EnvelopesPage() {
     (accounts || []).filter((a: any) => a.currency === currency);
   const ownerName = (id: number | null) =>
     owners?.find((o: any) => o.id === id)?.name;
+  // "Free on this account: €350" (2.43.1): before putting money aside there.
+  const freeHint = (accountId: string, currency: string) => {
+    const a = allocations?.find((x: any) => String(x.account_id) === accountId);
+    return a
+      ? `Free on this account: ${formatCurrency(a.available, a.currency || currency)}`
+      : "Where the money is kept";
+  };
   const accountName = (id: number | null) =>
     accounts?.find((a: any) => a.id === id)?.name;
 
@@ -431,6 +470,16 @@ export default function EnvelopesPage() {
                     {formatCurrency(a.available, a.currency)} free
                   </span>
                 </span>
+                {a.goals?.length > 0 && (
+                  <p className="w-full text-xs text-foreground-muted -mt-1">
+                    {a.goals
+                      .map(
+                        (g: any) =>
+                          `${g.name} ${formatCurrency(g.amount, a.currency)}`,
+                      )
+                      .join(" · ")}
+                  </p>
+                )}
                 {a.over_allocated && (
                   <p className="w-full text-xs text-error flex items-center gap-1">
                     <AlertTriangle className="h-3 w-3" />
@@ -498,6 +547,16 @@ export default function EnvelopesPage() {
               onClose={() => setCloseConfirm(goal)}
               onReopen={() => reopenGoal.mutate(goal.id)}
               onDelete={() => setDeleteGoalConfirm(goal)}
+              onMove={() => {
+                const first = goal.by_account[0];
+                setMoveForm({
+                  from: first ? String(first.account_id ?? "none") : "",
+                  to: "",
+                  amount: first ? String(first.amount) : "",
+                  date: today(),
+                });
+                setMoveDialog(goal);
+              }}
             />
           ))}
         </div>
@@ -828,28 +887,37 @@ export default function EnvelopesPage() {
                   placeholder="0.00"
                 />
               </FormField>
-              <FormField
-                label="On which account"
-                helperText="Where the money is kept"
-              >
-                <Select
-                  value={entryForm.account_id}
-                  onValueChange={(v) =>
-                    setEntryForm({ ...entryForm, account_id: v })
+              {entryDialog.entry?.kind !== "move" && (
+                <FormField
+                  label="On which account"
+                  helperText={
+                    entryDialog.mode === "in"
+                      ? freeHint(
+                          entryForm.account_id,
+                          entryDialog.goal.currency,
+                        )
+                      : "Where the money is kept"
                   }
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="No account in particular" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">No account in particular</SelectItem>
-                    <AccountOptions
-                      accounts={accountsIn(entryDialog.goal.currency)}
-                      showBalance
-                    />
-                  </SelectContent>
-                </Select>
-              </FormField>
+                  <Select
+                    value={entryForm.account_id}
+                    onValueChange={(v) =>
+                      setEntryForm({ ...entryForm, account_id: v })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="No account in particular" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">No account in particular</SelectItem>
+                      <AccountOptions
+                        accounts={accountsIn(entryDialog.goal.currency)}
+                        showBalance
+                      />
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
               <FormField label="Date">
                 <Input
                   type="date"
@@ -889,6 +957,127 @@ export default function EnvelopesPage() {
                 : entryDialog?.mode === "out"
                   ? "Take out"
                   : "Put aside"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Move some of a goal's money to another account (2.43.1) */}
+      <Dialog
+        open={!!moveDialog}
+        onOpenChange={(o) => !o && setMoveDialog(null)}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Move money of "{moveDialog?.name}"</DialogTitle>
+            <DialogDescription>
+              After you moved money between your accounts, note it here: the
+              goal keeps its total, only where it is kept changes.
+            </DialogDescription>
+          </DialogHeader>
+          {moveDialog && (
+            <div className="space-y-4 py-2">
+              <FormField label="From">
+                <Select
+                  value={moveForm.from}
+                  onValueChange={(v) => {
+                    const part = moveDialog.by_account.find(
+                      (p) => String(p.account_id ?? "none") === v,
+                    );
+                    setMoveForm({
+                      ...moveForm,
+                      from: v,
+                      amount: part ? String(part.amount) : moveForm.amount,
+                    });
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose where it is now" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {moveDialog.by_account.map((p) => (
+                      <SelectItem
+                        key={p.account_id ?? "none"}
+                        value={String(p.account_id ?? "none")}
+                      >
+                        {(p.account_name || "Not on a specific account") +
+                          " — " +
+                          formatCurrency(p.amount, moveDialog.currency)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField
+                label="To"
+                helperText={freeHint(moveForm.to, moveDialog.currency)}
+              >
+                <Select
+                  value={moveForm.to || undefined}
+                  onValueChange={(v) => setMoveForm({ ...moveForm, to: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose the account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <AccountOptions
+                      accounts={accountsIn(moveDialog.currency).filter(
+                        (a: any) => String(a.id) !== moveForm.from,
+                      )}
+                      showBalance
+                    />
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField label="Amount">
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={moveForm.amount}
+                  onChange={(e) =>
+                    setMoveForm({ ...moveForm, amount: e.target.value })
+                  }
+                />
+              </FormField>
+              <FormField label="Date">
+                <Input
+                  type="date"
+                  value={moveForm.date}
+                  onChange={(e) =>
+                    setMoveForm({ ...moveForm, date: e.target.value })
+                  }
+                />
+              </FormField>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMoveDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() =>
+                moveDialog &&
+                moveMoney.mutate({
+                  goal: moveDialog.id,
+                  data: {
+                    amount: parseFloat(moveForm.amount),
+                    from_account_id:
+                      moveForm.from && moveForm.from !== "none"
+                        ? Number(moveForm.from)
+                        : null,
+                    to_account_id: Number(moveForm.to),
+                    date: moveForm.date,
+                  },
+                })
+              }
+              disabled={
+                !moveForm.from ||
+                !moveForm.to ||
+                !(parseFloat(moveForm.amount) > 0) ||
+                moveMoney.isPending
+              }
+            >
+              Move
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1051,6 +1240,7 @@ function GoalCard({
   onClose,
   onReopen,
   onDelete,
+  onMove,
 }: {
   goal: Goal;
   owner?: string;
@@ -1063,6 +1253,7 @@ function GoalCard({
   onClose: () => void;
   onReopen: () => void;
   onDelete: () => void;
+  onMove: () => void;
 }) {
   const closed = !goal.is_active;
   const p = goal.plan;
@@ -1161,6 +1352,32 @@ function GoalCard({
       />
 
       {!closed && <PlanLine goal={goal} />}
+      {goal.by_account.length > 0 && (
+        <div className="mt-3 space-y-1.5" aria-label="Where its money is kept">
+          <p className="text-xs text-foreground-muted">Kept on</p>
+          {goal.by_account.map((part) => (
+            <div
+              key={part.account_id ?? "none"}
+              className="flex items-center gap-3 text-sm"
+            >
+              <span className="w-48 truncate text-foreground">
+                {part.account_name || "Not on a specific account"}
+              </span>
+              <span className="flex-1 h-1.5 rounded-full bg-surface-hover overflow-hidden">
+                <span
+                  className="block h-full rounded-full bg-primary"
+                  style={{
+                    width: `${goal.current_amount > 0 ? Math.max(2, Math.min(100, (part.amount / goal.current_amount) * 100)) : 0}%`,
+                  }}
+                />
+              </span>
+              <span className="tabular-nums text-foreground w-28 text-right">
+                {money(part.amount)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {!closed &&
       (goal.auto_put_aside || goal.reminder) &&
       p.status !== "reached" ? (
@@ -1202,6 +1419,16 @@ function GoalCard({
           >
             <Minus className="h-4 w-4 mr-1" />
             Take money out
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onMove}
+            disabled={goal.by_account.length === 0}
+            title="Keep some of it on another account"
+          >
+            <ArrowRightLeft className="h-4 w-4 mr-1" />
+            Move
           </Button>
         </div>
       )}

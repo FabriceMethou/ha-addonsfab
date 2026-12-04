@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -860,6 +860,10 @@ class FinanceDatabase:
             # auto (the monthly put-aside) or spent (a purchase paid from it).
             if 'kind' not in columns:
                 cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual'")
+            # A move between accounts (2.43.1, schema 15) is two entries of kind
+            # 'move', out of one account and into another, each naming the other.
+            if 'moved_with' not in columns:
+                cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN moved_with INTEGER")
             cursor.execute("PRAGMA table_info(envelopes)")
             goal_columns = [col[1] for col in cursor.fetchall()]
             for column, definition in (
@@ -5166,16 +5170,88 @@ class FinanceDatabase:
                     raise ValueError("Enter an amount, or delete the entry")
             if 'account_id' in allowed:
                 self._check_goal_account(cursor, entry['envelope_id'], allowed['account_id'])
+            partner = entry['moved_with'] if entry['kind'] == 'move' else None
+            if partner:
+                # A move changes as one: its two halves keep opposite amounts
+                # and the same date and note.
+                if 'account_id' in allowed:
+                    raise ValueError("To move to other accounts, delete this move and make a new one")
+                if 'amount' in allowed:
+                    allowed['amount'] = abs(allowed['amount']) * (1 if entry['amount'] > 0 else -1)
+                shared = {k: v for k, v in allowed.items() if k != 'amount'}
+                if 'amount' in allowed:
+                    shared_partner = {**shared, 'amount': -allowed['amount']}
+                else:
+                    shared_partner = shared
+                if shared_partner:
+                    clause = ", ".join(f"{key} = ?" for key in shared_partner)
+                    cursor.execute(f"UPDATE envelope_transactions SET {clause} WHERE id = ?",
+                                   list(shared_partner.values()) + [partner])
             set_clause = ", ".join(f"{key} = ?" for key in allowed)
             cursor.execute(f"UPDATE envelope_transactions SET {set_clause} WHERE id = ?",
                            list(allowed.values()) + [entry_id])
             return cursor.rowcount > 0
 
     def delete_envelope_transaction(self, entry_id: int) -> bool:
-        """Remove an entry; the goal's saved amount follows."""
+        """Remove an entry (a move, both its halves); the goal's saved amount
+        follows."""
         with self.db_connection(commit=True) as conn:
+            entry = conn.execute("SELECT kind, moved_with FROM envelope_transactions WHERE id = ?",
+                                 (entry_id,)).fetchone()
+            if entry and entry['kind'] == 'move' and entry['moved_with']:
+                conn.execute("DELETE FROM envelope_transactions WHERE id = ?", (entry['moved_with'],))
             cursor = conn.execute("DELETE FROM envelope_transactions WHERE id = ?", (entry_id,))
             return cursor.rowcount > 0
+
+    def goal_by_account(self, envelope_id: int) -> List[Dict[str, Any]]:
+        """Where a goal's money is kept: per account (None: no account in
+        particular), what of it is there."""
+        with self.db_connection(commit=False) as conn:
+            return [dict(r) for r in conn.execute("""
+                SELECT et.account_id, a.name AS account_name, ROUND(SUM(et.amount), 2) AS amount
+                  FROM envelope_transactions et
+                  LEFT JOIN accounts a ON a.id = et.account_id
+                 WHERE et.envelope_id = ?
+                 GROUP BY et.account_id
+                HAVING ABS(SUM(et.amount)) > 0.005
+                 ORDER BY SUM(et.amount) DESC""", (envelope_id,)).fetchall()]
+
+    def move_goal_money(self, envelope_id: int, amount: float, from_account_id: Optional[int],
+                        to_account_id: Optional[int], on: Optional[str] = None,
+                        note: str = '') -> Tuple[int, int]:
+        """Move some of a goal's money from one account to another (2.43.1):
+        the goal keeps its total, only where it is kept changes. Two entries
+        of kind 'move', each naming the other."""
+        amount = round(abs(float(amount or 0)), 2)
+        if not amount:
+            raise ValueError("Enter the amount to move")
+        if from_account_id == to_account_id:
+            raise ValueError("Choose two different accounts")
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            if not cursor.execute("SELECT 1 FROM envelopes WHERE id = ?", (envelope_id,)).fetchone():
+                raise ValueError("Savings goal not found")
+            self._check_goal_account(cursor, envelope_id, to_account_id)
+            here = cursor.execute("""SELECT COALESCE(SUM(amount), 0) FROM envelope_transactions
+                                      WHERE envelope_id = ? AND account_id IS ?""",
+                                  (envelope_id, from_account_id)).fetchone()[0]
+            if amount > round(here, 2) + 0.005:
+                raise ValueError(f"Only {here:,.2f} of this goal is kept there")
+            day = on or datetime.now().strftime('%Y-%m-%d')
+            names = {row['id']: row['name'] for row in cursor.execute(
+                "SELECT id, name FROM accounts WHERE id IN (?, ?)", (from_account_id or 0, to_account_id or 0))}
+            text = note or (f"Moved from {names.get(from_account_id, 'no account in particular')} "
+                            f"to {names.get(to_account_id, 'no account in particular')}")
+            ids = []
+            for account, signed in ((from_account_id, -amount), (to_account_id, amount)):
+                cursor.execute("""
+                    INSERT INTO envelope_transactions
+                        (envelope_id, transaction_date, amount, account_id, description, kind)
+                    VALUES (?, ?, ?, ?, ?, 'move')""", (envelope_id, day, signed, account, text))
+                ids.append(cursor.lastrowid)
+            cursor.execute("UPDATE envelope_transactions SET moved_with = ? WHERE id = ?", (ids[1], ids[0]))
+            cursor.execute("UPDATE envelope_transactions SET moved_with = ? WHERE id = ?", (ids[0], ids[1]))
+            return ids[0], ids[1]
 
     def get_envelope_allocations_by_account(self) -> List[Dict[str, Any]]:
         """What each account has reserved, and what is genuinely free.
@@ -5198,6 +5274,12 @@ class FinanceDatabase:
                  ORDER BY a.name
             """).fetchall()
 
+        # Which goals that is (2.43.1).
+        goals: Dict[Any, List[Dict[str, Any]]] = {}
+        for item in self.get_envelope_allocations_detail():
+            goals.setdefault(item['account_id'], []).append(
+                {'envelope_id': item['envelope_id'], 'name': item['envelope_name'],
+                 'amount': item['allocated']})
         return [{
             'account_id': row['id'],
             'name': row['name'],
@@ -5207,6 +5289,7 @@ class FinanceDatabase:
             'allocated': row['allocated'],
             'available': round(row['balance'] - row['allocated'], 2),
             'over_allocated': row['allocated'] > row['balance'],
+            'goals': sorted(goals.get(row['id'], []), key=lambda g: -g['amount']),
         } for row in rows]
 
     def get_envelope_allocations_detail(self, account_id: int = None) -> List[Dict[str, Any]]:

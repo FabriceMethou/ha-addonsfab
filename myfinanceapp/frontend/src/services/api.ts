@@ -413,6 +413,9 @@ export const envelopesAPI = {
     api.put(`/api/envelopes/transactions/${entryId}`, data),
   deleteTransaction: (entryId: number) =>
     api.delete(`/api/envelopes/transactions/${entryId}`),
+  /** Move some of a goal's money to another account: its total stays. */
+  move: (goalId: number, data: Record<string, unknown>) =>
+    api.post(`/api/envelopes/${goalId}/move`, data),
   /** Per account: its balance, what goals have set aside, what is free. */
   getAllocationsByAccount: () => api.get("/api/envelopes/allocations/by-account"),
 };

@@ -72,6 +72,14 @@ class EnvelopeTransaction(BaseModel):
     kind: Optional[str] = None
 
 
+class Move(BaseModel):
+    amount: float
+    from_account_id: Optional[int] = None
+    to_account_id: Optional[int] = None
+    date: Optional[str] = None
+    description: str = ''
+
+
 class EntryUpdate(BaseModel):
     amount: Optional[float] = None
     date: Optional[str] = None
@@ -202,6 +210,23 @@ def add_envelope_transaction(transaction: EnvelopeTransaction, current_user: Use
     return result
 
 
+@router.post("/{envelope_id}/move")
+def move_goal_money(envelope_id: int, move: Move, current_user: User = Depends(get_current_user)):
+    """Move some of a goal's money to another account: its total stays."""
+    try:
+        db.move_goal_money(envelope_id, move.amount, move.from_account_id, move.to_account_id,
+                           move.date, move.description)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    # Said when the account now holds less than its goals count on.
+    target = next((a for a in db.get_envelope_allocations_by_account()
+                   if a['account_id'] == move.to_account_id), None)
+    warning = (f"{target['name']} now holds less than its goals count on "
+               f"({target['available']:,.2f} {target['currency']} free)"
+               if target and target['over_allocated'] else None)
+    return {"message": "Moved", **({"warning": warning} if warning else {})}
+
+
 @router.put("/transactions/{entry_id}")
 def update_envelope_transaction(entry_id: int, entry: EntryUpdate,
                                 current_user: User = Depends(get_current_user)):
@@ -233,6 +258,9 @@ def get_envelope_transactions(envelope_id: int, current_user: User = Depends(get
     # Map transaction_date to date for frontend consistency and include linked transaction details
     mapped_transactions = []
     for trans in transactions:
+        # A move is one line: its half going in (its note says from where).
+        if trans.get('kind') == 'move' and (trans.get('amount') or 0) < 0:
+            continue
         mapped_trans = {
             'id': trans.get('id'),
             'envelope_id': trans.get('envelope_id'),

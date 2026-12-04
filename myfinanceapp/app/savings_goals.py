@@ -85,7 +85,9 @@ def _entries(db, goal_id: int) -> List[Dict[str, Any]]:
 
 def with_plans(db, goals: List[Dict[str, Any]], today: Optional[date] = None) -> List[Dict[str, Any]]:
     """Goals as the API returns them: each with its `plan`."""
-    return [{**goal, 'plan': plan(goal, _entries(db, goal['id']), today)} for goal in goals]
+    return [{**goal, 'plan': plan(goal, _entries(db, goal['id']), today),
+             # Where its money is kept, per account (2.43.1).
+             'by_account': db.goal_by_account(goal['id'])} for goal in goals]
 
 
 def _money(amount: float, currency: str) -> str:

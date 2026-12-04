@@ -210,7 +210,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   the bell and `GET /api/envelopes/`. An entry's account holds the goal's
   `currency`. Goal alerts use `kind = 'goal'`, `budget_id` NULL and dedupe on
   `period_key` themselves (NULLs never collide in the UNIQUE index).
-  `test_release_2_42_0.py`.
+  `test_release_2_42_0.py`. 2.43.1 (schema 15): `goal_by_account` (each
+  goal's `by_account` in the API), each account's `goals` in the
+  allocations, and moves (`move_goal_money`, POST /envelopes/{id}/move):
+  two entries of kind 'move', each naming the other in `moved_with`,
+  edited and deleted as one, shown as one line, never "put aside".
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
