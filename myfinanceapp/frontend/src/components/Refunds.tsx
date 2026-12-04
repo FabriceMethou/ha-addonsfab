@@ -66,6 +66,7 @@ export const REFUND_CATEGORY = "refund";
 export const LOAN_CATEGORY = "loan";
 export const LOAN_RECEIVED_CATEGORY = "loan_received";
 export const INVESTMENT_CATEGORY = "investment";
+export const GOAL_CATEGORY = "goal";
 
 /**
  * Every special entry of the category list, once. The transaction form and the
@@ -96,26 +97,38 @@ export const SPECIAL_ENTRIES = [
     description:
       "a buy, sell or dividend on a security of an investment account.",
   },
+  {
+    value: GOAL_CATEGORY,
+    label: "Put aside for a goal",
+    description:
+      "money set aside for a savings goal; it stays on the account and is not spent. Offered once a goal exists.",
+  },
 ] as const;
 
 /** The entries at the bottom of a category list. */
-export function SpecialCategoryItems({ loan = false }: { loan?: boolean }) {
+export function SpecialCategoryItems({
+  loan = false,
+  goal = false,
+}: {
+  loan?: boolean;
+  goal?: boolean;
+}) {
   return (
     <>
       <SelectSeparator />
       <SelectGroup>
         <SelectLabel>Special</SelectLabel>
-        {SPECIAL_ENTRIES.filter(
-          (e) =>
-            (e.value !== LOAN_CATEGORY && e.value !== LOAN_RECEIVED_CATEGORY) ||
-            loan,
-        ).map(
-          (e) => (
-            <SelectItem key={e.value} value={e.value}>
-              {e.label}
-            </SelectItem>
-          ),
-        )}
+        {SPECIAL_ENTRIES.filter((e) =>
+          e.value === GOAL_CATEGORY
+            ? goal
+            : (e.value !== LOAN_CATEGORY &&
+                e.value !== LOAN_RECEIVED_CATEGORY) ||
+              loan,
+        ).map((e) => (
+          <SelectItem key={e.value} value={e.value}>
+            {e.label}
+          </SelectItem>
+        ))}
       </SelectGroup>
     </>
   );
@@ -311,10 +324,7 @@ export function RefundSplit({
                         ? String(
                             Math.max(
                               0,
-                              Math.min(
-                                left,
-                                expense.remaining ?? left,
-                              ),
+                              Math.min(left, expense.remaining ?? left),
                             ).toFixed(2),
                           )
                         : part.amount,
@@ -346,7 +356,10 @@ export function RefundSplit({
                 className="w-32"
                 placeholder={
                   part.expense?.remaining != null
-                    ? refundMaxLabel(part.expense.remaining, part.expense.currency)
+                    ? refundMaxLabel(
+                        part.expense.remaining,
+                        part.expense.currency,
+                      )
                     : "0.00"
                 }
               />
@@ -385,4 +398,6 @@ export const refundSplitReady = (parts: RefundPart[], total: number) =>
   parts.every((p) => p.expense) &&
   (parts.length === 1 ||
     (parts.every((p) => parseFloat(p.amount) > 0) &&
-      Math.abs(parts.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0) - total) < 0.005));
+      Math.abs(
+        parts.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0) - total,
+      ) < 0.005));

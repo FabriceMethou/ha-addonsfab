@@ -15,7 +15,7 @@ export default function PlanningPage() {
       <Tabs value={tab} onValueChange={(value) => navigate(String(value))}>
         <TabsList>
           <TabsTrigger value="/budgets">Budgets</TabsTrigger>
-          <TabsTrigger value="/envelopes">Envelopes (savings goals)</TabsTrigger>
+          <TabsTrigger value="/envelopes">Savings goals</TabsTrigger>
         </TabsList>
       </Tabs>
       {tab === "/envelopes" ? <EnvelopesPage /> : <BudgetsPage />}

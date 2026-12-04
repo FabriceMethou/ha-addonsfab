@@ -10,6 +10,10 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
 from api.auth import get_current_user, User
+import logging
+import savings_goals
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -22,55 +26,90 @@ db = lazy_db   # built on first use; see backend/deps.py
 class EnvelopeCreate(BaseModel):
     name: str
     target_amount: float
+    #: What is already saved: becomes the goal's first entry, "Starting amount".
     current_amount: float = 0.0
     deadline: Optional[str] = None
     description: Optional[str] = None
     color: str = '#4ECDC4'
     tags: Optional[str] = None
     is_active: bool = True
+    # 2.42.0
+    owner_id: Optional[int] = None
+    currency: Optional[str] = None
+    monthly_amount: Optional[float] = None
+    auto_put_aside: bool = False
+    reminder: bool = False
+    day: int = 1
+    account_id: Optional[int] = None
+
 
 class EnvelopeUpdate(BaseModel):
     name: Optional[str] = None
     target_amount: Optional[float] = None
-    current_amount: Optional[float] = None
     deadline: Optional[str] = None
     description: Optional[str] = None
     color: Optional[str] = None
     tags: Optional[str] = None
     is_active: Optional[bool] = None
+    owner_id: Optional[int] = None
+    currency: Optional[str] = None
+    monthly_amount: Optional[float] = None
+    auto_put_aside: Optional[bool] = None
+    reminder: Optional[bool] = None
+    day: Optional[int] = None
+    account_id: Optional[int] = None
+
 
 class EnvelopeTransaction(BaseModel):
     envelope_id: int
     amount: float
-    description: str
+    description: str = ''
     date: Optional[str] = None
     account_id: Optional[int] = None
     transaction_id: Optional[int] = None
+    #: 'spent' for a purchase paid from the goal (the add window's "Paid from
+    #: goal"); otherwise money put aside or taken out by hand.
+    kind: Optional[str] = None
+
+
+class EntryUpdate(BaseModel):
+    amount: Optional[float] = None
+    date: Optional[str] = None
+    account_id: Optional[int] = None
+    description: Optional[str] = None
+
+
+def _bool(value):
+    return None if value is None else (1 if value else 0)
+
 
 @router.get("/")
 def get_envelopes(
     include_inactive: bool = False,
     current_user: User = Depends(get_current_user)
 ):
-    """Get all envelopes, optionally including inactive ones"""
+    """Every goal, with its plan (savings_goals.plan): what this month asks."""
+    try:
+        # A monthly put-aside due today is in before the plans are worked out.
+        savings_goals.check(db)
+    except Exception as e:
+        logger.warning("Savings goal check failed: %s", e)
     envelopes = db.get_envelopes(include_inactive=include_inactive)
-    return {"envelopes": envelopes}
+    return {"envelopes": savings_goals.with_plans(db, envelopes)}
+
 
 @router.post("/")
 def create_envelope(envelope: EnvelopeCreate, current_user: User = Depends(get_current_user)):
-    """Create new envelope"""
-    envelope_data = {
-        'name': envelope.name,
-        'target_amount': envelope.target_amount,
-        'current_amount': envelope.current_amount,
-        'deadline': envelope.deadline,
-        'description': envelope.description,
-        'color': envelope.color,
-        'tags': envelope.tags,
-        'is_active': 1 if envelope.is_active else 0
-    }
-    envelope_id = db.add_envelope(envelope_data)
-    return {"message": "Envelope created", "envelope_id": envelope_id}
+    """Create a savings goal."""
+    data = envelope.model_dump()
+    for key in ('is_active', 'auto_put_aside', 'reminder'):
+        data[key] = _bool(data[key])
+    try:
+        envelope_id = db.add_envelope(data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Savings goal created", "envelope_id": envelope_id}
+
 
 @router.put("/{envelope_id}/reactivate")
 def reactivate_envelope(envelope_id: int, current_user: User = Depends(get_current_user)):
@@ -80,10 +119,18 @@ def reactivate_envelope(envelope_id: int, current_user: User = Depends(get_curre
         raise HTTPException(status_code=400, detail="Failed to reactivate envelope")
     return {"message": "Envelope reactivated"}
 
+
 @router.put("/{envelope_id}")
 def update_envelope(envelope_id: int, envelope: EnvelopeUpdate, current_user: User = Depends(get_current_user)):
-    """Update envelope"""
-    success = db.update_envelope(envelope_id, envelope.model_dump(exclude_unset=True))
+    """Change a goal's settings (the saved amount follows its entries)."""
+    data = envelope.model_dump(exclude_unset=True)
+    for key in ('is_active', 'auto_put_aside', 'reminder'):
+        if key in data:
+            data[key] = _bool(data[key])
+    try:
+        success = db.update_envelope(envelope_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not success:
         raise HTTPException(status_code=400, detail="Failed to update envelope")
     return {"message": "Envelope updated"}
@@ -112,21 +159,20 @@ def delete_envelope(
 
 @router.post("/transactions")
 def add_envelope_transaction(transaction: EnvelopeTransaction, current_user: User = Depends(get_current_user)):
-    """Add transaction to envelope with optional link to existing transaction"""
-    # Check for over-allocation
+    """Money put aside for a goal or taken out, optionally linked to a line."""
     envelope = db.get_envelope(transaction.envelope_id)
     if not envelope:
-        raise HTTPException(status_code=404, detail="Envelope not found")
+        raise HTTPException(status_code=404, detail="Savings goal not found")
 
     warnings = []
     if transaction.amount > 0:
         new_total = (envelope.get('current_amount', 0) or 0) + transaction.amount
         target = envelope.get('target_amount', 0) or 0
         if target > 0 and new_total > target:
-            warnings.append(f"This allocation exceeds the target by {new_total - target:.2f}")
+            warnings.append(f"This goes {new_total - target:.2f} beyond the goal")
 
-        # Envelopes earmark money that stays on the account, so nothing stops you
-        # reserving more than the account holds — and then several envelopes each
+        # Goals earmark money that stays on the account, so nothing stops you
+        # reserving more than the account holds — and then several goals each
         # promise the same euro. Reserving ahead of money arriving is legitimate,
         # so this warns rather than refuses.
         over_allocation = db.check_envelope_allocation(
@@ -135,21 +181,49 @@ def add_envelope_transaction(transaction: EnvelopeTransaction, current_user: Use
             warnings.append(over_allocation)
 
     from datetime import datetime
-    transaction_date = transaction.date if transaction.date else datetime.now().strftime('%Y-%m-%d')
-    transaction_data = {
-        'envelope_id': transaction.envelope_id,
-        'transaction_date': transaction_date,  # API uses 'date', DB uses 'transaction_date'
-        'amount': transaction.amount,
-        'account_id': transaction.account_id,
-        'description': transaction.description,
-        'transaction_id': transaction.transaction_id
-    }
-    trans_id = db.add_envelope_transaction(transaction_data)
+    kind = getattr(transaction, 'kind', None)
+    kind = kind if kind in ('manual', 'spent') else 'manual'
+    try:
+        trans_id = db.add_envelope_transaction({
+            'envelope_id': transaction.envelope_id,
+            'transaction_date': transaction.date or datetime.now().strftime('%Y-%m-%d'),
+            'amount': transaction.amount,
+            'account_id': transaction.account_id,
+            'description': transaction.description,
+            'transaction_id': transaction.transaction_id,
+            'kind': kind,
+        })
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     result = {"message": "Transaction added", "transaction_id": trans_id}
     if warnings:
         result["warnings"] = warnings
         result["warning"] = " ".join(warnings)   # kept for existing callers
     return result
+
+
+@router.put("/transactions/{entry_id}")
+def update_envelope_transaction(entry_id: int, entry: EntryUpdate,
+                                current_user: User = Depends(get_current_user)):
+    """Correct an entry of a goal."""
+    data = entry.model_dump(exclude_unset=True)
+    if 'date' in data:
+        data['transaction_date'] = data.pop('date')
+    try:
+        if not db.update_envelope_transaction(entry_id, data):
+            raise HTTPException(status_code=404, detail="Entry not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Entry updated"}
+
+
+@router.delete("/transactions/{entry_id}")
+def delete_envelope_transaction(entry_id: int, current_user: User = Depends(get_current_user)):
+    """Remove an entry of a goal."""
+    if not db.delete_envelope_transaction(entry_id):
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"message": "Entry deleted"}
+
 
 @router.get("/{envelope_id}/transactions")
 def get_envelope_transactions(envelope_id: int, current_user: User = Depends(get_current_user)):
@@ -169,6 +243,7 @@ def get_envelope_transactions(envelope_id: int, current_user: User = Depends(get
             'account_name': trans.get('account_name'),
             'created_at': trans.get('created_at'),
             'transaction_id': trans.get('transaction_id'),
+            'kind': trans.get('kind') or 'manual',
             'linked_transaction': {
                 'date': trans.get('linked_transaction_date'),
                 'description': trans.get('linked_transaction_description'),

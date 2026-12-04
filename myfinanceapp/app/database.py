@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -846,6 +846,100 @@ class FinanceDatabase:
             if 'transaction_id' not in columns:
                 cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN transaction_id INTEGER REFERENCES transactions(id)")
                 logger.info("Added transaction_id column to envelope_transactions table")
+
+            # Savings goals (2.42.0, schema 14). A goal's entries:
+            # kind = start (what it held before entries were kept), manual,
+            # auto (the monthly put-aside) or spent (a purchase paid from it).
+            if 'kind' not in columns:
+                cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual'")
+            cursor.execute("PRAGMA table_info(envelopes)")
+            goal_columns = [col[1] for col in cursor.fetchall()]
+            for column, definition in (
+                # Whose goal (NULL: both); its currency, that of the accounts
+                # it is kept on.
+                ('owner_id', "INTEGER REFERENCES owners(id) ON DELETE SET NULL"),
+                ('currency', "TEXT NOT NULL DEFAULT 'EUR'"),
+                # The plan: put this much aside each month (NULL: what the
+                # deadline needs), by hand or automatically on `day`, on
+                # `account_id`; a reminder on `day` when it was not done.
+                ('monthly_amount', "REAL"),
+                ('auto_put_aside', "INTEGER NOT NULL DEFAULT 0"),
+                ('reminder', "INTEGER NOT NULL DEFAULT 0"),
+                ('day', "INTEGER NOT NULL DEFAULT 1"),
+                ('account_id', "INTEGER REFERENCES accounts(id) ON DELETE SET NULL"),
+            ):
+                if column not in goal_columns:
+                    cursor.execute(f"ALTER TABLE envelopes ADD COLUMN {column} {definition}")
+            # current_amount used to be a counter of its own, which an edit
+            # could set apart from the entries. What it held beyond them
+            # becomes a "Starting amount" entry, so nothing is lost and the
+            # triggers below keep the two equal from now on.
+            cursor.execute("""
+                INSERT INTO envelope_transactions
+                    (envelope_id, transaction_date, amount, account_id, description, kind)
+                SELECT e.id, DATE(COALESCE(e.created_at, CURRENT_TIMESTAMP)),
+                       ROUND(e.current_amount - COALESCE(s.total, 0), 2), NULL,
+                       'Starting amount', 'start'
+                  FROM envelopes e
+                  LEFT JOIN (SELECT envelope_id, SUM(amount) AS total
+                               FROM envelope_transactions GROUP BY envelope_id) s
+                         ON s.envelope_id = e.id
+                 WHERE ABS(COALESCE(e.current_amount, 0) - COALESCE(s.total, 0)) > 0.005
+            """)
+            if cursor.rowcount:
+                logger.info(f"Kept {cursor.rowcount} savings goal amount(s) as a starting amount")
+            # The saved amount is the sum of the entries, whatever writes them.
+            for event, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):
+                cursor.execute(f"""
+                    CREATE TRIGGER IF NOT EXISTS goal_saved_after_{event.lower()}
+                    AFTER {event} ON envelope_transactions
+                    BEGIN
+                        UPDATE envelopes
+                           SET current_amount = ROUND(COALESCE((
+                                   SELECT SUM(amount) FROM envelope_transactions
+                                    WHERE envelope_id = {row}.envelope_id), 0), 2)
+                         WHERE id = {row}.envelope_id;
+                    END
+                """)
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS goal_saved_after_move
+                AFTER UPDATE OF envelope_id ON envelope_transactions
+                BEGIN
+                    UPDATE envelopes
+                       SET current_amount = ROUND(COALESCE((
+                               SELECT SUM(amount) FROM envelope_transactions
+                                WHERE envelope_id = OLD.envelope_id), 0), 2)
+                     WHERE id = OLD.envelope_id;
+                END
+            """)
+            # A deleted transaction takes the goal entries linked to it along
+            # (deleting a line a goal pointed at used to fail on the foreign
+            # key); a deleted account leaves its goal entries without one.
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS goal_entries_follow_transaction
+                BEFORE DELETE ON transactions
+                BEGIN
+                    DELETE FROM envelope_transactions WHERE transaction_id = OLD.id;
+                END
+            """)
+            # A purchase paid from a goal: changing its amount changes what it
+            # took from the goal.
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS goal_spent_follows_amount
+                AFTER UPDATE OF amount ON transactions
+                BEGIN
+                    UPDATE envelope_transactions SET amount = NEW.amount
+                     WHERE transaction_id = NEW.id AND kind = 'spent';
+                END
+            """)
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS goal_entries_leave_account
+                BEFORE DELETE ON accounts
+                BEGIN
+                    UPDATE envelope_transactions SET account_id = NULL WHERE account_id = OLD.id;
+                    UPDATE envelopes SET account_id = NULL WHERE account_id = OLD.id;
+                END
+            """)
 
 
 
@@ -4891,58 +4985,94 @@ class FinanceDatabase:
             row = cursor.fetchone()
             return dict(row) if row else None
 
+    #: Goal settings a create or an edit may set. The saved amount is not one:
+    #: it is the sum of the goal's entries, kept by triggers (2.42.0).
+    _GOAL_COLUMNS = ('name', 'description', 'target_amount', 'deadline', 'color',
+                     'is_active', 'tags', 'owner_id', 'currency', 'monthly_amount',
+                     'auto_put_aside', 'reminder', 'day', 'account_id')
+
+    def _check_goal_settings(self, cursor, data: Dict[str, Any]) -> None:
+        """Refuse settings the goal could not work with."""
+        if 'target_amount' in data and not (data['target_amount'] or 0) > 0:
+            raise ValueError("Enter the amount you want to save")
+        if data.get('day') is not None and not 1 <= int(data['day']) <= 28:
+            raise ValueError("Choose a day between 1 and 28")
+        if data.get('monthly_amount') is not None and data['monthly_amount'] <= 0:
+            raise ValueError("The monthly amount must be more than 0")
+        if data.get('auto_put_aside') and not data.get('account_id'):
+            raise ValueError("Choose the account the money is put aside on")
+
+    def _check_goal_account(self, cursor, envelope_id: int, account_id: Optional[int],
+                            currency: Optional[str] = None) -> None:
+        """An entry's account holds the goal's currency: the amounts are in it."""
+        if not account_id:
+            return
+        if currency is None:
+            row = cursor.execute("SELECT currency FROM envelopes WHERE id = ?",
+                                 (envelope_id,)).fetchone()
+            currency = row['currency'] if row else None
+        account = cursor.execute("SELECT name, currency FROM accounts WHERE id = ?",
+                                 (account_id,)).fetchone()
+        if not account:
+            raise ValueError("Account not found")
+        if currency and account['currency'] != currency:
+            raise ValueError(f"{account['name']} is in {account['currency']}, this goal in "
+                             f"{currency}: choose an account in {currency}")
+
     def add_envelope(self, envelope_data: Dict[str, Any]) -> int:
-        """Add a new envelope."""
+        """A new savings goal. A starting amount (`current_amount`) becomes its
+        first entry, on `account_id` when one is given."""
+        data = {k: v for k, v in envelope_data.items() if k in self._GOAL_COLUMNS}
+        data.setdefault('description', '')
+        data.setdefault('color', '#4ECDC4')
+        data.setdefault('is_active', 1)
+        data.setdefault('tags', '')
+        if not data.get('currency'):
+            data['currency'] = self.get_preference('display_currency', 'EUR')
+        start = round(float(envelope_data.get('current_amount') or 0), 2)
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
-
-            cursor.execute("""
-                INSERT INTO envelopes
-                (name, description, target_amount, current_amount, deadline, color, is_active, tags)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                envelope_data['name'],
-                envelope_data.get('description', ''),
-                envelope_data['target_amount'],
-                envelope_data.get('current_amount', 0),
-                envelope_data.get('deadline'),
-                envelope_data.get('color', '#4ECDC4'),
-                envelope_data.get('is_active', 1),
-                envelope_data.get('tags', '')
-            ))
-
+            self._check_goal_settings(cursor, {'target_amount': data.get('target_amount'), **data})
+            self._check_goal_account(cursor, 0, data.get('account_id'), data['currency'])
+            columns = ', '.join(data)
+            cursor.execute(f"INSERT INTO envelopes ({columns}) VALUES ({', '.join('?' * len(data))})",
+                           list(data.values()))
             envelope_id = cursor.lastrowid
-            logger.info(f"Added envelope: {envelope_data['name']}")
+            if start:
+                cursor.execute("""
+                    INSERT INTO envelope_transactions
+                        (envelope_id, transaction_date, amount, account_id, description, kind)
+                    VALUES (?, DATE('now'), ?, ?, 'Starting amount', 'start')
+                """, (envelope_id, start, data.get('account_id')))
+            logger.info(f"Added envelope: {data['name']}")
             return envelope_id
 
     def update_envelope(self, envelope_id: int, updates: Dict[str, Any]) -> bool:
-        """Update an existing envelope."""
-        # Whitelist allowed columns to prevent SQL injection
-        ALLOWED_COLUMNS = {
-            'name', 'description', 'target_amount', 'current_amount', 'deadline',
-            'color', 'is_active', 'tags'
-        }
-        updates = {k: v for k, v in updates.items() if k in ALLOWED_COLUMNS}
+        """Change a goal's settings. The saved amount follows its entries."""
+        updates = {k: v for k, v in updates.items() if k in self._GOAL_COLUMNS}
         if not updates:
             return False
-
-        conn = self._get_connection()
-        try:
+        with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
-
-            set_clause = ", ".join([f"{key} = ?" for key in updates.keys()])
-            values = list(updates.values()) + [envelope_id]
-
-            cursor.execute(f"UPDATE envelopes SET {set_clause} WHERE id = ?", values)
-
-            success = cursor.rowcount > 0
-            conn.commit()
-
-            if success:
-                logger.info(f"Updated envelope {envelope_id}")
-            return success
-        finally:
-            conn.close()
+            current = cursor.execute("SELECT * FROM envelopes WHERE id = ?",
+                                     (envelope_id,)).fetchone()
+            if not current:
+                return False
+            merged = {**dict(current), **updates}
+            self._check_goal_settings(cursor, {k: merged.get(k) for k in (
+                'target_amount', 'day', 'monthly_amount', 'auto_put_aside', 'account_id')})
+            if 'currency' in updates and updates['currency'] != current['currency']:
+                used = cursor.execute("""SELECT COUNT(*) FROM envelope_transactions
+                                          WHERE envelope_id = ? AND account_id IS NOT NULL""",
+                                      (envelope_id,)).fetchone()[0]
+                if used:
+                    raise ValueError("The currency cannot change once money is put aside on an account")
+            self._check_goal_account(cursor, envelope_id, merged.get('account_id'), merged['currency'])
+            set_clause = ", ".join(f"{key} = ?" for key in updates)
+            cursor.execute(f"UPDATE envelopes SET {set_clause} WHERE id = ?",
+                           list(updates.values()) + [envelope_id])
+            logger.info(f"Updated envelope {envelope_id}")
+            return cursor.rowcount > 0
 
     def delete_envelope(self, envelope_id: int) -> bool:
         """Delete an envelope (soft delete - mark as inactive)."""
@@ -4982,40 +5112,62 @@ class FinanceDatabase:
             conn.close()
 
     def add_envelope_transaction(self, envelope_transaction_data: Dict[str, Any]) -> int:
-        """Add money to an envelope (allocation). Optionally link to an existing transaction."""
+        """Money put aside for a goal (positive) or taken out (negative),
+        optionally on an account and linked to a ledger line. The goal's saved
+        amount follows by trigger."""
+        data = envelope_transaction_data
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
-
-            transaction_date = (
-                envelope_transaction_data.get('transaction_date')
-                or datetime.now().strftime('%Y-%m-%d')
-            )
-
-            # Insert envelope transaction with optional transaction_id link
+            if not cursor.execute("SELECT 1 FROM envelopes WHERE id = ?",
+                                  (data['envelope_id'],)).fetchone():
+                raise ValueError("Savings goal not found")
+            if not round(float(data.get('amount') or 0), 2):
+                raise ValueError("Enter an amount")
+            self._check_goal_account(cursor, data['envelope_id'], data.get('account_id'))
             cursor.execute("""
                 INSERT INTO envelope_transactions
-                (envelope_id, transaction_date, amount, account_id, description, transaction_id)
-                VALUES (?, ?, ?, ?, ?, ?)
+                (envelope_id, transaction_date, amount, account_id, description, transaction_id, kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
-                envelope_transaction_data['envelope_id'],
-                transaction_date,
-                envelope_transaction_data['amount'],
-                envelope_transaction_data['account_id'],
-                envelope_transaction_data.get('description', ''),
-                envelope_transaction_data.get('transaction_id')
+                data['envelope_id'],
+                data.get('transaction_date') or datetime.now().strftime('%Y-%m-%d'),
+                round(float(data['amount']), 2),
+                data.get('account_id'),
+                data.get('description', ''),
+                data.get('transaction_id'),
+                data.get('kind') or 'manual',
             ))
+            logger.info(f"Added envelope transaction: {data['amount']} to envelope {data['envelope_id']}")
+            return cursor.lastrowid
 
-            transaction_id = cursor.lastrowid
+    def update_envelope_transaction(self, entry_id: int, updates: Dict[str, Any]) -> bool:
+        """Correct an entry: amount, date, account or note."""
+        allowed = {k: v for k, v in updates.items()
+                   if k in ('amount', 'transaction_date', 'account_id', 'description')}
+        if not allowed:
+            return False
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.cursor()
+            entry = cursor.execute("SELECT * FROM envelope_transactions WHERE id = ?",
+                                   (entry_id,)).fetchone()
+            if not entry:
+                return False
+            if 'amount' in allowed:
+                allowed['amount'] = round(float(allowed['amount'] or 0), 2)
+                if not allowed['amount']:
+                    raise ValueError("Enter an amount, or delete the entry")
+            if 'account_id' in allowed:
+                self._check_goal_account(cursor, entry['envelope_id'], allowed['account_id'])
+            set_clause = ", ".join(f"{key} = ?" for key in allowed)
+            cursor.execute(f"UPDATE envelope_transactions SET {set_clause} WHERE id = ?",
+                           list(allowed.values()) + [entry_id])
+            return cursor.rowcount > 0
 
-            # Update envelope current_amount
-            cursor.execute("""
-                UPDATE envelopes
-                SET current_amount = current_amount + ?
-                WHERE id = ?
-            """, (envelope_transaction_data['amount'], envelope_transaction_data['envelope_id']))
-
-            logger.info(f"Added envelope transaction: {envelope_transaction_data['amount']} to envelope {envelope_transaction_data['envelope_id']}")
-            return transaction_id
+    def delete_envelope_transaction(self, entry_id: int) -> bool:
+        """Remove an entry; the goal's saved amount follows."""
+        with self.db_connection(commit=True) as conn:
+            cursor = conn.execute("DELETE FROM envelope_transactions WHERE id = ?", (entry_id,))
+            return cursor.rowcount > 0
 
     def get_envelope_allocations_by_account(self) -> List[Dict[str, Any]]:
         """What each account has reserved, and what is genuinely free.

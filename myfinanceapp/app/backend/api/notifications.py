@@ -16,6 +16,7 @@ from pydantic import BaseModel
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 import budget_alerts
+import savings_goals
 import signal_notify
 from api.auth import get_current_user, User
 from deps import lazy_db
@@ -42,6 +43,12 @@ def list_notifications(limit: int = 20, current_user: User = Depends(get_current
     except Exception as e:
         # A failed check must not hide the alerts already there.
         logger.warning("Budget alert check failed: %s", e)
+    try:
+        # Savings goals (2.42.0): the monthly put-aside, reminders, reached.
+        if any(savings_goals.check(db).values()):
+            signal_notify.deliver_in_background(db)
+    except Exception as e:
+        logger.warning("Savings goal check failed: %s", e)
     username = _username(current_user)
     return {
         "notifications": db.get_notifications(username, max(1, min(limit, 100))),

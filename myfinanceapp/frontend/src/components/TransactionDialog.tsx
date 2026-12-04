@@ -21,6 +21,7 @@ import {
   accountsAPI,
   categoriesAPI,
   debtsAPI,
+  envelopesAPI,
   transactionsAPI,
 } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
@@ -53,6 +54,7 @@ import { WorkCost } from "./WorkCost";
 import { useInvestments } from "./investments/useInvestments";
 import { TradeFields } from "./investments/TradeDialog";
 import {
+  GOAL_CATEGORY,
   INVESTMENT_CATEGORY,
   LOAN_CATEGORY,
   LOAN_RECEIVED_CATEGORY,
@@ -189,6 +191,8 @@ function TransactionDialog({
   const [refundOf, setRefundOf] = useState<RefundableExpense | null>(null);
   // Set when the refund pays back several expenses (one part each).
   const [refundParts, setRefundParts] = useState<RefundPart[] | null>(null);
+  // "Paid from a savings goal" on a new expense (2.42.0): the goal's id.
+  const [paidFromGoal, setPaidFromGoal] = useState("");
   // A loan payment from the form: monthly (interest + capital) or extra.
   const [loanPaymentType, setLoanPaymentType] = useState<"monthly" | "extra">(
     "monthly",
@@ -250,6 +254,12 @@ function TransactionDialog({
     queryFn: async () =>
       (await transactionsAPI.getAllRecipients()).data.recipients,
     staleTime: 30 * 60 * 1000,
+    enabled: open,
+  });
+  // Open savings goals: "Put aside for a goal" and "Paid from a savings goal".
+  const { data: goalsData } = useQuery({
+    queryKey: ["envelopes", false],
+    queryFn: async () => (await envelopesAPI.getAll(false)).data.envelopes,
     enabled: open,
   });
   const { data: activeDebtsData } = useQuery({
@@ -316,13 +326,39 @@ function TransactionDialog({
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
       const response = await transactionsAPI.create(data);
+      // Paid from a savings goal: the goal goes down by it, linked to the line.
+      // (The form sends an expense as a positive amount; the server signs it.)
+      if (paidFromGoal) {
+        try {
+          await envelopesAPI.addTransaction({
+            envelope_id: parseInt(paidFromGoal),
+            amount: -Math.abs(data.amount),
+            account_id: data.account_id,
+            date: data.date,
+            description: data.destinataire || data.description || "",
+            transaction_id: response.data.transaction_id,
+            kind: "spent",
+          });
+        } catch (error: any) {
+          toast.error(
+            `The line is saved, but not taken from the goal: ${errorDetail(error)}`,
+          );
+        }
+      }
       // "Always file lines from … here": the rule is made once the line is in.
       if (alwaysRule && data.destinataire && data.subtype_id) {
         try {
-          await categoriesAPI.saveRule({ match_text: data.destinataire, subtype_id: data.subtype_id });
-          toast.success(`From now on, lines from "${data.destinataire}" are filed there`);
+          await categoriesAPI.saveRule({
+            match_text: data.destinataire,
+            subtype_id: data.subtype_id,
+          });
+          toast.success(
+            `From now on, lines from "${data.destinataire}" are filed there`,
+          );
         } catch (error: any) {
-          toast.error(`The line is saved, but not the rule: ${errorDetail(error)}`);
+          toast.error(
+            `The line is saved, but not the rule: ${errorDetail(error)}`,
+          );
         }
       }
       return response;
@@ -339,14 +375,32 @@ function TransactionDialog({
   // "Loan payment" in the form: booked as the Debts page books it, the
   // interest as an expense and the rest as capital repaid.
   const loanReceivedMutation = useMutation({
-    mutationFn: ({ debtId, data }: { debtId: number; data: Record<string, unknown> }) =>
-      debtsAPI.addLoanReceived(debtId, data),
+    mutationFn: ({
+      debtId,
+      data,
+    }: {
+      debtId: number;
+      data: Record<string, unknown>;
+    }) => debtsAPI.addLoanReceived(debtId, data),
     onSuccess: () => {
       toast.success("Money received from the loan recorded");
       afterCreate();
     },
     onError: (error: any) =>
       toast.error(`Failed to record the money received: ${errorDetail(error)}`),
+    onSettled: refreshAfterSave,
+  });
+
+  const goalMutation = useMutation({
+    mutationFn: (data: Record<string, unknown>) =>
+      envelopesAPI.addTransaction(data),
+    onSuccess: (response: any) => {
+      if (response.data?.warning) toast.warning(response.data.warning);
+      else toast.success("Money put aside for the goal");
+      afterCreate();
+    },
+    onError: (error: any) =>
+      toast.error(`Could not put it aside: ${errorDetail(error)}`),
     onSettled: refreshAfterSave,
   });
 
@@ -395,6 +449,7 @@ function TransactionDialog({
       transfer_amount: "",
       tags: currentValues.tags,
     });
+    setPaidFromGoal("");
     setAutoCategorizerConfidence(null);
     setRuleApplied(null);
     setAlwaysRule(false);
@@ -410,6 +465,7 @@ function TransactionDialog({
     setAlwaysRule(false);
     setRefundOf(null);
     setLoanPaymentType("monthly");
+    setPaidFromGoal("");
   };
 
   // Picking the expense being paid back. Whoever it was paid to is the starting
@@ -496,13 +552,17 @@ function TransactionDialog({
     if (!isNew || !recentLines || !pickableCategories) return [];
     const counts = new Map<string, number>();
     for (const line of recentLines as any[]) {
-      if (line.origin || line.refund_of || line.category === "transfer") continue;
+      if (line.origin || line.refund_of || line.category === "transfer")
+        continue;
       const id = String(line.type_id);
       counts.set(id, (counts.get(id) || 0) + 1);
     }
     return pickableCategories
       .filter((category: any) => counts.has(String(category.id)))
-      .sort((a: any, b: any) => (counts.get(String(b.id)) || 0) - (counts.get(String(a.id)) || 0))
+      .sort(
+        (a: any, b: any) =>
+          (counts.get(String(b.id)) || 0) - (counts.get(String(a.id)) || 0),
+      )
       .slice(0, 6);
   }, [isNew, recentLines, pickableCategories]);
 
@@ -516,9 +576,13 @@ function TransactionDialog({
           ? "loan_received"
           : formData.type_id === INVESTMENT_CATEGORY
             ? "investment"
-            : null;
+            : formData.type_id === GOAL_CATEGORY
+              ? "goal"
+              : null;
   // Both loan modes pick a loan the same way.
   const isLoanMode = mode === "loan" || mode === "loan_received";
+  // A loan or a savings goal is picked in the subcategory's place.
+  const isPickMode = isLoanMode || mode === "goal";
   // The saved sign comes from the category, so a mismatch reverses the bank line.
   const bankLineConflict =
     options.bankAmount !== undefined && !editingTransaction && !mode
@@ -531,13 +595,26 @@ function TransactionDialog({
   const activeLoans = (activeDebtsData || []).filter(
     (d: any) => d.is_active === 1 || d.status === "active",
   );
-  const loan =
-    isLoanMode
-      ? activeLoans.find((d: any) => String(d.id) === formData.subtype_id)
-      : undefined;
+  const loan = isLoanMode
+    ? activeLoans.find((d: any) => String(d.id) === formData.subtype_id)
+    : undefined;
 
   const sourceAccount = accountsData?.find(
     (a: any) => a.id === parseInt(formData.account_id || "0"),
+  );
+  const activeGoals = (goalsData || []).filter((g: any) => g.is_active);
+  const goal =
+    mode === "goal"
+      ? activeGoals.find((g: any) => String(g.id) === formData.subtype_id)
+      : undefined;
+  // The goal's amounts are in its currency: so is the account it is kept on.
+  const goalCurrencyError =
+    goal && sourceAccount && goal.currency !== sourceAccount.currency
+      ? `"${goal.name}" is in ${goal.currency}: choose an account in ${goal.currency}`
+      : null;
+  // Goals a new expense can be paid from: with money in, in its currency.
+  const spendableGoals = activeGoals.filter(
+    (g: any) => g.current_amount > 0 && g.currency === sourceAccount?.currency,
   );
   const destinationAccount = accountsData?.find(
     (a: any) => a.id === parseInt(formData.transfer_account_id || "0"),
@@ -571,7 +648,9 @@ function TransactionDialog({
             ? "Payment amount"
             : mode === "loan_received"
               ? "Amount received"
-              : "Amount"
+              : mode === "goal"
+                ? "Amount to put aside"
+                : "Amount"
       }
       required
       error={refundTooMuch || errors.amount?.message}
@@ -607,7 +686,9 @@ function TransactionDialog({
     setValue("type_id", value, { shouldValidate: true });
     // A new category needs its own subcategory: checked now, so "Add" stays
     // off and the field says why.
-    setValue("subtype_id", value === REFUND_CATEGORY ? REFUND_SUBTYPE : "", { shouldValidate: true });
+    setValue("subtype_id", value === REFUND_CATEGORY ? REFUND_SUBTYPE : "", {
+      shouldValidate: true,
+    });
     setRefundOf(null);
     setRefundParts(null);
   };
@@ -619,7 +700,11 @@ function TransactionDialog({
     <FormField label="Category" required error={errors.type_id?.message}>
       {showQuickCategories && (
         <div className="mb-2">
-          <div role="group" aria-label="Most used categories" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div
+            role="group"
+            aria-label="Most used categories"
+            className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+          >
             {frequentCategories.map((category: any) => {
               const on = formData.type_id === String(category.id);
               return (
@@ -682,6 +767,7 @@ function TransactionDialog({
                 editingTransaction.origin === "trade") && (
                 <SpecialCategoryItems
                   loan={!editingTransaction && activeLoans.length > 0}
+                  goal={!editingTransaction && activeGoals.length > 0}
                 />
               )}
             </SelectContent>
@@ -741,12 +827,18 @@ function TransactionDialog({
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const rule = (await categoriesAPI.matchRule(ruleRecipient, ruleDescription)).data.rule;
+        const rule = (
+          await categoriesAPI.matchRule(ruleRecipient, ruleDescription)
+        ).data.rule;
         if (cancelled || !rule) return;
         setValue("type_id", String(rule.type_id), { shouldValidate: true });
-        setValue("subtype_id", String(rule.subtype_id), { shouldValidate: true });
+        setValue("subtype_id", String(rule.subtype_id), {
+          shouldValidate: true,
+        });
         setAutoCategorizerConfidence(null);
-        setRuleApplied(`${rule.match_text}|${rule.type_name} › ${rule.subtype_name}`);
+        setRuleApplied(
+          `${rule.match_text}|${rule.type_name} › ${rule.subtype_name}`,
+        );
         setAlwaysRule(false);
       } catch {
         // No rule: the category is chosen by hand, as before.
@@ -763,12 +855,17 @@ function TransactionDialog({
   // "Always file lines from … here": a new line with a shop and a category
   // picked by hand.
   const canMakeRule =
-    !editingTransaction && !mode && !ruleApplied &&
-    ruleRecipient.length >= 2 && !!formData.subtype_id && !isTransfer;
+    !editingTransaction &&
+    !mode &&
+    !ruleApplied &&
+    ruleRecipient.length >= 2 &&
+    !!formData.subtype_id &&
+    !isTransfer;
 
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
     if (mode === "loan_received") return submitLoanReceived(formValues);
+    if (mode === "goal") return submitGoal(formValues);
     if (mode === "refund") return submitRefund(formValues);
     if (isTransfer && !formValues.transfer_account_id) {
       setError("transfer_account_id", {
@@ -874,7 +971,8 @@ function TransactionDialog({
       if (refundParts) {
         if (!refundSplitReady(refundParts, amount)) {
           setError("amount", {
-            message: "Choose each expense, with parts that add up to the amount",
+            message:
+              "Choose each expense, with parts that add up to the amount",
           });
           return;
         }
@@ -886,6 +984,21 @@ function TransactionDialog({
         );
       } else refundMutation.mutate([{ expenseId: refundOf.id, data }]);
     }
+  };
+
+  const submitGoal = (formValues: TransactionFormData) => {
+    if (!goal) {
+      setError("subtype_id", { message: "Choose the goal" });
+      return;
+    }
+    if (goalCurrencyError) return;
+    goalMutation.mutate({
+      envelope_id: goal.id,
+      amount: Math.abs(parseFloat(formValues.amount)),
+      account_id: parseInt(formValues.account_id),
+      date: formValues.date,
+      description: formValues.description || "",
+    });
   };
 
   const submitLoanReceived = (formValues: TransactionFormData) => {
@@ -958,7 +1071,7 @@ function TransactionDialog({
                 </p>
               )}
               {/* Owner Field (a loan payment follows its account) */}
-              {!isLoanMode && (
+              {!isPickMode && (
                 <FormField label="Owner" className="sm:col-span-1">
                   <Select
                     value={selectedFormOwner}
@@ -989,13 +1102,15 @@ function TransactionDialog({
                 required
                 error={errors.account_id?.message}
                 helperText={
-                  isTransfer
-                    ? "The account the money leaves"
-                    : selectedType?.category === "income"
-                      ? "The account the money arrives on"
-                      : selectedType?.category === "expense"
-                        ? "The account the money was paid from"
-                        : "The account the money left or arrived on"
+                  mode === "goal"
+                    ? "The account the money is kept on"
+                    : isTransfer
+                      ? "The account the money leaves"
+                      : selectedType?.category === "income"
+                        ? "The account the money arrives on"
+                        : selectedType?.category === "expense"
+                          ? "The account the money was paid from"
+                          : "The account the money left or arrived on"
                 }
                 className="sm:col-span-1"
               >
@@ -1057,7 +1172,9 @@ function TransactionDialog({
               {mode === "refund" && refundParts && (
                 <RefundSplit
                   total={Math.abs(parseFloat(formData.amount || "0"))}
-                  currency={sourceAccount?.currency || refundOf?.currency || "EUR"}
+                  currency={
+                    sourceAccount?.currency || refundOf?.currency || "EUR"
+                  }
                   parts={refundParts}
                   onChange={(parts) => {
                     setRefundParts(parts);
@@ -1065,23 +1182,26 @@ function TransactionDialog({
                   }}
                 />
               )}
-              {mode === "refund" && refundOf && !refundParts && !editingTransaction && (
-                <div className="sm:col-span-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setRefundParts([
-                        { expense: refundOf, amount: "" },
-                        { expense: null, amount: "" },
-                      ])
-                    }
-                  >
-                    It also pays back another expense
-                  </Button>
-                </div>
-              )}
+              {mode === "refund" &&
+                refundOf &&
+                !refundParts &&
+                !editingTransaction && (
+                  <div className="sm:col-span-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setRefundParts([
+                          { expense: refundOf, amount: "" },
+                          { expense: null, amount: "" },
+                        ])
+                      }
+                    >
+                      It also pays back another expense
+                    </Button>
+                  </div>
+                )}
 
               {/* Loan payment or money received: which loan */}
               {isLoanMode && (
@@ -1135,8 +1255,8 @@ function TransactionDialog({
               {loan && mode === "loan_received" && (
                 <p className="sm:col-span-2 text-xs text-foreground-muted">
                   Money lent to you, arriving on this account: neither income
-                  nor spending. A loan paid out in parts takes one line per part.
-                  What you owe does not change.
+                  nor spending. A loan paid out in parts takes one line per
+                  part. What you owe does not change.
                 </p>
               )}
               {loan && mode === "loan" && (
@@ -1164,6 +1284,104 @@ function TransactionDialog({
                     : "An extra payment is all capital repaid (Debt Principal): it lowers the loan and is not an expense."}
                 </p>
               )}
+
+              {/* Put aside for a goal (2.42.0): which goal, then how much */}
+              {mode === "goal" && (
+                <FormField
+                  label="Savings goal"
+                  required
+                  error={errors.subtype_id && "Choose the goal"}
+                >
+                  <Controller
+                    name="subtype_id"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ""}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          clearErrors("subtype_id");
+                          // Kept on the goal's account unless changed.
+                          const picked = activeGoals.find(
+                            (g: any) => String(g.id) === value,
+                          );
+                          if (picked?.account_id && !options.lockAccount)
+                            setValue("account_id", String(picked.account_id), {
+                              shouldValidate: true,
+                            });
+                          if (
+                            picked?.plan?.this_month_left > 0 &&
+                            !formData.amount
+                          )
+                            setValue(
+                              "amount",
+                              String(picked.plan.this_month_left),
+                              {
+                                shouldValidate: true,
+                              },
+                            );
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Choose the goal" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeGoals.map((g: any) => (
+                            <SelectItem key={g.id} value={String(g.id)}>
+                              {g.name} —{" "}
+                              {formatCurrencyUtil(g.current_amount, g.currency)}{" "}
+                              of{" "}
+                              {formatCurrencyUtil(g.target_amount, g.currency)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </FormField>
+              )}
+              {goal && amountField}
+              {goal && (
+                <p
+                  className={`sm:col-span-2 text-xs ${goalCurrencyError ? "text-error" : "text-foreground-muted"}`}
+                >
+                  {goalCurrencyError ||
+                    "The money stays on this account: the goal notes that this much of it is for the goal. Nothing is spent."}
+                </p>
+              )}
+
+              {/* Paid from a savings goal (2.42.0): a new expense lowers it */}
+              {!mode &&
+                !editingTransaction &&
+                selectedType?.category === "expense" &&
+                spendableGoals.length > 0 && (
+                  <FormField
+                    label="Paid from a savings goal (optional)"
+                    helperText="For a purchase you saved for: the goal goes down by its amount"
+                    className="sm:col-span-2"
+                  >
+                    <Select
+                      value={paidFromGoal}
+                      onValueChange={setPaidFromGoal}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="No, an ordinary expense" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">
+                          No, an ordinary expense
+                        </SelectItem>
+                        {spendableGoals.map((g: any) => (
+                          <SelectItem key={g.id} value={String(g.id)}>
+                            {g.name} —{" "}
+                            {formatCurrencyUtil(g.current_amount, g.currency)}{" "}
+                            saved
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                )}
 
               {/* Subcategory Field (required: every transaction has one) */}
               {formData.type_id && !mode && (
@@ -1208,7 +1426,8 @@ function TransactionDialog({
               {/* Filed by a rule */}
               {ruleApplied && (
                 <p className="sm:col-span-2 text-xs text-success">
-                  Filed by your rule: lines with "{ruleText}" go to {ruleTarget}. You can still change it.
+                  Filed by your rule: lines with "{ruleText}" go to {ruleTarget}
+                  . You can still change it.
                 </p>
               )}
               {canMakeRule && (
@@ -1222,8 +1441,9 @@ function TransactionDialog({
                   <span>
                     Always file lines from "{ruleRecipient}" under this category
                     <span className="block text-xs text-foreground-muted">
-                      Next time, typed or imported from a bank statement, they are filed by themselves.
-                      Your rules are on the Categories page.
+                      Next time, typed or imported from a bank statement, they
+                      are filed by themselves. Your rules are on the Categories
+                      page.
                     </span>
                   </span>
                 </label>
@@ -1266,7 +1486,9 @@ function TransactionDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="out">Money out of the account</SelectItem>
+                      <SelectItem value="out">
+                        Money out of the account
+                      </SelectItem>
                       <SelectItem value="in">Money into the account</SelectItem>
                     </SelectContent>
                   </Select>
@@ -1417,9 +1639,7 @@ function TransactionDialog({
               {/* Description Field */}
               <FormField
                 label={
-                  isLoanMode
-                    ? "Notes (Optional)"
-                    : "Description (Optional)"
+                  isPickMode ? "Notes (Optional)" : "Description (Optional)"
                 }
                 htmlFor="transaction-description"
                 className="sm:col-span-2"
@@ -1432,7 +1652,7 @@ function TransactionDialog({
               </FormField>
 
               {/* Tags Field (a loan payment is tagged as the Debts page does) */}
-              {!isLoanMode && (
+              {!isPickMode && (
                 <div className="sm:col-span-2 space-y-1.5">
                   <Label htmlFor="transaction-tags">Tags (Optional)</Label>
                   <Controller
@@ -1459,13 +1679,14 @@ function TransactionDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={!isValid || !!refundTooMuch}
+                disabled={!isValid || !!refundTooMuch || !!goalCurrencyError}
                 loading={
                   createMutation.isPending ||
                   updateMutation.isPending ||
                   refundMutation.isPending ||
                   loanPaymentMutation.isPending ||
-                  loanReceivedMutation.isPending
+                  loanReceivedMutation.isPending ||
+                  goalMutation.isPending
                 }
               >
                 {editingTransaction
@@ -1474,7 +1695,9 @@ function TransactionDialog({
                     : "Update Transaction"
                   : createMutation.isPending
                     ? "Adding..."
-                    : "Add Transaction"}
+                    : mode === "goal"
+                      ? "Put aside"
+                      : "Add Transaction"}
               </Button>
             </DialogFooter>
           </form>
@@ -1556,7 +1779,9 @@ function InvestmentTradeEntry({
     (transactionForm.transaction_type === "dividend" ||
       parseFloat(transactionForm.quantity) > 0);
   if (tradeId && !started) {
-    return <p className="py-6 text-sm text-foreground-muted">Loading the trade…</p>;
+    return (
+      <p className="py-6 text-sm text-foreground-muted">Loading the trade…</p>
+    );
   }
   return (
     <>

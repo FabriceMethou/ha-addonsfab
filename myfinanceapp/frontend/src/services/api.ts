@@ -408,6 +408,13 @@ export const envelopesAPI = {
   getTransactions: (id: number) => api.get(`/api/envelopes/${id}/transactions`),
   addTransaction: (data: Record<string, unknown>) =>
     api.post("/api/envelopes/transactions", data),
+  /** Correct or remove one entry of a goal (2.42.0). */
+  updateTransaction: (entryId: number, data: Record<string, unknown>) =>
+    api.put(`/api/envelopes/transactions/${entryId}`, data),
+  deleteTransaction: (entryId: number) =>
+    api.delete(`/api/envelopes/transactions/${entryId}`),
+  /** Per account: its balance, what goals have set aside, what is free. */
+  getAllocationsByAccount: () => api.get("/api/envelopes/allocations/by-account"),
 };
 
 // Debts API

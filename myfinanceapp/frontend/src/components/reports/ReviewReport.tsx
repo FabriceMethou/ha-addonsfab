@@ -685,7 +685,7 @@ export default function ReviewReport({
           <p className="text-sm text-foreground-muted">
             No budgets yet: set them in{" "}
             <Link to="/budgets" className="text-primary underline">
-              Budgets &amp; Envelopes
+              Budgets &amp; Savings goals
             </Link>
             .
           </p>
@@ -896,7 +896,7 @@ export default function ReviewReport({
             <p className="text-sm text-foreground-muted">
               No savings goals yet: create one in{" "}
               <Link to="/envelopes" className="text-primary underline">
-                Budgets &amp; Envelopes
+                Budgets &amp; Savings goals
               </Link>
               .
             </p>

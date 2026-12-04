@@ -121,6 +121,9 @@ def run_forever(db, check: Callable[[], object] = None) -> None:
     if check is None:
         def check():
             check_budgets(db)
+            # Savings goals: the monthly put-aside, reminders, goal reached.
+            import savings_goals
+            savings_goals.check(db)
             # Also what waited for the Signal server to come back.
             import signal_notify
             signal_notify.deliver_pending(db)

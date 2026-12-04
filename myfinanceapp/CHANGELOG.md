@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.42.0
+
+**Savings goals, reworked**
+- **Budgets & Envelopes** is now **Budgets & Savings goals**, and the page speaks plainly: *Put money aside*, *Take money out*, *Close the goal*, with a hint under each field
+- **Every entry can be corrected or deleted** (the pencil and bin in *What went in and out*). The amount saved always equals what went in and out, so it can no longer drift. If a goal held more than its entries, that amount is kept as a *Starting amount*: nothing is lost
+- **Where the money is**: the page shows, for each account, what it holds, what is set aside for goals and what is **free to spend**, with a warning when goals count on more than the account holds. The Accounts page shows it under each balance too
+- **What this month asks**: each goal says how much to put aside this month (from its own monthly amount, or what is left spread until its date) and whether it is done: *€150 still to put aside this month*, or *This month's €150 is put aside*
+- **Put aside for a goal** is in the **Add transaction** window, under *Special*, like a loan payment
+- **Paid from a savings goal**: when you add an expense you saved for (the hotel, the new TV), choose the goal and it goes down by that amount. Change or delete the expense and the goal follows
+- **Automatically each month** (optional): on the day you choose, the month's amount is noted as put aside on its account. Or, instead, a **reminder** under the bell (and on Signal) when it was not done
+- **Goal reached**: it says so, under the bell too, and offers to close the goal, which frees its money
+- A goal can belong to one of you or both, and be kept in another currency (SEK, DKK…) on accounts in that currency
+- The progress bar is never red any more: being a third of the way is not bad news
+- Fixed: a transaction a goal was linked to could not be deleted
+
 ## 2.41.1
 
 **Loans paid back, on the Review**

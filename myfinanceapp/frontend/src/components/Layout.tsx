@@ -65,7 +65,7 @@ const NAV_GROUPS: {
   {
     label: "Planning",
     items: [
-      { text: "Budgets & Envelopes", icon: Wallet, path: "/budgets", also: ["/envelopes"] },
+      { text: "Budgets & Savings goals", icon: Wallet, path: "/budgets", also: ["/envelopes"] },
       { text: "Work Hours", icon: Clock, path: "/work-hours" },
     ],
   },

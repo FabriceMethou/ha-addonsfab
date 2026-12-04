@@ -20,8 +20,8 @@ def api(monkeypatch, tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from api import (accounts, budgets, categories, debts, investments, notifications,
-                     reports, settings, transactions, work_profiles)
+    from api import (accounts, budgets, categories, debts, envelopes, investments,
+                     notifications, reports, settings, transactions, work_profiles)
     from api.auth import get_current_user
     from database import FinanceDatabase
 
@@ -31,6 +31,7 @@ def api(monkeypatch, tmp_path):
     app = FastAPI()
     for module, prefix in ((accounts, "/api/accounts"), (categories, "/api/categories"),
                            (debts, "/api/debts"), (budgets, "/api/budgets"),
+                           (envelopes, "/api/envelopes"),
                            (notifications, "/api/notifications"),
                            (investments, "/api/investments"), (reports, "/api/reports"),
                            (settings, "/api/settings"), (transactions, "/api/transactions"),

@@ -182,6 +182,21 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   by `test_release_2_40_0.py`. Their colours are per look and theme
   (`COLORS`), checked with the dataviz palette validator; chart animations
   stay off so printing never catches one halfway.
+- `savings_goals.py` — savings goals (2.42.0; "envelopes" in the code and
+  tables, "Savings goals" on screen). A goal earmarks money that stays on an
+  account. **Its saved amount (`envelopes.current_amount`) is the sum of its
+  entries**, kept by SQLite triggers (`goal_saved_after_*`), never written by
+  hand; entries have a `kind`: start, manual, auto (monthly put-aside), spent
+  (an expense "Paid from a savings goal", linked by `transaction_id`).
+  Triggers also delete a transaction's goal entries with it, follow an edited
+  expense's amount (`goal_spent_follows_amount`), and detach entries from a
+  deleted account. `plan()` says what this month asks (`monthly_amount`, or
+  what is left over the months to the deadline) and a status; `check()` runs
+  the automatic put-aside, reminders and "goal reached" from the hourly loop,
+  the bell and `GET /api/envelopes/`. An entry's account holds the goal's
+  `currency`. Goal alerts use `kind = 'goal'`, `budget_id` NULL and dedupe on
+  `period_key` themselves (NULLs never collide in the UNIQUE index).
+  `test_release_2_42_0.py`.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

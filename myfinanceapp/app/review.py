@@ -335,15 +335,27 @@ def _loans(db, start: str, end: str, owner_id, rates, currency) -> List[Dict[str
     return loans
 
 
-def _savings_goals(db, start: str, end: str) -> List[Dict[str, Any]]:
-    """Per savings goal: put in during the period, where it stands, its target."""
+def _savings_goals(db, start: str, end: str, owner_id=None, rates=None,
+                   currency: str = 'EUR') -> List[Dict[str, Any]]:
+    """Per savings goal: put in during the period, where it stands, its target,
+    in the display currency. One person's review shows their goals and the
+    shared ones."""
     with db.db_connection(commit=False) as conn:
         put_in = {row['envelope_id']: row['total'] for row in conn.execute("""
             SELECT envelope_id, SUM(amount) AS total FROM envelope_transactions
              WHERE transaction_date >= ? AND transaction_date <= ?
+               AND kind IN ('manual', 'auto') AND amount > 0
              GROUP BY envelope_id""", (start, end))}
     goals = []
     for envelope in db.get_envelopes(include_inactive=True):
+        if owner_id and envelope.get('owner_id') not in (None, owner_id):
+            continue
+        source = envelope.get('currency') or currency
+
+        def show(amount):
+            amount = amount or 0.0
+            return round(rates.convert(amount, source, currency) if rates else amount, 2)
+
         added = put_in.get(envelope['id'], 0.0) or 0.0
         if not envelope.get('is_active') and not added:
             continue
@@ -351,9 +363,9 @@ def _savings_goals(db, start: str, end: str) -> List[Dict[str, Any]]:
         saved = envelope.get('current_amount') or 0.0
         goals.append({
             'name': envelope['name'],
-            'put_in': round(added, 2),
-            'saved': round(saved, 2),
-            'target': round(target, 2),
+            'put_in': show(added),
+            'saved': show(saved),
+            'target': show(target),
             'percent': round(saved / target * 100, 1) if target > 0 else None,
             'deadline': envelope.get('deadline'),
         })
@@ -563,5 +575,6 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         # Money that left the accounts to pay loans back: not spending (what
         # the loan paid for was, when it was bought), shown beside Money out.
         'loan_repaid': round(sum(loan['capital_repaid'] for loan in loans), 2),
-        'savings_goals': _savings_goals(db, period['start_date'], period['end_date']),
+        'savings_goals': _savings_goals(db, period['start_date'], period['end_date'],
+                                        owner_id, rates, currency),
     }

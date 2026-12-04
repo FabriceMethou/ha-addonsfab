@@ -4,7 +4,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { accountsAPI, currenciesAPI, settingsAPI } from "../services/api";
+import { Link } from "react-router-dom";
+import {
+  accountsAPI,
+  currenciesAPI,
+  envelopesAPI,
+  settingsAPI,
+} from "../services/api";
 import { useToast } from "../contexts/ToastContext";
 import {
   accountSchema,
@@ -162,7 +168,7 @@ export default function AccountsPage() {
       currency: account.currency,
       value: account.statement_value,
       date: account.statement_date,
-      hint: "The value your provider shows, e.g. Geiger's \"Aktueller Rückkaufswert\"",
+      hint: 'The value your provider shows, e.g. Geiger\'s "Aktueller Rückkaufswert"',
       save: (value, date) => accountsAPI.setStatement(account.id, value, date),
     });
   const accountStatementNote = (account: any) =>
@@ -224,6 +230,18 @@ export default function AccountsPage() {
       return response.data.summary;
     },
   });
+
+  // What savings goals set aside on each account (2.42.0).
+  const { data: goalAllocations } = useQuery({
+    queryKey: ["envelope-allocations"],
+    queryFn: async () =>
+      (await envelopesAPI.getAllocationsByAccount()).data.accounts,
+  });
+  const goalNote = (account: any) => {
+    const a = goalAllocations?.find((x: any) => x.account_id === account.id);
+    if (!a || a.allocated <= 0.005) return null;
+    return { reserved: a.allocated, free: a.available };
+  };
 
   const { data: currenciesData } = useQuery({
     queryKey: ["currencies"],
@@ -1032,6 +1050,32 @@ export default function AccountsPage() {
                                 {accountStatementNote(account)}
                               </span>
                             )}
+                            {goalNote(account) && (
+                              <Link
+                                to="/envelopes"
+                                className="block text-xs font-normal text-foreground-muted hover:underline"
+                                title="Money set aside for savings goals"
+                              >
+                                {formatCurrency(
+                                  goalNote(account)!.reserved,
+                                  account.currency,
+                                )}{" "}
+                                for goals ·{" "}
+                                <span
+                                  className={
+                                    goalNote(account)!.free < 0
+                                      ? "text-error"
+                                      : "text-success"
+                                  }
+                                >
+                                  {formatCurrency(
+                                    goalNote(account)!.free,
+                                    account.currency,
+                                  )}{" "}
+                                  free
+                                </span>
+                              </Link>
+                            )}
                           </TableCell>
                           <TableCell>{account.currency}</TableCell>
                           <TableCell>
@@ -1469,7 +1513,9 @@ export default function AccountsPage() {
                   }
                   // Read-only rather than disabled: the form still needs its value.
                   readOnly={!!editingItem}
-                  className={editingItem ? "opacity-60 cursor-not-allowed" : undefined}
+                  className={
+                    editingItem ? "opacity-60 cursor-not-allowed" : undefined
+                  }
                   {...accountRegister("balance")}
                   onBlur={() => handleBalanceBlur("balance")}
                 />
