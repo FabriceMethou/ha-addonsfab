@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.41.0
+
+**Loan payments now count in the Debt budget**
+- A payment made with **Add transaction › Loan payment** (or on the Debts page) now counts in your **Debt** budget, the whole amount, including loans without interest. Before, the budget did not see them at all
+- It shows everywhere budgets do: the Budgets page, the budget alerts and the Review
+
+**Colours on the Review**
+- The amounts now say at a glance how things went: **green** for money in and money saved, **red** for money out or a loss, **grey** when there is nothing (€0)
+
 ## 2.40.0
 
 **Review: charts**

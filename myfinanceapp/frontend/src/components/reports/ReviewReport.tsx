@@ -59,6 +59,15 @@ type Line = {
   amount: number;
 };
 
+/** Her rule for amounts (2.41.0): green for good money, red for money
+ *  going out or lost, grey for nothing. `good` says whether a positive
+ *  amount is good (money in, saved) or not (money out). */
+function tone(amount: number | null | undefined, good = true) {
+  if (amount == null || Math.abs(amount) < 0.005)
+    return "text-foreground-muted";
+  return amount > 0 === good ? "text-success" : "text-error";
+}
+
 /** "+€120.00" / "−€80.00": a difference, always signed. */
 function signed(amount: number, currency: string) {
   const text = formatCurrency(Math.abs(amount), currency);
@@ -277,7 +286,9 @@ export default function ReviewReport({
       <>
         In {period.label}
         {whoseLabel ? `, ${whoseLabel}` : " you"} saved{" "}
-        <strong>{money(totals.savings)}</strong>
+        <strong className={tone(totals.savings)}>
+          {money(totals.savings)}
+        </strong>
         {totals.savings_rate != null && (
           <>, {totals.savings_rate} % of what came in</>
         )}
@@ -291,8 +302,9 @@ export default function ReviewReport({
       </>
     ) : (
       <>
-        In {period.label}, <strong>{money(-totals.savings)}</strong> more went
-        out than came in
+        In {period.label},{" "}
+        <strong className="text-error">{money(-totals.savings)}</strong> more
+        went out than came in
         {against.lines > 0 && Math.abs(savedMore) >= 1 && (
           <>
             {" "}
@@ -409,7 +421,9 @@ export default function ReviewReport({
             className="p-5 rounded-xl border border-border bg-card/50"
           >
             <p className="text-sm text-foreground-muted">{f.title}</p>
-            <p className="text-2xl font-semibold text-foreground tabular-nums mt-1">
+            <p
+              className={`text-2xl font-semibold tabular-nums mt-1 ${tone(totals[f.key], f.up === "good")}`}
+            >
               {money(totals[f.key])}
             </p>
             <p className="text-xs text-foreground-muted mb-3">{f.hint}</p>
@@ -445,7 +459,9 @@ export default function ReviewReport({
           <p className="text-sm text-foreground-muted">
             Share of money in saved
           </p>
-          <p className="text-2xl font-semibold text-foreground tabular-nums mt-1">
+          <p
+            className={`text-2xl font-semibold tabular-nums mt-1 ${tone(totals.savings_rate)}`}
+          >
             {totals.savings_rate == null ? "—" : `${totals.savings_rate} %`}
           </p>
           <p className="text-xs text-foreground-muted mb-3">
@@ -752,7 +768,7 @@ export default function ReviewReport({
           <div>
             <p className="text-xs text-foreground-muted">Change</p>
             <p
-              className={`text-xl font-semibold tabular-nums ${data.net_worth.change >= 0 ? "text-success" : "text-error"}`}
+              className={`text-xl font-semibold tabular-nums ${tone(data.net_worth.change)}`}
             >
               {signed(data.net_worth.change, currency)}
             </p>
@@ -767,7 +783,9 @@ export default function ReviewReport({
               <p className="text-xs text-foreground-muted">
                 Investments’ return
               </p>
-              <p className="text-lg font-semibold tabular-nums text-foreground">
+              <p
+                className={`text-lg font-semibold tabular-nums ${tone(data.investments.yearly_return_pct ?? data.investments.period_return_pct)}`}
+              >
                 {data.investments.yearly_return_pct != null
                   ? `${data.investments.yearly_return_pct > 0 ? "+" : ""}${data.investments.yearly_return_pct} % a year`
                   : data.investments.period_return_pct != null
@@ -780,7 +798,7 @@ export default function ReviewReport({
                 Gain or loss in value
               </p>
               <p
-                className={`text-lg font-semibold tabular-nums ${data.investments.market_gain >= 0 ? "text-success" : "text-error"}`}
+                className={`text-lg font-semibold tabular-nums ${tone(data.investments.market_gain)}`}
               >
                 {signed(data.investments.market_gain, currency)}
               </p>
@@ -789,7 +807,9 @@ export default function ReviewReport({
               <p className="text-xs text-foreground-muted">
                 Dividends received
               </p>
-              <p className="text-lg font-semibold tabular-nums text-foreground">
+              <p
+                className={`text-lg font-semibold tabular-nums ${tone(data.investments.dividends)}`}
+              >
                 {money(data.investments.dividends)}
               </p>
             </div>

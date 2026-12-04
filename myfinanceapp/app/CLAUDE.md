@@ -358,6 +358,12 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   goes with its subcategory (ON DELETE CASCADE). UI: `CategoryRules` on the
   Categories page, "Always file lines from …" in `TransactionDialog`. The
   Wallet capture (planned) must use the same `match_category_rule`.
+- **The "Debt" budget** (2.41.0): a budget on the household's own "Debt"
+  category (an expense) also counts every loan payment, both its rows (Debt
+  Interest and Debt Principal), once each, in `get_budget_vs_actual` — the
+  one place every budget figure comes from (Budgets page, alerts, Monthly
+  Summary, Review). Rows still filed under Debt itself count once.
+  `test_release_2_41_0.py`.
 - `recategorize(ids, subtype)` changes the category of ticked lines (Transactions
   page) and backs "Move its lines" on the Categories page: trade and loan
   payment rows and refunds stay, transfers only go to a transfer category.

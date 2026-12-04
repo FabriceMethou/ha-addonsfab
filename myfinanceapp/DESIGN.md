@@ -33,8 +33,11 @@ default, and stays until the household has reviewed the new look.
   `bg-primary`. No hex in classes or styles: a hex stays the classic colour in
   the new look (and breaks the light theme). Charts that need a literal colour
   take it per theme (see `CHART_ACCENT` in `DashboardNewPage`).
-- **Money colour sparingly**: ordinary spending is plain text; green is money
-  in or a good change; red is over budget, a loss or a debt.
+- **Money colour, the household's rule** (2.41.0): green is good money
+  (money in, saved, a gain), red is money going out or lost (money out, a
+  negative balance, over budget), grey is nothing (an amount of 0). Headline
+  figures follow it (Reports › Review); lists of single lines (biggest
+  expenses, transactions) stay plain text, or a page becomes a wall of red.
 - **Type**: semi-bold at most (`font-bold` is drawn as 600 in the new look);
   amounts use `tabular-nums` and align right.
 - **Surfaces**: `glass` (via `Card`) or `glass rounded-2xl border border-border`.

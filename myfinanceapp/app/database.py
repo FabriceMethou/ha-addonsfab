@@ -6333,6 +6333,34 @@ class FinanceDatabase:
             """, (year_start.isoformat(), next_month_start))
             rows = cursor.fetchall()
 
+            # A budget on the "Debt" category also counts every loan payment,
+            # both its rows (2.41.0): a payment files its interest under Debt
+            # Interest and the part that pays the loan back under Debt
+            # Principal, neither of which a "Debt" budget saw, so an
+            # interest-free loan never showed in it at all. Rows still filed
+            # under Debt itself are already counted above.
+            debt_type = cursor.execute(
+                "SELECT id FROM transaction_types WHERE name = 'Debt' AND category = 'expense'"
+            ).fetchone()
+            if debt_type:
+                rows = list(rows) + cursor.execute("""
+                    SELECT ? AS type_id, COALESCE(t.owner_id, a.owner_id) AS owner_id,
+                           a.currency AS account_currency, t.transaction_date,
+                           SUM(-t.amount) AS total
+                    FROM transactions t
+                    JOIN accounts a ON t.account_id = a.id
+                    WHERE t.id IN (SELECT transaction_id FROM debt_payments
+                                    WHERE transaction_id IS NOT NULL
+                                   UNION
+                                   SELECT principal_transaction_id FROM debt_payments
+                                    WHERE principal_transaction_id IS NOT NULL)
+                      AND t.type_id != ?
+                      AND t.transaction_date >= ?
+                      AND t.transaction_date < ?
+                    GROUP BY COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date
+                """, (debt_type['id'], debt_type['id'], year_start.isoformat(),
+                      next_month_start)).fetchall()
+
             # Rates read once: spending converts at the rate of its day, the
             # budget amounts at today's.
             rates = self.get_rate_book()
