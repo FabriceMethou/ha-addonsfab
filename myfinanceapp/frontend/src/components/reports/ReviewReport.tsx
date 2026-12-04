@@ -339,6 +339,12 @@ export default function ReviewReport({
   ] as const;
 
   const changes = data.changes;
+  // "Debt" counts loan payments too in these views (2.42.1), as the Debt
+  // budget does: say so where it does.
+  const categoryLabel = (name: string) =>
+    name === "Debt" && data.debt_with_loans
+      ? "Debt (with loans paid back)"
+      : name;
   // Something earlier to compare with: a last year with lines, or two usual months.
   const comparable =
     changes.against === "last_year" ? lastYear.lines > 0 : changes.months >= 2;
@@ -493,6 +499,53 @@ export default function ReviewReport({
         </Card>
       </div>
 
+      {/* ── Where the money went (2.42.1): spent, invested, paid back, kept ── */}
+      <Section
+        icon={<Wallet className="w-5 h-5 text-primary" />}
+        title="Where the money went"
+        sentence={`What came in (${money(totals.income)}) and what became of it.`}
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              label: "Spent",
+              value: data.where_money_went.spent,
+              hint: "Money out, as above",
+              tone: tone(data.where_money_went.spent, false),
+            },
+            {
+              label: "Invested",
+              value: data.where_money_went.invested,
+              hint: "Put into investments, minus what was sold",
+              tone: "text-foreground",
+            },
+            {
+              label: "Paid back on loans",
+              value: data.where_money_went.loan_repaid,
+              hint: "What you owe went down by this",
+              tone: "text-foreground",
+            },
+            {
+              label: "Kept in cash",
+              value: data.where_money_went.kept,
+              hint:
+                data.where_money_went.kept < -0.005
+                  ? "Negative: taken from what you already had"
+                  : "Left on your accounts",
+              tone: tone(data.where_money_went.kept),
+            },
+          ].map((item) => (
+            <div key={item.label}>
+              <p className="text-xs text-foreground-muted">{item.label}</p>
+              <p className={`text-xl font-semibold tabular-nums ${item.tone}`}>
+                {money(item.value)}
+              </p>
+              <p className="text-xs text-foreground-muted">{item.hint}</p>
+            </div>
+          ))}
+        </div>
+      </Section>
+
       {/* ── Chart: month by month ────────────────────────────────────── */}
       <Section
         icon={<BarChart3 className="w-5 h-5 text-primary" />}
@@ -554,7 +607,7 @@ export default function ReviewReport({
                       className="w-full flex items-center gap-3 py-2 text-left border-b border-border last:border-0 hover:bg-card/50 rounded"
                     >
                       <span className="flex-1 text-sm text-foreground truncate">
-                        {c.category}
+                        {categoryLabel(c.category)}
                       </span>
                       <span className="text-xs text-foreground-muted tabular-nums">
                         {money(c.before)} → {money(c.now)}
@@ -577,7 +630,7 @@ export default function ReviewReport({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Section
           icon={<BarChart3 className="w-5 h-5 text-primary" />}
-          title="Where the money went"
+          title="By category"
           sentence={
             comparedLabel
               ? `Spending by category, beside ${comparedLabel === "Usual month" ? "a usual month" : comparedLabel}. Click a bar to see its lines.`
@@ -590,7 +643,10 @@ export default function ReviewReport({
             </p>
           ) : (
             <CategoryBars
-              categories={data.by_category}
+              categories={data.by_category.map((c: any) => ({
+                ...c,
+                label: categoryLabel(c.category),
+              }))}
               currency={currency}
               periodLabel={period.label}
               comparedLabel={comparedLabel}

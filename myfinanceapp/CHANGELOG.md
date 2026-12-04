@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.42.1
+
+**Review: loans and investments**
+- New block **Where the money went**, under the four figures: what came in, and what became of it: **spent**, **invested**, **paid back on loans**, and **kept in cash** (red when it was taken from what you already had). The same split as the Monthly Summary and Money Flow tabs
+- **Debt now counts your loan payments** in *What changed most* and in the chart (now called **By category**), as your Debt budget does: it shows as *Debt (with loans paid back)*. Before, a month where you paid back the family loan showed *Debt: spent less, €0*
+- *Money out* still counts spending only, with *Also paid back on loans* under it, so nothing is counted twice
+
 ## 2.42.0
 
 **Savings goals, reworked**

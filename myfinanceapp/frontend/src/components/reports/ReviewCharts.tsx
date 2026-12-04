@@ -297,6 +297,8 @@ export function MonthByMonth({
 
 export type CategoryPoint = {
   category: string;
+  /** What the bar says, when not the category's name ("Debt (with loans paid back)"). */
+  label?: string;
   type_id: number | null;
   amount: number;
   compared: number | null;
@@ -327,6 +329,7 @@ export function CategoryBars({
         ...shown,
         {
           category: `Other (${rest.length})`,
+          label: `Other (${rest.length})`,
           type_id: null,
           amount: rest.reduce((sum, c) => sum + c.amount, 0),
           compared: comparedLabel
@@ -335,6 +338,7 @@ export function CategoryBars({
         },
       ]
     : shown;
+  const bars = data.map((c) => ({ ...c, label: c.label || c.category }));
 
   return (
     <ResponsiveContainer
@@ -342,7 +346,7 @@ export function CategoryBars({
       height={Math.max(160, data.length * 44 + 40)}
     >
       <BarChart
-        data={data}
+        data={bars}
         layout="vertical"
         margin={{ top: 0, right: 16, bottom: 0, left: 0 }}
         barGap={2}
@@ -360,8 +364,8 @@ export function CategoryBars({
         />
         <YAxis
           type="category"
-          dataKey="category"
-          width={130}
+          dataKey="label"
+          width={150}
           {...axisProps(colors)}
           axisLine={false}
           tick={{ fill: colors.ink, fontSize: 12 }}
@@ -373,7 +377,7 @@ export function CategoryBars({
             const p = payload[0].payload as CategoryPoint;
             return (
               <TooltipBox
-                title={p.category}
+                title={p.label || p.category}
                 rows={[
                   {
                     label: periodLabel,

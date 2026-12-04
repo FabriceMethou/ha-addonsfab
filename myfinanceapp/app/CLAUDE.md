@@ -182,6 +182,12 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   by `test_release_2_40_0.py`. Their colours are per look and theme
   (`COLORS`), checked with the dataviz palette validator; chart animations
   stay off so printing never catches one halfway.
+  2.42.1: in the category views (`_Lines.categories()`: What changed most,
+  By category, the usual month), "Debt" counts every loan payment, both rows,
+  its interest moved from Debt Interest, as the Debt budget does
+  (`debt_with_loans` labels it); so these add up to money out plus loans
+  paid back. `where_money_went` = spent / invested / loan_repaid / kept, held
+  equal to `/where-money-went` by `test_release_2_42_1.py`.
 - `savings_goals.py` — savings goals (2.42.0; "envelopes" in the code and
   tables, "Savings goals" on screen). A goal earmarks money that stays on an
   account. **Its saved amount (`envelopes.current_amount`) is the sum of its

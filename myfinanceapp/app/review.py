@@ -105,8 +105,13 @@ class _Lines:
         filters: Dict[str, Any] = {'start_date': start, 'end_date': end}
         if owner_id:
             filters['owner_id'] = owner_id
+        self.db = db
         self.start, self.end = start, end
         self.rows = db.get_transactions(filters)
+        # Loan payments, both rows (2.42.1): the interest (spending) and the
+        # part that pays the loan back (not spending). Shown under "Debt" in the
+        # category views, like the Debt budget counts them (2.41.0).
+        self.loan_paid = self.loan_interest = 0.0
         self.income = self.expenses = 0.0
         # Spending per day (ISO date), refunds deducted: the pace chart.
         self.daily: Dict[str, float] = {}
@@ -117,6 +122,12 @@ class _Lines:
         # Category name -> {'id', 'amount'}: spending by category, refunds deducted.
         self.by_category: Dict[str, Dict[str, Any]] = {}
         for t in self.rows:
+            if t.get('origin') == 'loan_payment' and t.get('type_name') != 'Debt':
+                paid = rates.convert(-t['amount'], t.get('account_currency') or 'EUR', currency,
+                                     t.get('transaction_date'))
+                self.loan_paid += paid
+                if t.get('category') == 'expense':
+                    self.loan_interest += paid
             inc, exp = income_and_expense(t.get('category'), t['amount'])
             if not (inc or exp):
                 continue
@@ -133,6 +144,27 @@ class _Lines:
                 name = t.get('type_name') or 'Uncategorized'
                 entry = self.by_category.setdefault(name, {'id': t.get('type_id'), 'amount': 0.0})
                 entry['amount'] += spent
+
+    def categories(self) -> Dict[str, Dict[str, Any]]:
+        """Spending by category, with every loan payment under "Debt" (its
+        interest moved there from Debt Interest): what Debt cost in the
+        period, as the Debt budget sees it. Not spending: this adds up to
+        money out plus what was paid back on loans."""
+        out = {name: dict(entry) for name, entry in self.by_category.items()}
+        if self.loan_paid < 0.005:
+            return out
+        if self.loan_interest and 'Debt Interest' in out:
+            out['Debt Interest']['amount'] -= self.loan_interest
+            if abs(out['Debt Interest']['amount']) < 0.005:
+                del out['Debt Interest']
+        if 'Debt' not in out:
+            with self.db.db_connection(commit=False) as conn:
+                row = conn.execute("SELECT id FROM transaction_types WHERE name = 'Debt' "
+                                   "AND category = 'expense'").fetchone()
+            out['Debt'] = {'id': row['id'] if row else None, 'amount': 0.0}
+        out['Debt']['amount'] += self.loan_paid
+        out['Debt']['with_loans'] = True
+        return out
 
     def totals(self) -> Dict[str, Any]:
         savings = self.income - self.expenses
@@ -201,8 +233,9 @@ def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, 
     # Months not tracked (before the app, or only investment purchases
     # entered for them) would count as months with nothing spent.
     months = [m for m in months if m.tracked]
-    names = {name for m in months for name in m.by_category}
-    usual = {name: float(median(m.by_category.get(name, {}).get('amount', 0.0) for m in months))
+    by_month = [m.categories() for m in months]
+    names = {name for m in by_month for name in m}
+    usual = {name: float(median(m.get(name, {}).get('amount', 0.0) for m in by_month))
              for name in names}
     return usual, months
 
@@ -442,8 +475,9 @@ def _by_category(lines: _Lines, reference: Optional[Dict[str, float]]) -> List[D
     """Spending per category in the period, biggest first, with the usual month
     (or last year) beside it when there is one."""
     rows = [{'category': name, 'type_id': entry['id'], 'amount': round(entry['amount'], 2),
-             'compared': round(reference.get(name, 0.0), 2) if reference is not None else None}
-            for name, entry in lines.by_category.items() if entry['amount'] > 0.005]
+             'compared': round(reference.get(name, 0.0), 2) if reference is not None else None,
+             'with_loans': bool(entry.get('with_loans'))}
+            for name, entry in lines.categories().items() if entry['amount'] > 0.005]
     return sorted(rows, key=lambda r: -r['amount'])
 
 
@@ -531,20 +565,26 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
     if month:
         usual, usual_lines = _usual_month(db, start, owner_id, rates, currency)
         usual_months = len(usual_lines)
-        found = _changes(lines.by_category, usual) if usual_months >= 2 else {'up': [], 'down': []}
+        found = _changes(lines.categories(), usual) if usual_months >= 2 else {'up': [], 'down': []}
         changes = {**found, 'against': 'usual_month', 'months': usual_months}
         reference = usual if usual_months >= 2 else None
+        debt_with_loans = lines.loan_paid > 0.005 or any(m.loan_paid > 0.005 for m in usual_lines)
         pace = _month_pace(lines, start, end, usual_lines if usual_months >= 2 else [])
     else:
         last_year = compared['last_year']
         before = _Lines(db, last_year['start_date'], last_year['end_date'], owner_id, rates, currency)
-        last = {k: v['amount'] for k, v in before.by_category.items()}
-        found = _changes(lines.by_category, last) if before.tracked else {'up': [], 'down': []}
+        last = {k: v['amount'] for k, v in before.categories().items()}
+        found = _changes(lines.categories(), last) if before.tracked else {'up': [], 'down': []}
         changes = {**found, 'against': 'last_year', 'months': None}
         reference = last if before.tracked else None
+        debt_with_loans = lines.loan_paid > 0.005 or before.loan_paid > 0.005
         pace = _year_pace(lines, end, before if before.tracked else None)
 
     loans = _loans(db, period['start_date'], period['end_date'], owner_id, rates, currency)
+    loan_repaid = round(sum(loan['capital_repaid'] for loan in loans), 2)
+    invested = round(portfolio.investment_activity(
+        db, period['start_date'], period['end_date'], owner_id)['net_invested'], 2)
+    saved = lines.income - lines.expenses
     start_worth = db.get_net_worth_at(_iso(start - timedelta(days=1)), owner_id=owner_id)
     end_worth = db.get_net_worth_at(period['end_date'], owner_id=owner_id)
 
@@ -574,7 +614,18 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         'loans': loans,
         # Money that left the accounts to pay loans back: not spending (what
         # the loan paid for was, when it was bought), shown beside Money out.
-        'loan_repaid': round(sum(loan['capital_repaid'] for loan in loans), 2),
+        'loan_repaid': loan_repaid,
+        # What came in became (2.42.1): spent, invested, paid back on loans,
+        # or kept in cash (negative: taken from cash). As Monthly Summary
+        # and Money Flow split it.
+        'where_money_went': {
+            'spent': round(lines.expenses, 2),
+            'invested': invested,
+            'loan_repaid': loan_repaid,
+            'kept': round(saved - invested - loan_repaid, 2),
+        },
+        # "Debt" in the category views counts loan payments, both rows.
+        'debt_with_loans': debt_with_loans,
         'savings_goals': _savings_goals(db, period['start_date'], period['end_date'],
                                         owner_id, rates, currency),
     }
