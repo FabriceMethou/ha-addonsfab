@@ -7,6 +7,10 @@ on "Debt" saw none of it: an interest-free family loan never showed in it.
 Now the Debt budget counts each payment once, whole, beside the lines filed
 under Debt by hand, everywhere budgets are read (Budgets page, alerts, Review).
 
+The Review also shows what was paid back on loans beside Money out (it is not
+spending: what the loan paid for was, when it was bought), extra payments
+included.
+
 Run:
   cd app && JWT_SECRET_KEY=test PYTHONPATH=$PWD \
     $VENV/bin/python -m pytest tests/test_release_2_41_0.py -v
@@ -99,3 +103,15 @@ def test_without_a_debt_budget_nothing_changes(api):
     loan = add_debt(api.db, account, principal=5000.0, rate=0.0, name="Family loan")
     pay(api, loan, 400.0, date="2026-02-03")
     assert api.get("/api/budgets/vs-actual/2026/2").json()["categories"] == []
+
+
+def test_the_review_shows_what_was_paid_back_beside_money_out(api, debt_budget):
+    loan = add_debt(api.db, debt_budget["account"], principal=5000.0, rate=0.0, name="Family loan")
+    pay(api, loan, 400.0, date="2026-02-03")
+    pay(api, loan, 600.0, kind="extra", date="2026-02-20")
+    pay(api, loan, 400.0, date="2026-03-03")
+    data = api.get("/api/reports/review", params={"year": 2026, "month": 2}).json()
+    assert data["loan_repaid"] == pytest.approx(1000)
+    assert data["loans"][0]["capital_repaid"] == pytest.approx(1000)
+    # Still not spending.
+    assert data["totals"]["expenses"] == 0

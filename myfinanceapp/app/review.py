@@ -317,7 +317,9 @@ def _loans(db, start: str, end: str, owner_id, rates, currency) -> List[Dict[str
     for debt in db.debts_of_owner(owner_id, include_inactive=True):
         source = debt.get('currency') or 'EUR'
         paid = [p for p in db.get_debt_payments(debt['id']) if start <= p['payment_date'] <= end]
-        capital = sum(rates.convert(p['principal_paid'] or 0, source, currency, p['payment_date'])
+        # An extra payment goes whole to the capital, in extra_payment.
+        capital = sum(rates.convert((p['principal_paid'] or 0) + (p['extra_payment'] or 0),
+                                    source, currency, p['payment_date'])
                       for p in paid)
         interest = sum(rates.convert(p['interest_paid'] or 0, source, currency, p['payment_date'])
                        for p in paid)
@@ -530,6 +532,7 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         reference = last if before.tracked else None
         pace = _year_pace(lines, end, before if before.tracked else None)
 
+    loans = _loans(db, period['start_date'], period['end_date'], owner_id, rates, currency)
     start_worth = db.get_net_worth_at(_iso(start - timedelta(days=1)), owner_id=owner_id)
     end_worth = db.get_net_worth_at(period['end_date'], owner_id=owner_id)
 
@@ -556,6 +559,9 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
             'series': _net_worth_series(db, period, owner_id),
         },
         'investments': _investments(db, period['start_date'], period['end_date'], owner_id),
-        'loans': _loans(db, period['start_date'], period['end_date'], owner_id, rates, currency),
+        'loans': loans,
+        # Money that left the accounts to pay loans back: not spending (what
+        # the loan paid for was, when it was bought), shown beside Money out.
+        'loan_repaid': round(sum(loan['capital_repaid'] for loan in loans), 2),
         'savings_goals': _savings_goals(db, period['start_date'], period['end_date']),
     }

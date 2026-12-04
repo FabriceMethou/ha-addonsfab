@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.1
+
+**Loans paid back, on the Review**
+- Under **Money out**, the Review now also shows what you **paid back on loans** in the period, for example *Also paid back on loans: €250.00*. It is money that left your accounts, but not spending: it makes what you owe smaller (what the loan paid for was counted when you bought it)
+- An extra payment on a loan now counts in full in the Review's **Loans** section
+
 ## 2.41.0
 
 **Loan payments now count in the Debt budget**

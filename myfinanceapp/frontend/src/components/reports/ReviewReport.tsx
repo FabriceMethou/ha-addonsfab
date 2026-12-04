@@ -427,6 +427,17 @@ export default function ReviewReport({
               {money(totals[f.key])}
             </p>
             <p className="text-xs text-foreground-muted mb-3">{f.hint}</p>
+            {/* Paid back on loans: money that left, not spending (2.41.1) */}
+            {f.key === "expenses" && data.loan_repaid > 0.005 && (
+              <p className="text-xs text-foreground-muted -mt-2 mb-3">
+                Also paid back on loans:{" "}
+                <span className="text-error tabular-nums font-semibold">
+                  {money(data.loan_repaid)}
+                </span>
+                <br />
+                Not spending: it makes what you owe smaller.
+              </p>
+            )}
             {comparisons.map((c) => {
               const difference = totals[f.key] - c[f.key];
               const good = f.up === "good" ? difference > 0 : difference < 0;
