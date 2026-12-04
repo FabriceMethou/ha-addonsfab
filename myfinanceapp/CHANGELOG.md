@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.40.0
+
+**Review: charts**
+- **Month by month**: money in, money out and what you saved each month. For a year, its 12 months (a month not finished yet is drawn lighter); for a month, the 12 months up to it, with that month standing out. Click a month to review it
+- **Where the money went**: each category as a bar, beside a usual month (or last year, once it was tracked). Click a bar to see its lines
+- **Spending through the month**: what you spent, added up day by day, against how a usual month goes. Above the dotted line, you are spending faster than usual. For a year, month by month
+- **Budgets**, for a year: a row of 12 squares per budget, green ✓ kept, red ✕ over
+- **What you own** now has a line of its value at the end of each month
+- Point at any chart to see the exact amounts. The charts print too
+
 ## 2.39.1
 
 **Review: no more comparisons with months you were not tracking yet**

@@ -8,6 +8,8 @@ import { format, subMonths } from "date-fns";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
+  Activity,
   Landmark,
   PiggyBank,
   Printer,
@@ -31,6 +33,14 @@ import QueryError from "../QueryError";
 import { reportsAPI } from "../../services/api";
 import { formatCurrency } from "../../lib/utils";
 import "../../styles/print.css";
+import {
+  BudgetSquares,
+  BudgetSquaresLegend,
+  CategoryBars,
+  MonthByMonth,
+  NetWorthLine,
+  PaceChart,
+} from "./ReviewCharts";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   value: String(i + 1),
@@ -321,6 +331,22 @@ export default function ReviewReport({
   const comparable =
     changes.against === "last_year" ? lastYear.lines > 0 : changes.months >= 2;
   const budgets = data.budgets;
+  const reviewedYear = Number(period.start_date.slice(0, 4));
+  const reviewedMonth = Number(period.start_date.slice(5, 7));
+  // What the charts compare with, when there is something to compare with.
+  const comparedLabel =
+    changes.against === "last_year"
+      ? lastYear.lines > 0
+        ? `${lastYear.label}${period.partial ? " (same dates)" : ""}`
+        : null
+      : changes.months >= 2
+        ? "Usual month"
+        : null;
+  const pickMonth = (key: string) => {
+    setKind("month");
+    setYear(key.slice(0, 4));
+    setMonth(String(Number(key.slice(5, 7))));
+  };
 
   const lineRow = (line: Line) => (
     <button
@@ -440,6 +466,30 @@ export default function ReviewReport({
         </Card>
       </div>
 
+      {/* ── Chart: month by month ────────────────────────────────────── */}
+      <Section
+        icon={<BarChart3 className="w-5 h-5 text-primary" />}
+        title="Month by month"
+        sentence={
+          period.kind === "year"
+            ? "Money in, money out and what was saved each month. Click a month to review it."
+            : `The 12 months up to ${period.label}, which stands out. Click a month to review it.`
+        }
+      >
+        {data.monthly.length === 0 ? (
+          <p className="text-sm text-foreground-muted">
+            No month of this period was tracked.
+          </p>
+        ) : (
+          <MonthByMonth
+            points={data.monthly}
+            currency={currency}
+            kind={period.kind}
+            onPick={pickMonth}
+          />
+        )}
+      </Section>
+
       {/* ── 3. What changed most ─────────────────────────────────────── */}
       <Section
         icon={<TrendingUp className="w-5 h-5 text-primary" />}
@@ -495,6 +545,60 @@ export default function ReviewReport({
           </div>
         )}
       </Section>
+
+      {/* ── Charts: where the money went, and its pace ───────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Section
+          icon={<BarChart3 className="w-5 h-5 text-primary" />}
+          title="Where the money went"
+          sentence={
+            comparedLabel
+              ? `Spending by category, beside ${comparedLabel === "Usual month" ? "a usual month" : comparedLabel}. Click a bar to see its lines.`
+              : "Spending by category. Click a bar to see its lines."
+          }
+        >
+          {data.by_category.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No spending in this period.
+            </p>
+          ) : (
+            <CategoryBars
+              categories={data.by_category}
+              currency={currency}
+              periodLabel={period.label}
+              comparedLabel={comparedLabel}
+              onPick={(category) => openLines({ category_name: category })}
+            />
+          )}
+        </Section>
+
+        <Section
+          icon={<Activity className="w-5 h-5 text-primary" />}
+          title={
+            period.kind === "month"
+              ? "Spending through the month"
+              : "Spending through the year"
+          }
+          sentence={
+            comparedLabel
+              ? period.kind === "month"
+                ? "Added up day by day, against how a usual month goes: above the dotted line, you are spending faster than usual."
+                : `Added up month by month, against ${lastYear.label}: above the dotted line, you are spending more than then.`
+              : period.kind === "month"
+                ? "Added up day by day."
+                : "Added up month by month."
+          }
+        >
+          <PaceChart
+            kind={data.pace.kind}
+            points={data.pace.points}
+            currency={currency}
+            year={reviewedYear}
+            month={reviewedMonth}
+            comparedLabel={comparedLabel}
+          />
+        </Section>
+      </div>
 
       {/* ── 4. Biggest expenses / 5. Unusual purchases ───────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -560,6 +664,7 @@ export default function ReviewReport({
           </p>
         ) : (
           <div className="space-y-3">
+            {budgets.kind === "year" && <BudgetSquaresLegend />}
             {budgets.budgets.map((b: any, i: number) => {
               const over =
                 b.period === "monthly" && budgets.kind === "year"
@@ -593,13 +698,17 @@ export default function ReviewReport({
                       </span>
                     </span>
                   </div>
-                  <Progress
-                    value={b.spent}
-                    max={b.budget || 1}
-                    size="sm"
-                    variant={b.spent > b.budget ? "error" : "success"}
-                    className="mt-1"
-                  />
+                  {b.by_month ? (
+                    <BudgetSquares statuses={b.by_month} year={reviewedYear} />
+                  ) : (
+                    <Progress
+                      value={b.spent}
+                      max={b.budget || 1}
+                      size="sm"
+                      variant={b.spent > b.budget ? "error" : "success"}
+                      className="mt-1 print-keep"
+                    />
+                  )}
                   <p
                     className={`text-xs mt-1 ${over ? "text-error" : "text-success"}`}
                   >
@@ -648,6 +757,9 @@ export default function ReviewReport({
               {signed(data.net_worth.change, currency)}
             </p>
           </div>
+        </div>
+        <div className="mt-4">
+          <NetWorthLine series={data.net_worth.series} currency={currency} />
         </div>
         {data.investments && (
           <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -780,7 +892,7 @@ export default function ReviewReport({
                     value={goal.saved}
                     max={goal.target}
                     size="sm"
-                    className="mt-1"
+                    className="mt-1 print-keep"
                   />
                 )}
                 <p className="text-xs text-foreground-muted mt-1">

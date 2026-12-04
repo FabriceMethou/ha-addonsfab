@@ -25,7 +25,8 @@
     width: 100%;
     padding: 0 8mm;
   }
-  #review-print * {
+  /* Everything but marks whose colour carries meaning (budget squares). */
+  #review-print *:not(.print-keep):not(.print-keep *) {
     color: #111 !important;
     background: transparent !important;
     box-shadow: none !important;
@@ -33,8 +34,14 @@
     border-color: #ccc !important;
     transform: none !important;
   }
-  body:has(#review-print) [role="tablist"] {
+  /* The tab bar (no role of its own: the one holding the tabs). */
+  body:has(#review-print) :has(> [role="tab"]) {
     display: none !important;
+  }
+  #review-print .print-keep,
+  #review-print .print-keep * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
   #review-print .no-print {
     display: none !important;

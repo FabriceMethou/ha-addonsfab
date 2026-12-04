@@ -41,6 +41,11 @@ test("Reports opens on the Review, and every other tab is still there", async ({
   await page.getByRole("option", { name: String(shopDay.getFullYear()), exact: true }).click();
 
   await expect(page.getByText("What changed most")).toBeVisible();
+  // The charts (2.40.0): month by month, categories, pace, net worth.
+  for (const title of ["Month by month", "Where the money went", "Spending through the year"]) {
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  }
+  await expect(page.locator(".recharts-surface").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /E2E Market/ }).first()).toBeVisible();
   await expect(page.getByText(/Needs at least 20 purchases/)).toBeVisible();
   // Under Loans (its interest is also among the biggest expenses).

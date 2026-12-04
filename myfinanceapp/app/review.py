@@ -105,8 +105,11 @@ class _Lines:
         filters: Dict[str, Any] = {'start_date': start, 'end_date': end}
         if owner_id:
             filters['owner_id'] = owner_id
+        self.start, self.end = start, end
         self.rows = db.get_transactions(filters)
         self.income = self.expenses = 0.0
+        # Spending per day (ISO date), refunds deducted: the pace chart.
+        self.daily: Dict[str, float] = {}
         # Lines of income or spending. A period without any was not tracked:
         # investment purchases entered for an earlier year are neither, and
         # must not make that year look like one with nothing spent (2.39.1).
@@ -124,6 +127,8 @@ class _Lines:
             self.income += rates.convert(inc, source, currency, on)
             spent = rates.convert(exp, source, currency, on)
             self.expenses += spent
+            if exp:
+                self.daily[on] = self.daily.get(on, 0.0) + spent
             if t.get('category') == 'expense':
                 name = t.get('type_name') or 'Uncategorized'
                 entry = self.by_category.setdefault(name, {'id': t.get('type_id'), 'amount': 0.0})
@@ -184,10 +189,10 @@ def _changes(current: Dict[str, Dict[str, Any]],
     return {'up': up[:CHANGES], 'down': down[:CHANGES]}
 
 
-def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, float], int]:
+def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, float], List['_Lines']]:
     """Spending by category in the usual month: the median of the months before
     `start` (up to 12, only tracked ones), so one holiday or yearly bill does
-    not move it. Also returns how many months it is made of."""
+    not move it. Also returns the months it is made of."""
     months = []
     for k in range(USUAL_MONTHS, 0, -1):
         month_start = _shift(start, -k)
@@ -199,7 +204,7 @@ def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, 
     names = {name for m in months for name in m.by_category}
     usual = {name: float(median(m.by_category.get(name, {}).get('amount', 0.0) for m in months))
              for name in names}
-    return usual, len(months)
+    return usual, months
 
 
 def _bills(db, start: date, end: date) -> set:
@@ -265,6 +270,9 @@ def _budgets(db, period: Dict[str, Any], owner_id: Optional[int], today: date) -
     finished = [m for m in range(1, end.month + 1)
                 if date(start.year, m, calendar.monthrange(start.year, m)[1]) < today]
     monthly: Dict[int, Dict[str, Any]] = {}
+    # Per monthly budget, January to December: kept, over, running (the month
+    # is not over), none (the budget was not in place) or future.
+    statuses: Dict[int, List[str]] = {}
     yearly: Dict[int, Dict[str, Any]] = {}
     for m in range(1, end.month + 1):
         for r in db.get_budget_vs_actual(start.year, m)['categories']:
@@ -277,11 +285,15 @@ def _budgets(db, period: Dict[str, Any], owner_id: Optional[int], today: date) -
                     'budget': r['budget'], 'spent': r['actual'], 'difference': r['difference'],
                     'kept': r['difference'] >= 0}
                 continue
-            if m not in finished:
-                continue
             entry = monthly.setdefault(r['budget_id'], {
                 'name': r['type_name'], 'owner': r.get('owner_name'), 'period': 'monthly',
                 'months': 0, 'months_kept': 0, 'months_over': [], 'budget': 0.0, 'spent': 0.0})
+            row = statuses.setdefault(r['budget_id'],
+                                      ['none'] * end.month + ['future'] * (12 - end.month))
+            if m not in finished:
+                row[m - 1] = 'running'
+                continue
+            row[m - 1] = 'kept' if r['difference'] >= 0 else 'over'
             entry['months'] += 1
             entry['budget'] += r['budget']
             entry['spent'] += r['actual']
@@ -289,7 +301,8 @@ def _budgets(db, period: Dict[str, Any], owner_id: Optional[int], today: date) -
                 entry['months_kept'] += 1
             else:
                 entry['months_over'].append(calendar.month_name[m])
-    for entry in monthly.values():
+    for budget_id, entry in monthly.items():
+        entry['by_month'] = statuses[budget_id]
         entry['budget'] = round(entry['budget'], 2)
         entry['spent'] = round(entry['spent'], 2)
         entry['difference'] = round(entry['budget'] - entry['spent'], 2)
@@ -355,6 +368,138 @@ def _investments(db, start: str, end: str, owner_id) -> Optional[Dict[str, Any]]
         'realised_gains', 'yearly_return_pct', 'period_return_pct')}
 
 
+def _first_tracked(db, owner_id: Optional[int]) -> Optional[str]:
+    """Date of the first income or spending line: tracking began then."""
+    query = """SELECT MIN(t.transaction_date) FROM transactions t
+                 JOIN transaction_types tt ON tt.id = t.type_id
+                 JOIN accounts a ON a.id = t.account_id
+                WHERE tt.category IN ('income', 'expense')"""
+    params: List[Any] = []
+    if owner_id:
+        query += " AND COALESCE(t.owner_id, a.owner_id) = ?"
+        params.append(owner_id)
+    with db.db_connection(commit=False) as conn:
+        return conn.execute(query, params).fetchone()[0]
+
+
+def _months_of(period: Dict[str, Any]) -> List[Tuple[date, date]]:
+    """The months the "Month by month" chart shows, each clipped to the period's
+    end: the year's, or the 12 up to the month reviewed."""
+    start = date.fromisoformat(period['start_date'])
+    end = date.fromisoformat(period['end_date'])
+    if period['kind'] == 'year':
+        firsts = [date(start.year, m, 1) for m in range(1, end.month + 1)]
+    else:
+        firsts = [_shift(start, -k) for k in range(11, -1, -1)]
+    return [(first, min(_shift(first, 1) - timedelta(days=1), end)) for first in firsts]
+
+
+def _monthly(db, period: Dict[str, Any], owner_id, rates, currency) -> List[Dict[str, Any]]:
+    """Money in, out and saved per month; for a year, also what was saved in
+    the same month last year when it was tracked. Months not tracked are left
+    out, except the one reviewed."""
+    end = date.fromisoformat(period['end_date'])
+    reviewed = period['start_date'][:7]
+    points = []
+    for first, last in _months_of(period):
+        month = _Lines(db, _iso(first), _iso(last), owner_id, rates, currency)
+        key = _iso(first)[:7]
+        if not month.tracked and not (period['kind'] == 'month' and key == reviewed):
+            continue
+        point = {
+            'month': key,
+            'income': round(month.income, 2),
+            'expenses': round(month.expenses, 2),
+            'savings': round(month.income - month.expenses, 2),
+            'partial': last < _shift(first, 1) - timedelta(days=1) and last == end,
+            'reviewed': period['kind'] == 'month' and key == reviewed,
+            'last_year_savings': None,
+        }
+        if period['kind'] == 'year':
+            before = _Lines(db, _iso(_shift(first, -12)), _iso(_shift(last, -12)),
+                            owner_id, rates, currency)
+            if before.tracked:
+                point['last_year_savings'] = round(before.income - before.expenses, 2)
+        points.append(point)
+    return points
+
+
+def _by_category(lines: _Lines, reference: Optional[Dict[str, float]]) -> List[Dict[str, Any]]:
+    """Spending per category in the period, biggest first, with the usual month
+    (or last year) beside it when there is one."""
+    rows = [{'category': name, 'type_id': entry['id'], 'amount': round(entry['amount'], 2),
+             'compared': round(reference.get(name, 0.0), 2) if reference is not None else None}
+            for name, entry in lines.by_category.items() if entry['amount'] > 0.005]
+    return sorted(rows, key=lambda r: -r['amount'])
+
+
+def _cumulative(daily: Dict[str, float], first: date, days: int) -> List[float]:
+    """Spending added up day by day, from `first`, over `days` days."""
+    total, out = 0.0, []
+    for d in range(days):
+        total += daily.get(_iso(first + timedelta(days=d)), 0.0)
+        out.append(total)
+    return out
+
+
+def _month_pace(lines: _Lines, start: date, end: date, usual: List[_Lines]) -> Dict[str, Any]:
+    """Spending added up through the month, day by day, against the pace of a
+    usual month: on each day, the median of what the earlier months had spent
+    by then."""
+    days = calendar.monthrange(start.year, start.month)[1]
+    spent = _cumulative(lines.daily, start, (end - start).days + 1)
+    earlier = []
+    for month in usual:
+        first = date.fromisoformat(month.start)
+        length = calendar.monthrange(first.year, first.month)[1]
+        running = _cumulative(month.daily, first, length)
+        # A shorter month has spent its total by the 29th, 30th or 31st.
+        earlier.append(running + [running[-1]] * (days - length))
+    return {'kind': 'day', 'points': [{
+        'at': day + 1,
+        'spent': round(spent[day], 2) if day < len(spent) else None,
+        'compared': round(float(median(m[day] for m in earlier)), 2) if earlier else None,
+    } for day in range(days)]}
+
+
+def _year_pace(lines: _Lines, end: date, before: Optional[_Lines]) -> Dict[str, Any]:
+    """Spending added up through the year, month by month, against last year
+    (up to the same dates) when it was tracked."""
+    def by_month(daily: Dict[str, float]) -> List[float]:
+        totals = [0.0] * 12
+        for day, amount in daily.items():
+            totals[int(day[5:7]) - 1] += amount
+        running, out = 0.0, []
+        for amount in totals:
+            running += amount
+            out.append(running)
+        return out
+
+    spent = by_month(lines.daily)
+    last = by_month(before.daily) if before else None
+    return {'kind': 'month', 'points': [{
+        'at': m + 1,
+        'spent': round(spent[m], 2) if m < end.month else None,
+        'compared': round(last[m], 2) if last and m < end.month else None,
+    } for m in range(12)]}
+
+
+def _net_worth_series(db, period: Dict[str, Any], owner_id) -> List[Dict[str, Any]]:
+    """Net worth at each month's end: through the year from the day before it
+    starts, or over the 12 months up to the one reviewed. Nothing before
+    tracking began."""
+    start = date.fromisoformat(period['start_date'])
+    end = date.fromisoformat(period['end_date'])
+    dates = [first - timedelta(days=1) for first, _ in _months_of(period)[:1]] if period['kind'] == 'year' else []
+    dates += [last for _, last in _months_of(period)]
+    began = _first_tracked(db, owner_id)
+    if began:
+        floor = date.fromisoformat(began[:8] + '01') - timedelta(days=1)
+        dates = [d for d in dates if d >= floor]
+    return [{'date': _iso(d), 'net_worth': round(db.get_net_worth_at(_iso(d), owner_id=owner_id)['net_worth'], 2)}
+            for d in dates if d <= end]
+
+
 def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
            today: Optional[date] = None) -> Dict[str, Any]:
     today = today or date.today()
@@ -370,15 +515,20 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
                 for c in period['comparisons']}
 
     if month:
-        usual, usual_months = _usual_month(db, start, owner_id, rates, currency)
+        usual, usual_lines = _usual_month(db, start, owner_id, rates, currency)
+        usual_months = len(usual_lines)
         found = _changes(lines.by_category, usual) if usual_months >= 2 else {'up': [], 'down': []}
         changes = {**found, 'against': 'usual_month', 'months': usual_months}
+        reference = usual if usual_months >= 2 else None
+        pace = _month_pace(lines, start, end, usual_lines if usual_months >= 2 else [])
     else:
         last_year = compared['last_year']
         before = _Lines(db, last_year['start_date'], last_year['end_date'], owner_id, rates, currency)
-        found = (_changes(lines.by_category, {k: v['amount'] for k, v in before.by_category.items()})
-                 if before.tracked else {'up': [], 'down': []})
+        last = {k: v['amount'] for k, v in before.by_category.items()}
+        found = _changes(lines.by_category, last) if before.tracked else {'up': [], 'down': []}
         changes = {**found, 'against': 'last_year', 'months': None}
+        reference = last if before.tracked else None
+        pace = _year_pace(lines, end, before if before.tracked else None)
 
     start_worth = db.get_net_worth_at(_iso(start - timedelta(days=1)), owner_id=owner_id)
     end_worth = db.get_net_worth_at(period['end_date'], owner_id=owner_id)
@@ -392,6 +542,10 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         'totals': lines.totals(),
         'compared': compared,
         'changes': changes,
+        # Charts (2.40.0)
+        'monthly': _monthly(db, period, owner_id, rates, currency),
+        'by_category': _by_category(lines, reference),
+        'pace': pace,
         'biggest': [_line(t) for t in lines.expense_lines()[:BIGGEST]],
         'unusual': _unusual(db, lines, start, end, owner_id, rates, currency),
         'budgets': _budgets(db, period, owner_id, today),
@@ -399,6 +553,7 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
             'start': round(start_worth['net_worth'], 2),
             'end': round(end_worth['net_worth'], 2),
             'change': round(end_worth['net_worth'] - start_worth['net_worth'], 2),
+            'series': _net_worth_series(db, period, owner_id),
         },
         'investments': _investments(db, period['start_date'], period['end_date'], owner_id),
         'loans': _loans(db, period['start_date'], period['end_date'], owner_id, rates, currency),

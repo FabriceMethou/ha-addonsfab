@@ -177,6 +177,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   A period with no income or spending line is "not tracked" (2.39.1:
   investment buys were entered for 2025, before tracking began in January
   2026): never compared with, nor counted in the usual month.
+  Charts (2.40.0, `ReviewCharts.tsx`): `monthly`, `by_category`, `pace`,
+  budgets' `by_month`, `net_worth.series`, each pinned to the page's totals
+  by `test_release_2_40_0.py`. Their colours are per look and theme
+  (`COLORS`), checked with the dataviz palette validator; chart animations
+  stay off so printing never catches one halfway.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
