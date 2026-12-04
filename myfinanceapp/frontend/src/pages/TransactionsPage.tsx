@@ -133,6 +133,7 @@ const FLOW_TITLES: Record<string, string> = {
   savings: "Behind Monthly Savings: income − expenses",
   invested: "Counted in Monthly Invested",
   investment_transfers: "Sent towards investments, not counted in Monthly Invested",
+  loan_repaid: "Paid back on loans: not spending, what you owe went down",
 };
 
 function FlowBanner({

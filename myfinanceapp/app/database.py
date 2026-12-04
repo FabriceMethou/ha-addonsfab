@@ -199,6 +199,14 @@ FLOW_CLAUSES = {
                                            WHERE account_type = 'investment'
                                              AND linked_account_id IS NOT NULL)
              OR (SELECT name FROM transaction_types WHERE id = t.type_id) = 'Investments')""",
+    # What was paid back on loans (2.43.0): the capital rows of loan payments,
+    # which leave the accounts without being spent.
+    'loan_repaid': f"""t.amount < 0
+        AND {_CATEGORY_OF_T} = 'transfer'
+        AND t.id IN (SELECT principal_transaction_id FROM debt_payments
+                      WHERE principal_transaction_id IS NOT NULL
+                     UNION SELECT transaction_id FROM debt_payments
+                      WHERE transaction_id IS NOT NULL)""",
 }
 
 #: The price per share of holding `h`'s latest purchase, on or before {on}.

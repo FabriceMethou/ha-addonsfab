@@ -285,6 +285,12 @@ export default function ReportsPage() {
   };
   // The Review opens first: it is what the monthly and yearly reviews use.
   const [currentTab, setCurrentTab] = useState("review");
+  // Spending Trends counts loan payments under "Debt" (2.43.0), as the Debt
+  // budget does: say so where it does.
+  const debtLabel = (name: string) =>
+    name === "Debt" && spendingTrendsDebtWithLoans
+      ? "Debt (with loans paid back)"
+      : name;
   const [dateRange, setDateRange] = useState("current_month");
   const [startDate, setStartDate] = useState(
     format(startOfMonth(new Date()), "yyyy-MM-dd"),
@@ -516,6 +522,7 @@ export default function ReportsPage() {
     },
     enabled: currentTab === "trends",
   });
+  const spendingTrendsDebtWithLoans = !!spendingTrendsData?.debt_with_loans;
 
   // Fetch monthly summary data (a single month, or a custom range)
   const { data: monthlySummaryData, isLoading: summaryLoading } = useQuery({
@@ -780,8 +787,19 @@ export default function ReportsPage() {
             transactionsData.reduce(
               (acc: Record<string, any>, transaction: any) => {
                 if (!transaction.transaction_date) return acc;
-                // Exclude transfers from cashflow chart (they are not income or expenses)
-                if (transaction.category === "transfer") return acc;
+                // Money paid back on a loan, or put into investments, left the
+                // accounts without being spent (2.43.0): shown on its own.
+                const repaid =
+                  transaction.origin === "loan_payment" &&
+                  transaction.category === "transfer" &&
+                  transaction.amount < 0;
+                const invested =
+                  transaction.origin === "trade" &&
+                  transaction.category === "transfer" &&
+                  transaction.amount < 0;
+                // Other transfers move money between your accounts: left out.
+                if (transaction.category === "transfer" && !repaid && !invested)
+                  return acc;
                 try {
                   const transactionDate = new Date(
                     transaction.transaction_date,
@@ -797,9 +815,17 @@ export default function ReportsPage() {
                       dateKey,
                       income: 0,
                       expenses: 0,
+                      repaid: 0,
+                      invested: 0,
                     };
                   }
-                  if (transaction.amount > 0) {
+                  if (repaid || invested) {
+                    const key = repaid ? "repaid" : "invested";
+                    acc[dateKey][key] = addMoney(
+                      acc[dateKey][key],
+                      absMoney(transaction.amount),
+                    );
+                  } else if (transaction.amount > 0) {
                     acc[dateKey].income = addMoney(
                       acc[dateKey].income,
                       transaction.amount,
@@ -832,7 +858,10 @@ export default function ReportsPage() {
     return spendingTrendsData.all_categories
       .slice(0, 8)
       .map((cat: string) => ({
-        name: cat,
+        name:
+          cat === "Debt" && spendingTrendsData.debt_with_loans
+            ? "Debt (with loans paid back)"
+            : cat,
         // Calculate total for this category across all months using precise arithmetic
         value: sliceMoney(
           sumMoney(
@@ -1334,9 +1363,14 @@ export default function ReportsPage() {
 
             {/* Cash Flow Chart */}
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-              <h3 className="text-lg font-semibold text-foreground mb-4">
+              <h3 className="text-lg font-semibold text-foreground">
                 Cash Flow Over Time
               </h3>
+              <p className="text-xs text-foreground-muted mb-4">
+                Money in and out each day. What was paid back on loans or put
+                into investments also left your accounts: it is shown apart,
+                as it is not spending.
+              </p>
               {cashFlowData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={300}>
                   <AreaChart data={cashFlowData}>
@@ -1430,6 +1464,26 @@ export default function ReportsPage() {
                       fill="url(#expensesGradient)"
                       name="Expenses"
                     />
+                    {cashFlowData.some((d: any) => d.repaid > 0) && (
+                      <Area
+                        type="monotone"
+                        dataKey="repaid"
+                        stroke="#6366f1"
+                        strokeWidth={2}
+                        fill="none"
+                        name="Paid back on loans"
+                      />
+                    )}
+                    {cashFlowData.some((d: any) => d.invested > 0) && (
+                      <Area
+                        type="monotone"
+                        dataKey="invested"
+                        stroke="#f59e0b"
+                        strokeWidth={2}
+                        fill="none"
+                        name="Invested"
+                      />
+                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
@@ -1678,6 +1732,7 @@ export default function ReportsPage() {
                           <Bar
                             key={name}
                             dataKey={name}
+                            name={debtLabel(name)}
                             stackId="spending"
                             fill={
                               name.startsWith("Other ")
@@ -1747,7 +1802,7 @@ export default function ReportsPage() {
                                 }
                               >
                                 <TableCell className="font-medium text-foreground">
-                                  {change.name}
+                                  {debtLabel(change.name)}
                                 </TableCell>
                                 <TableCell className="text-right text-foreground-muted">
                                   {formatCurrency(change.usual)}
@@ -1823,7 +1878,9 @@ export default function ReportsPage() {
                         navigateToTransactions({
                           start_date: spendingTrendsData.start_date,
                           end_date: spendingTrendsData.end_date,
-                          category_name: category,
+                          // The ring shows "Debt (with loans paid back)".
+                          category_name:
+                            category === debtLabel("Debt") ? "Debt" : category,
                         })
                       }
                     />
@@ -2315,7 +2372,7 @@ export default function ReportsPage() {
                 {/* KPIs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <KPICard
-                    title={`Total — ${categoryReportData.category.name}`}
+                    title={`Total — ${categoryReportData.category.name}${categoryReportData.with_loans ? " (with loans paid back)" : ""}`}
                     value={formatCurrency(categoryReportData.summary.total)}
                     icon={<Layers size={24} className="text-cyan-500" />}
                     iconColor="bg-cyan-500"

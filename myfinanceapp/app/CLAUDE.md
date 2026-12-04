@@ -188,6 +188,14 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (`debt_with_loans` labels it); so these add up to money out plus loans
   paid back. `where_money_went` = spent / invested / loan_repaid / kept, held
   equal to `/where-money-went` by `test_release_2_42_1.py`.
+- **Loans in the reports** (2.43.0): every view that shows "Debt" counts
+  loan payments (both rows) under it — Review, Spending Trends
+  (`debt_with_loans`), By Category › Debt ("<loan> (paid back)"), the
+  forecast's Debt budget line (`_debt_budget_with_loans`) — while spending
+  totals stay spending. `reports.loan_bills` puts each active loan in Bills
+  coming up from its monthly payment and day; the forecast gives `loans`;
+  the flow `loan_repaid` lists capital rows; Overview's cash flow and the new
+  dashboard show loans paid back apart. `test_release_2_43_0.py`.
 - `savings_goals.py` — savings goals (2.42.0; "envelopes" in the code and
   tables, "Savings goals" on screen). A goal earmarks money that stays on an
   account. **Its saved amount (`envelopes.current_amount`) is the sum of its

@@ -379,13 +379,118 @@ def spending_prediction(
         prediction = predictor.predict_monthly_spending(months_ahead=months_ahead)
         category_breakdown = predictor.predict_category_spending(months_ahead=months_ahead)
 
+        # Loans (2.43.0): not spending, so not in the forecast, but money a
+        # month has to find. This month's still due, and next month's total.
+        from datetime import date as date_cls
+        today = date_cls.today()
+        this_month = today.isoformat()[:7]
+        rates_book = db.get_rate_book()
+        due = loan_bills(db, display_currency, today, soon_days=62)
+        loans = {
+            'this_month_remaining': [b for b in due if b['due_date'][:7] == this_month],
+            'next_month': round(sum(
+                rates_book.convert(min(d.get('monthly_payment') or 0, d.get('current_balance') or 0),
+                                   d.get('currency') or 'EUR', display_currency)
+                for d in db.get_debts()
+                if min(d.get('monthly_payment') or 0, d.get('current_balance') or 0) > 0.005), 2),
+        }
+        _debt_budget_with_loans(prediction.get('budget_comparison'), today, display_currency,
+                                rates_book)
         return {
             "months_ahead": months_ahead,
-            "prediction": {**prediction, "category_breakdown": category_breakdown},
+            "prediction": {**prediction, "category_breakdown": category_breakdown, "loans": loans},
             "review": predictor.review_month(review_month) if review_month else None,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Prediction failed: {str(e)}")
+
+def _debt_budget_with_loans(comparison: Optional[Dict[str, Any]], today, display_currency: str,
+                            rates) -> None:
+    """The forecast's budget lines for "Debt", with the loans in (2.43.0).
+
+    The forecast compares budgets with forecast spending, which leaves loan
+    payments out; the Debt budget counts them (2.41.0). This month: what the
+    budget shows as spent, plus the forecast's spending still to come, plus
+    loan payments still due. Next month: the forecast plus the loans' monthly
+    payments. Then the totals and flags again.
+    """
+    if not comparison or not comparison.get('has_budget'):
+        return
+    debt_lines = [c for c in comparison['categories'] if c['category'] == 'Debt']
+    if not debt_lines:
+        return
+    month = today.isoformat()[:7]
+    actual = {(r['type_name'], r.get('owner_id')): r['actual']
+              for r in db.get_budget_vs_actual(today.year, today.month)['categories']}
+    for line in debt_lines:
+        debts = db.debts_of_owner(line.get('owner_id'))
+        names = {d['name'] for d in debts}
+        due_now = sum(b['amount'] for b in loan_bills(db, display_currency, today, soon_days=31)
+                      if b['payee'] in names and b['due_date'][:7] == month)
+        monthly = sum(rates.convert(min(d.get('monthly_payment') or 0, d.get('current_balance') or 0),
+                                    d.get('currency') or 'EUR', display_currency) for d in debts)
+        spent = actual.get(('Debt', line.get('owner_id')), line['this_month_spent'])
+        still_to_come = max(0.0, line['this_month_projected'] - line['this_month_spent'])
+        line['this_month_spent'] = round(spent, 2)
+        line['this_month_projected'] = round(spent + still_to_come + due_now, 2)
+        line['this_month_over'] = line['this_month_projected'] > line['budget']
+        line['predicted'] = round(line['predicted'] + monthly, 2)
+        line['difference'] = line['predicted'] - line['budget']
+        line['over'] = line['predicted'] > line['budget']
+        line['with_loans'] = True
+        line['label'] = line['label'].replace('Debt', 'Debt (with loans paid back)', 1)
+    categories = comparison['categories']
+    total_budget = sum(c['budget'] for c in categories)
+    total_forecast = sum(c['predicted'] for c in categories)
+    comparison.update({
+        'predicted_budgeted': total_forecast,
+        'over_budget': total_forecast > total_budget,
+        'difference': total_forecast - total_budget,
+        'percentage': total_forecast / total_budget * 100 if total_budget else None,
+        'status': 'over' if total_forecast > total_budget else 'under',
+        'over_categories': [c['label'] for c in categories if c['over']],
+    })
+
+
+def loan_bills(db, display_currency: str, today=None, soon_days: int = 30) -> List[Dict[str, Any]]:
+    """Each active loan's next monthly payment, as a bill (2.43.0).
+
+    A loan paid back without interest files nothing as spending, so the bill
+    detection never saw it. The loan knows its monthly payment and day: it is
+    due on that day this month, or next month once this month's payment is
+    recorded; a day passed without a payment is late. Never more than what is
+    still owed.
+    """
+    import calendar
+    from datetime import date as date_cls
+    today = today or date_cls.today()
+    horizon = today + timedelta(days=soon_days)
+    rates = db.get_rate_book()
+    bills = []
+    for debt in db.get_debts():
+        owed = debt.get('current_balance') or 0
+        amount = min(debt.get('monthly_payment') or 0, owed)
+        if amount <= 0.005:
+            continue
+        month = today.replace(day=1)
+        if any((p.get('payment_date') or '')[:7] == today.isoformat()[:7]
+               for p in db.get_debt_payments(debt['id'])):
+            month = (month + timedelta(days=32)).replace(day=1)
+        day = min(max(int(debt.get('payment_day') or 1), 1),
+                  calendar.monthrange(month.year, month.month)[1])
+        due = month.replace(day=day)
+        if due > horizon:
+            continue
+        bills.append({
+            'payee': debt['name'],
+            'category': 'Loan payment',
+            'amount': round(rates.convert(amount, debt.get('currency') or 'EUR', display_currency), 2),
+            'kind': 'monthly',
+            'due_date': due.isoformat(),
+            'late': due < today,
+        })
+    return bills
+
 
 @router.get("/upcoming-bills")
 def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user)):
@@ -396,7 +501,18 @@ def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user
         display_currency = db.get_preference('display_currency', 'EUR')
         transactions = db.get_transactions_for_prediction(
             months=36, display_currency=display_currency, confirmed_only=True)
-        bills = SpendingPredictor(transactions=transactions).upcoming_bills(soon_days=max(1, min(days, 92)))
+        soon_days = max(1, min(days, 92))
+        bills = SpendingPredictor(transactions=transactions).upcoming_bills(soon_days=soon_days)
+        # Loans, from what each loan says (2.43.0); their interest lines, which
+        # the detection may have found as a bill, give way to the whole payment.
+        loans = loan_bills(db, display_currency, soon_days=soon_days)
+        names = {b['payee'].strip().lower() for b in loans}
+        debt_kinds = ('Debt Interest', 'Debt Principal', 'Debt')
+        for key in ('soon', 'later'):
+            bills[key] = [b for b in bills[key] if not (
+                b['category'] in debt_kinds and b['payee'].strip().lower() in names)]
+        bills['soon'] = sorted(bills['soon'] + loans, key=lambda b: (b['due_date'], b['payee']))
+        bills['soon_total'] = round(sum(b['amount'] for b in bills['soon']), 2)
         return {**bills, "currency": display_currency}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Upcoming bills failed: {str(e)}")
@@ -788,6 +904,7 @@ def spending_trends(
         today = datetime.now().date()
 
         convert = _converter(display_currency)
+        loans_seen: List[bool] = []
         # Categories/subcategories seen across the whole period
         categories_set = set()
         subcategories_map = {}
@@ -820,6 +937,25 @@ def spending_trends(
             total_income = 0
             for t in transactions:
                 account_currency = t.get('account_currency', 'EUR')
+                # A loan payment, both rows, goes under "Debt" (2.43.0), as the
+                # Debt budget and the Review count it: the part that pays the
+                # loan back is not spending, but it is what Debt cost.
+                if t.get('origin') == 'loan_payment' and t.get('type_name') != 'Debt':
+                    loans_seen.append(True)
+                    cat, subcat = 'Debt', f"{t.get('subtype_name') or 'Loan'} (paid back)"
+                    categories_set.add(cat)
+                    subcategories_map.setdefault(cat, set()).add(subcat)
+                    paid = convert(-t['amount'], account_currency, t['transaction_date'])
+                    if t.get('category') == 'expense':
+                        total_expenses += paid     # the interest is spending
+                    if category and cat != category:
+                        continue
+                    month_data["categories"][cat] = month_data["categories"].get(cat, 0) + paid
+                    month_subcats = month_data["subcategories"].setdefault(cat, {})
+                    month_subcats[subcat] = month_subcats.get(subcat, 0) + paid
+                    group = subcat if category else cat
+                    month_data["groups"][group] = month_data["groups"].get(group, 0) + paid
+                    continue
                 # Calculate expenses; a refund lowers its category
                 if t.get('category') == 'expense':
                     cat = t.get('type_name') or UNCATEGORIZED
@@ -884,6 +1020,8 @@ def spending_trends(
                 cat: sorted(subs) for cat, subs in subcategories_map.items()
             },
             "analysis": analysis,
+            # "Debt" counts loan payments (2.43.0): the page says so.
+            "debt_with_loans": bool(loans_seen),
             "currency": display_currency
         }
     except Exception as e:
@@ -933,6 +1071,18 @@ def category_breakdown(
         if owner_id:
             filters['owner_id'] = owner_id
         transactions = db.get_transactions(filters=filters)
+        # "Debt" also shows every loan payment, both rows, as "<loan> (paid
+        # back)" (2.43.0): as the Debt budget, the Review and Spending Trends
+        # count it.
+        with_loans = type_row['name'] == 'Debt' and type_row['category'] == 'expense'
+        if with_loans:
+            loan_filters = {k: v for k, v in filters.items() if k != 'type_id'}
+            loan_rows = [dict(t, subtype_name=f"{t.get('subtype_name') or 'Loan'} (paid back)",
+                              category='expense')
+                         for t in db.get_transactions(filters=loan_filters)
+                         if t.get('origin') == 'loan_payment' and t.get('type_id') != type_id]
+            with_loans = bool(loan_rows)
+            transactions = transactions + loan_rows
 
         # Aggregate by subcategory and by month. Income and expense categories
         # both read as a positive magnitude, and a refund lowers its expense
@@ -1004,7 +1154,8 @@ def category_breakdown(
                 "subcategory_count": len(subcategories)
             },
             "subcategories": subcategories,
-            "monthly_trend": monthly_trend
+            "monthly_trend": monthly_trend,
+            "with_loans": with_loans,
         }
     except HTTPException:
         raise

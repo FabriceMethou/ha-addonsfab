@@ -174,6 +174,9 @@ export default function DashboardNewPage() {
   const prevSpent = prevSummary?.total_expense ?? 0;
   const investedNow = invested?.total_invested ?? 0;
   const investedBefore = prevInvested?.total_invested ?? 0;
+  // Paid back on loans (2.43.0): it left the accounts without being spent.
+  const repaidNow = invested?.loan_capital_repaid ?? 0;
+  const repaidBefore = prevInvested?.loan_capital_repaid ?? 0;
   const prevName = format(previous, "MMMM");
 
   const compare = (now: number, before: number, moreIsGood: boolean) => {
@@ -254,7 +257,7 @@ export default function DashboardNewPage() {
     month: (
       <section aria-labelledby="month-title" className="flex flex-col gap-3">
         <h2 id="month-title" className="text-lg font-semibold text-foreground">This month</h2>
-        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={`grid gap-4 grid-cols-1 sm:grid-cols-2 ${repaidNow > 0.005 || repaidBefore > 0.005 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
           {[
             { label: "Money in", value: income, note: compare(income, prevIncome, true), flow: "income" },
             { label: "Spent", value: spent, note: compare(spent, prevSpent, false), flow: "expense" },
@@ -262,6 +265,10 @@ export default function DashboardNewPage() {
               note: { text: income > 0 ? `${Math.round((saved / income) * 100)}% of what came in` : "Nothing came in yet", tone: "muted" },
               flow: "savings" },
             { label: "Invested", value: investedNow, note: compare(investedNow, investedBefore, true), flow: "invested" },
+            ...(repaidNow > 0.005 || repaidBefore > 0.005
+              ? [{ label: "Paid back on loans", value: repaidNow,
+                   note: { text: "Not spending: what you owe went down", tone: "muted" }, flow: "loan_repaid" }]
+              : []),
           ].map((k) => (
             <button key={k.label} type="button" onClick={() => showTransactions(k.flow)}
                     className={`${card} p-5 text-left hover:bg-card-hover transition-colors`}

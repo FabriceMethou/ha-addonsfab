@@ -91,7 +91,7 @@ export default function UpcomingBills({ className = '' }: { className?: string }
               </ul>
             </div>
           )}
-          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months.</p>
+          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months, and from your loans.</p>
         </>
       )}
     </section>

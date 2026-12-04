@@ -1242,6 +1242,18 @@ export default function DashboardPage() {
                         .join(" · ")}
                     </p>
                   )}
+                  {/* Loans (2.43.0): not spending, but this month's money */}
+                  {spendingPrediction.loans?.this_month_remaining?.length > 0 && (
+                    <p className="text-xs text-foreground-muted mt-1">
+                      Loans still to pay this month:{" "}
+                      {spendingPrediction.loans.this_month_remaining
+                        .map(
+                          (b: any) =>
+                            `${b.payee} ${formatCurrency(b.amount)} (${b.late ? "due already" : `on the ${ordinal(Number(b.due_date.slice(8, 10)))}`})`,
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1302,6 +1314,15 @@ export default function DashboardPage() {
                       <p className="text-xs text-foreground-muted mt-1">
                         likely between {formatCurrency(spendingPrediction.range.low)}{" "}
                         and {formatCurrency(spendingPrediction.range.high)}
+                      </p>
+                    )}
+                    {spendingPrediction.loans?.next_month > 0 && (
+                      <p className="text-xs text-foreground-muted mt-1">
+                        Plus loan payments:{" "}
+                        <span className="text-foreground font-semibold">
+                          {formatCurrency(spendingPrediction.loans.next_month)}
+                        </span>{" "}
+                        (not spending: it pays back what you owe)
                       </p>
                     )}
                     <p className="text-xs text-foreground-muted mt-1">

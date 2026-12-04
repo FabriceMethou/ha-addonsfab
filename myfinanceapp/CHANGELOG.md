@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.43.0
+
+**Loans paid back, everywhere**
+A loan without interest was invisible outside the Debts page and the budgets: paying it back is not spending, so the reports left it out. Now:
+- **Bills coming up** (both dashboards) lists each loan's monthly payment on its day, moved to next month once this month's is paid, and never more than what you still owe
+- The new-look dashboard's **This month** has a fifth card, **Paid back on loans** (click it to see the lines)
+- **Spending Trends**: *Debt* counts your loan payments, shown as *Debt (with loans paid back)*, in the chart, *What changed* and the ring
+- **By Category › Debt** lists each loan's payments, as *Car loan (paid back)*
+- **Overview › Cash flow** shows what was paid back on loans, and what was invested, as their own lines
+- **Spending prediction**: *Loans still to pay this month*, and *Plus loan payments* next to next month's forecast. Its *Debt* budget line now counts the loans too
+
+*Money out* and *Spent* still count spending only everywhere, so nothing is counted twice.
+
 ## 2.42.1
 
 **Review: loans and investments**
