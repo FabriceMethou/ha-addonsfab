@@ -68,6 +68,12 @@ for kind, price, days in (("buy", 10, 60), ("sell", 15, 40)):
                                    "shares": 2, "price_per_share": price, "total_amount": 2 * price, "fees": 0,
                                    "tax": 0, "currency": "EUR"})
 
+# A payment the phone reported (2.44.1): reviewed on Phone payments.
+db.add_captured_notification({"username": "admin", "device_key_id": None, "package": "de.traderepublic.app",
+                              "title": "E2E Market", "text": "Spent €12.00 at E2E Market", "big_text": None,
+                              "sub_text": None, "posted_at": f"{(date.today() - timedelta(days=2)).isoformat()} 10:00:00",
+                              "phone_key": "e2e-1"})
+
 DIST = os.path.join(HERE, ".dist")
 main.app.mount("/assets", StaticFiles(directory=os.path.join(DIST, "assets")), name="assets")
 

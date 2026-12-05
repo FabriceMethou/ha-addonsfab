@@ -224,7 +224,13 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   add window (transactions, debts, investments) and remembers the choice;
   Change opens `TransactionDialog` prefilled, then `/done`. Page
   `PhonePaymentsPage`, menu counter. Wordings in `test_release_2_44_0.py`
-  are the real ones with names changed.
+  are the real ones with names changed. 2.44.1: a proposal is shown
+  complete and read-only; Accept, or Modify = `TransactionDialog` prefilled
+  (trades through `options.trade` with type, shares, price, date), whose
+  `onSaved(saved)` passes transaction_id / payment_id to `/done`, which
+  learns from it. The page uses its own query keys (`phone-*`): the new-look
+  dashboard caches `investment-holdings` as the whole response, which
+  crashed it (`e2e/phone.spec.ts`).
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

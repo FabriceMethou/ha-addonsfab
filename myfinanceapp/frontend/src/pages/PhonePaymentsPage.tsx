@@ -1,31 +1,14 @@
-// Phone payments (2.44.0): what the payment apps' notifications propose,
-// reviewed before anything is added. The server reads each notification
-// (phone_reader.py), suggests the line (phone_payments.py) and writes it on
-// "Add" through the usual routes; "Change" opens the usual add window,
-// prefilled. What a review chooses is remembered for the next ones.
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+// Phone payments (2.44.0, reworked in 2.44.1): what the payment apps'
+// notifications propose, reviewed before anything is added. Each proposal is
+// shown complete, prefilled from what the app knows (phone_payments.py):
+// Accept adds it as shown; Modify opens the same add window as the
+// Transactions page, prefilled, to correct any part (owner, category…);
+// what was chosen there is remembered for the next ones.
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { format, parseISO } from "date-fns";
 import { AlertTriangle, Check, Pencil, RotateCcw, Smartphone, X } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-  Spinner,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "../components/shadcn";
-import { AccountOptions } from "../components/AccountOptions";
+import { Badge, Button, Card, Spinner, Tabs, TabsList, TabsTrigger } from "../components/shadcn";
 import { useTransactionDialog } from "../components/TransactionDialog";
 import { LOAN_CATEGORY } from "../components/Refunds";
 import { accountsAPI, categoriesAPI, debtsAPI, investmentsAPI, phoneAPI } from "../services/api";
@@ -37,7 +20,6 @@ type Proposal = {
   kind: string;
   status: string;
   app: string;
-  posted_at: string;
   date: string;
   amount: number | null;
   original: string | null;
@@ -54,7 +36,6 @@ type Proposal = {
     transaction_date: string;
     amount: number;
     destinataire: string | null;
-    description: string | null;
   } | null;
 };
 
@@ -67,7 +48,12 @@ const TABS = [
   { value: "merged", label: "Merged" },
 ];
 
-/** What the proposal is, in a few words. */
+const CARD = ["card", "wallet_card"];
+const INVEST = ["savings_plan", "saveback", "dividend"];
+
+/** A list, whatever came back: the page never trusts a shape. */
+const list = (value: any): any[] => (Array.isArray(value) ? value : []);
+
 function headline(p: Proposal) {
   const money = p.amount != null ? formatCurrency(p.amount, "EUR") : "";
   switch (p.kind) {
@@ -93,28 +79,29 @@ function headline(p: Proposal) {
 
 export default function PhonePaymentsPage() {
   const [tab, setTab] = useState("new");
+  // Own cache names: other pages keep these lists in other shapes (2.44.1).
   const { data, isLoading } = useQuery({
     queryKey: ["phone-proposals", tab],
     queryFn: async () => (await phoneAPI.getProposals(tab)).data,
   });
   const { data: accounts } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts,
+    queryKey: ["phone-accounts"],
+    queryFn: async () => list((await accountsAPI.getAll()).data.accounts),
   });
   const { data: categories } = useQuery({
-    queryKey: ["categories-hierarchy"],
-    queryFn: async () => (await categoriesAPI.getHierarchy()).data.categories,
+    queryKey: ["phone-categories"],
+    queryFn: async () => list((await categoriesAPI.getHierarchy()).data.categories),
   });
   const { data: loans } = useQuery({
-    queryKey: ["debts"],
-    queryFn: async () => (await debtsAPI.getAll()).data.debts,
+    queryKey: ["phone-loans"],
+    queryFn: async () => list((await debtsAPI.getAll()).data.debts),
   });
   const { data: holdings } = useQuery({
-    queryKey: ["investment-holdings"],
-    queryFn: async () => (await investmentsAPI.getHoldings()).data.holdings,
+    queryKey: ["phone-holdings"],
+    queryFn: async () => list((await investmentsAPI.getHoldings()).data.holdings),
   });
   const counts: Record<string, number> = data?.counts || {};
-  const list: Proposal[] = data?.proposals || [];
+  const proposals: Proposal[] = list(data?.proposals);
 
   return (
     <div className="space-y-6">
@@ -123,8 +110,8 @@ export default function PhonePaymentsPage() {
           <Smartphone className="h-6 w-6 text-primary" /> Phone payments
         </h1>
         <p className="text-sm text-foreground-muted mt-1">
-          What Trade Republic and Google Wallet told your phone. Nothing is added to your
-          accounts until you approve it here.
+          What Trade Republic and Google Wallet told your phone, already filled in. Nothing is
+          added until you accept it; Modify opens the usual window to correct anything first.
         </p>
       </div>
 
@@ -143,21 +130,19 @@ export default function PhonePaymentsPage() {
         <div className="flex justify-center py-12">
           <Spinner />
         </div>
-      ) : list.length === 0 ? (
+      ) : proposals.length === 0 ? (
         <Card className="p-6 text-sm text-foreground-muted">
-          {tab === "new"
-            ? "Nothing to review. New payments from your phone show up here."
-            : "Nothing here."}
+          {tab === "new" ? "Nothing to review. New payments from your phone show up here." : "Nothing here."}
         </Card>
       ) : (
         <div className="space-y-4">
-          {list.map((p) => (
+          {proposals.map((p) => (
             <ProposalCard
               key={p.id}
               p={p}
               accounts={accounts || []}
               categories={categories || []}
-              loans={(loans || []).filter((d: any) => d.is_active === 1 || d.status === "active")}
+              loans={loans || []}
               holdings={holdings || []}
             />
           ))}
@@ -187,16 +172,13 @@ function ProposalCard({
   const { openAdd } = useTransactionDialog();
   const s = p.suggestion || {};
   const isNew = p.status === "new";
-  const [accountId, setAccountId] = useState(s.account_id ? String(s.account_id) : "");
-  const [subtype, setSubtype] = useState(
-    s.category ? `${s.category.type_id}:${s.category.subtype_id}` : "",
-  );
-  const [target, setTarget] = useState(
-    s.loan_id ? `loan:${s.loan_id}` : s.to_account_id ? `acc:${s.to_account_id}` : "",
-  );
-  const [fromId, setFromId] = useState(s.from_account_id ? String(s.from_account_id) : "");
-  const [holdingId, setHoldingId] = useState(s.holding_id ? String(s.holding_id) : "");
-  const [shares, setShares] = useState(s.shares ? String(s.shares) : "");
+
+  const account = accounts.find((a) => a.id === s.account_id);
+  const toAccount = accounts.find((a) => a.id === s.to_account_id);
+  const fromAccount = accounts.find((a) => a.id === s.from_account_id);
+  const loan = loans.find((d) => d.id === s.loan_id);
+  const holding = holdings.find((h) => h.id === s.holding_id);
+  const category = s.category;
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["phone-proposals"] });
@@ -205,98 +187,128 @@ function ProposalCard({
   };
   const errorText = (e: any) => e?.response?.data?.detail || e?.message || "Unknown error";
   const act = useMutation({
-    mutationFn: ({ action, body }: { action: string; body?: any }) =>
-      phoneAPI.act(p.id, action, body),
+    mutationFn: ({ action, body }: { action: string; body?: any }) => phoneAPI.act(p.id, action, body),
     onSuccess: (_r, v) => {
       if (v.action === "add") queryClient.invalidateQueries();
       refresh();
-      toast.success(
-        { add: "Added", skip: "Skipped", already: "Marked as already entered", reopen: "Back to review", done: "Done" }[
-          v.action
-        ] || "Done",
-      );
+      const words: Record<string, string> = {
+        add: "Added",
+        skip: "Skipped",
+        already: "Marked as already entered",
+        reopen: "Back to review",
+        done: "Done",
+      };
+      toast.success(words[v.action] || "Done");
     },
     onError: (e: any) => toast.error(`Could not save: ${errorText(e)}`),
   });
 
-  const cardKinds = ["card", "wallet_card"];
-  const investKinds = ["savings_plan", "saveback", "dividend"];
-  const needsShares = p.kind === "savings_plan" || p.kind === "saveback";
-  const expenseOptions = useMemo(
-    () =>
-      categories.filter(
-        (c: any) =>
-          c.category === "expense" && !["Debt Interest", "Debt Principal"].includes(c.name),
-      ),
-    [categories],
-  );
+  // The line, as Accept would add it: one row per part, "to choose" when unknown.
+  const TO_CHOOSE = null;
+  const rows: { label: string; value: string | null }[] = [
+    { label: "Date", value: format(parseISO(p.date), "EEEE d MMMM yyyy") },
+    { label: "Amount", value: p.amount != null ? formatCurrency(p.amount, "EUR") : TO_CHOOSE },
+  ];
+  if (CARD.includes(p.kind)) {
+    rows.push(
+      { label: "Account", value: account ? account.name : TO_CHOOSE },
+      { label: "Owner", value: account ? account.owner_name || "" : TO_CHOOSE },
+      { label: "Shop", value: p.payee },
+      { label: "Category", value: category ? category.name : TO_CHOOSE },
+    );
+  } else if (p.kind === "transfer_out") {
+    rows.push(
+      { label: "From", value: account ? account.name : TO_CHOOSE },
+      {
+        label: loan ? "Loan payment" : "To",
+        value: loan ? loan.creditor : toAccount ? toAccount.name : TO_CHOOSE,
+      },
+    );
+  } else if (p.kind === "transfer_in") {
+    rows.push(
+      { label: "To", value: account ? account.name : TO_CHOOSE },
+      { label: "From", value: fromAccount ? fromAccount.name : TO_CHOOSE },
+    );
+  } else if (INVEST.includes(p.kind)) {
+    rows.push({ label: "Investment", value: holding ? `${holding.name} · ${holding.account_name}` : TO_CHOOSE });
+    if (p.kind !== "dividend")
+      rows.push({
+        label: "Shares bought",
+        value: s.shares ? `${s.shares} (at ${formatCurrency(s.price, "EUR")}, the last price: check it)` : TO_CHOOSE,
+      });
+    if (p.kind === "saveback")
+      rows.push({ label: "Income on", value: account ? `${account.name} · Other Income › Saveback` : TO_CHOOSE });
+  }
+  const complete = p.kind !== "unknown" && rows.every((r) => r.value !== TO_CHOOSE);
 
-  const ready =
-    p.amount != null &&
-    (cardKinds.includes(p.kind)
-      ? !!accountId && !!subtype
-      : p.kind === "transfer_out"
-        ? !!accountId && !!target
-        : p.kind === "transfer_in"
-          ? !!accountId && !!fromId
-          : investKinds.includes(p.kind)
-            ? !!holdingId && (!needsShares || parseFloat(shares) > 0) && (p.kind !== "saveback" || !!accountId)
-            : false);
-
-  const add = () => {
-    const body: Record<string, unknown> = { account_id: accountId ? Number(accountId) : null };
-    if (cardKinds.includes(p.kind)) {
-      const [type_id, subtype_id] = subtype.split(":").map(Number);
-      Object.assign(body, { type_id, subtype_id });
-    }
-    if (p.kind === "transfer_out") {
-      const [what, id] = target.split(":");
-      body[what === "loan" ? "loan_id" : "to_account_id"] = Number(id);
-    }
-    if (p.kind === "transfer_in") body.from_account_id = Number(fromId);
-    if (investKinds.includes(p.kind)) {
-      body.holding_id = Number(holdingId);
-      body.shares = needsShares ? parseFloat(shares) : s.shares_held || 0;
-    }
+  const accept = () => {
+    const body: Record<string, unknown> = { account_id: s.account_id ?? null };
+    if (CARD.includes(p.kind)) Object.assign(body, { type_id: category?.type_id, subtype_id: category?.subtype_id });
+    if (p.kind === "transfer_out")
+      Object.assign(body, s.loan_id ? { loan_id: s.loan_id } : { to_account_id: s.to_account_id });
+    if (p.kind === "transfer_in") body.from_account_id = s.from_account_id;
+    if (INVEST.includes(p.kind))
+      Object.assign(body, {
+        holding_id: s.holding_id,
+        shares: p.kind === "dividend" ? s.shares_held || 0 : s.shares,
+      });
     act.mutate({ action: "add", body });
   };
 
-  // "Change": the usual add window, prefilled; saved there, marked done here.
-  const change = () => {
+  // Modify: the Transactions page's window, filled in with all of it.
+  const modify = () => {
+    const done = (saved?: { transaction_id?: number; payment_id?: number }) =>
+      act.mutate({ action: "done", body: saved || {} });
+    const description = `From the phone (${p.app}): "${p.text || p.title}"`;
+    if (INVEST.includes(p.kind) && holding) {
+      openAdd({
+        closeOnSave: true,
+        description,
+        onSaved: done,
+        trade: {
+          account_id: String(holding.account_id),
+          holding_id: String(holding.id),
+          transaction_type: p.kind === "dividend" ? "dividend" : "buy",
+          quantity: p.kind === "dividend" ? String(s.shares_held || "") : String(s.shares || ""),
+          price:
+            p.kind === "dividend"
+              ? String(p.amount ?? "")
+              : s.shares && p.amount
+                ? String(Math.round((p.amount / s.shares) * 1e6) / 1e6)
+                : "",
+          transaction_date: p.date,
+        },
+      });
+      return;
+    }
     const preset: Record<string, string> = {
       date: p.date,
       amount: p.amount != null ? String(p.amount) : "",
-      account_id: accountId,
+      account_id: s.account_id ? String(s.account_id) : "",
       recipient: p.payee || "",
       description: p.original ? `${p.original} — read from ${p.app}` : "",
     };
-    if (cardKinds.includes(p.kind) && subtype) {
-      const [type_id, subtype_id] = subtype.split(":");
-      Object.assign(preset, { type_id, subtype_id });
-    }
-    if (p.kind === "transfer_out" && target.startsWith("loan:")) {
-      Object.assign(preset, { type_id: LOAN_CATEGORY, subtype_id: target.slice(5), recipient: "" });
+    if (CARD.includes(p.kind) && category)
+      Object.assign(preset, { type_id: String(category.type_id), subtype_id: String(category.subtype_id) });
+    if (p.kind === "transfer_out" && s.loan_id) {
+      Object.assign(preset, { type_id: LOAN_CATEGORY, subtype_id: String(s.loan_id), recipient: "" });
     } else if (p.kind === "transfer_out" || p.kind === "transfer_in") {
-      const transfer = categories.find((c: any) => c.name === "Transfer");
+      const transfer = categories.find((c) => c.name === "Transfer");
       Object.assign(preset, {
         type_id: transfer ? String(transfer.id) : "",
         subtype_id: transfer?.subtypes?.[0] ? String(transfer.subtypes[0].id) : "",
         recipient: "",
-        transfer_account_id: p.kind === "transfer_out" && target.startsWith("acc:") ? target.slice(4) : fromId,
+        transfer_account_id:
+          p.kind === "transfer_out"
+            ? s.to_account_id
+              ? String(s.to_account_id)
+              : ""
+            : s.from_account_id
+              ? String(s.from_account_id)
+              : "",
       });
     }
-    const holding = holdings.find((h: any) => String(h.id) === holdingId);
-    openAdd({
-      preset,
-      closeOnSave: true,
-      incoming: p.kind === "transfer_in",
-      description: `From the phone (${p.app}): "${p.text || p.title}"`,
-      trade:
-        investKinds.includes(p.kind) && holding
-          ? { account_id: String(holding.account_id), holding_id: String(holding.id) }
-          : undefined,
-      onSaved: () => act.mutate({ action: "done" }),
-    });
+    openAdd({ preset, closeOnSave: true, incoming: p.kind === "transfer_in", description, onSaved: done });
   };
 
   return (
@@ -305,7 +317,7 @@ function ProposalCard({
         <div className="min-w-0">
           <p className="text-base font-semibold text-foreground">{headline(p)}</p>
           <p className="text-xs text-foreground-muted">
-            {format(parseISO(p.date), "EEEE d MMMM yyyy")} · {p.app}
+            {p.app}
             {p.card ? ` · ${p.card}` : ""}
             {p.original ? ` · paid ${p.original}` : ""}
           </p>
@@ -321,12 +333,25 @@ function ProposalCard({
       <blockquote className="text-sm text-foreground-muted border-l-2 border-border pl-3">
         {p.title && <span className="font-semibold text-foreground">{p.title} — </span>}
         {p.text}
-        {p.merged.map((m) => (
+        {list(p.merged).map((m) => (
           <span key={m.id} className="block text-xs mt-1">
             Also reported by {m.app}: {m.title} — {m.text}
           </span>
         ))}
       </blockquote>
+
+      {isNew && p.kind !== "unknown" && p.kind !== "confirm" && (
+        <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1 text-sm">
+          {rows.map((r) => (
+            <div key={r.label} className="contents">
+              <dt className="text-foreground-muted">{r.label}</dt>
+              <dd className={r.value === TO_CHOOSE ? "text-warning" : "text-foreground"}>
+                {r.value === TO_CHOOSE ? "to choose: use Modify" : r.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {isNew && p.possible_duplicate && (
         <p className="text-sm text-warning flex items-start gap-2">
@@ -337,145 +362,9 @@ function ProposalCard({
         </p>
       )}
 
-      {isNew && p.kind !== "unknown" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {(cardKinds.includes(p.kind) ||
-            p.kind === "transfer_out" ||
-            p.kind === "transfer_in" ||
-            p.kind === "saveback") && (
-            <FormField
-              label={
-                p.kind === "transfer_in" || p.kind === "saveback"
-                  ? "Account it arrived on"
-                  : "Account it was paid from"
-              }
-              helperText={s.account_id ? "Remembered from before" : "Chosen once, then remembered"}
-            >
-              <Select value={accountId || undefined} onValueChange={setAccountId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose the account" />
-                </SelectTrigger>
-                <SelectContent>
-                  <AccountOptions accounts={accounts.filter((a: any) => a.account_type !== "investment")} />
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-
-          {cardKinds.includes(p.kind) && (
-            <FormField
-              label="Category"
-              helperText={
-                s.category
-                  ? s.category.source === "rule"
-                    ? "From your rule for this shop"
-                    : `How you usually file ${p.payee}`
-                  : "A shop never seen: choose its category"
-              }
-            >
-              <Select value={subtype || undefined} onValueChange={setSubtype}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose the category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {expenseOptions.map((c: any) => (
-                    <SelectGroup key={c.id}>
-                      <SelectLabel>{c.name}</SelectLabel>
-                      {(c.subtypes || []).map((sub: any) => (
-                        <SelectItem key={sub.id} value={`${c.id}:${sub.id}`}>
-                          {c.name} › {sub.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-
-          {p.kind === "transfer_out" && (
-            <FormField label="Where the money went" helperText="One of your accounts, or a loan you pay back">
-              <Select value={target || undefined} onValueChange={setTarget}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose" />
-                </SelectTrigger>
-                <SelectContent>
-                  {loans.length > 0 && (
-                    <SelectGroup>
-                      <SelectLabel>Loan payment</SelectLabel>
-                      {loans.map((d: any) => (
-                        <SelectItem key={d.id} value={`loan:${d.id}`}>
-                          Loan payment: {d.creditor}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )}
-                  <SelectGroup>
-                    <SelectLabel>To one of your accounts</SelectLabel>
-                    {accounts
-                      .filter((a: any) => String(a.id) !== accountId)
-                      .map((a: any) => (
-                        <SelectItem key={a.id} value={`acc:${a.id}`}>
-                          {a.name} ({a.currency})
-                        </SelectItem>
-                      ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-
-          {p.kind === "transfer_in" && (
-            <FormField label="Where it came from" helperText="Your account it left">
-              <Select value={fromId || undefined} onValueChange={setFromId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose the account" />
-                </SelectTrigger>
-                <SelectContent>
-                  <AccountOptions accounts={accounts.filter((a: any) => String(a.id) !== accountId)} />
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-
-          {investKinds.includes(p.kind) && (
-            <FormField
-              label="Investment"
-              helperText={s.holding_id ? "Found by its name" : "Not found by its name: choose it"}
-            >
-              <Select value={holdingId || undefined} onValueChange={setHoldingId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose the investment" />
-                </SelectTrigger>
-                <SelectContent>
-                  {holdings.map((h: any) => (
-                    <SelectItem key={h.id} value={String(h.id)}>
-                      {h.name} ({h.symbol}) · {h.account_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-
-          {needsShares && (
-            <FormField
-              label="Shares bought"
-              helperText={
-                s.price
-                  ? `Estimated at the last price, ${formatCurrency(s.price, "EUR")}: check it on the Trade Republic statement`
-                  : "Not given by the notification: see the Trade Republic statement"
-              }
-            >
-              <Input type="number" step="0.000001" value={shares} onChange={(e) => setShares(e.target.value)} />
-            </FormField>
-          )}
-        </div>
-      )}
-
       {isNew && p.kind === "unknown" && (
         <p className="text-sm text-foreground-muted">
-          The app does not know this wording yet. Skip it, or add what it means with the usual window.
+          The app does not know this wording yet. Skip it, or add what it means with Modify.
         </p>
       )}
 
@@ -484,13 +373,16 @@ function ProposalCard({
       <div className="flex flex-wrap gap-2">
         {isNew ? (
           <>
-            {p.kind !== "unknown" && (
-              <Button size="sm" onClick={add} disabled={!ready || act.isPending}>
-                <Check className="h-4 w-4 mr-1" /> Add
-              </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={change} disabled={act.isPending}>
-              <Pencil className="h-4 w-4 mr-1" /> Change
+            <Button
+              size="sm"
+              onClick={accept}
+              disabled={!complete || act.isPending}
+              title={complete ? "Add it as shown" : "Something is still to choose: use Modify"}
+            >
+              <Check className="h-4 w-4 mr-1" /> Accept
+            </Button>
+            <Button size="sm" variant="outline" onClick={modify} disabled={act.isPending}>
+              <Pencil className="h-4 w-4 mr-1" /> Modify
             </Button>
             {p.possible_duplicate && (
               <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "already" })}>
@@ -528,7 +420,7 @@ function Pairings() {
   const queryClient = useQueryClient();
   const { data } = useQuery({
     queryKey: ["phone-links"],
-    queryFn: async () => (await phoneAPI.getLinks()).data.links,
+    queryFn: async () => list((await phoneAPI.getLinks()).data.links),
   });
   const forget = useMutation({
     mutationFn: (id: number) => phoneAPI.forgetLink(id),
@@ -548,7 +440,7 @@ function Pairings() {
       </p>
       <div className="divide-y divide-border">
         {data.map((l: any) => {
-          const [user, app] = (l.key as string).split("|");
+          const [user, app] = String(l.key).split("|");
           const who =
             l.what === "cash" || l.what === "invest"
               ? `${app?.includes("traderepublic") ? "Trade Republic" : app} (${user || "phone"})`

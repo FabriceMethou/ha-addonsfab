@@ -204,12 +204,57 @@ def add(proposal_id: int, body: Approval, current_user: User = Depends(get_curre
     return {"message": "Added", "result": result}
 
 
+class Done(BaseModel):
+    #: What the add window saved, to learn from it (2.44.1).
+    transaction_id: Optional[int] = None
+    payment_id: Optional[int] = None
+
+
 @router.post("/proposals/{proposal_id}/done")
-def added_by_hand(proposal_id: int, current_user: User = Depends(get_current_user)):
-    """Added through the add window ("Change"): only marked as done."""
-    if _proposal(proposal_id)['status'] != 'new':
+def added_by_hand(proposal_id: int, body: Optional[Done] = None,
+                  current_user: User = Depends(get_current_user)):
+    """Added through the add window ("Modify"): marked as done, and what was
+    chosen there is remembered like an Add's."""
+    p = _proposal(proposal_id)
+    if p['status'] != 'new':
         raise HTTPException(status_code=400, detail="This one was already reviewed")
-    pp.decide(db, proposal_id, 'added', _user(current_user), 'added in the add window')
+    body = body or Done()
+    key = pp.app_key(p['username'], p['package'])
+    person = (p.get('payee') or '').strip().lower()
+    result = 'added in the add window'
+    with db.db_connection(commit=False) as conn:
+        row = None
+        if body.transaction_id:
+            row = conn.execute("SELECT * FROM transactions WHERE id = ?", (body.transaction_id,)).fetchone()
+            result = f"transaction {body.transaction_id}"
+        payment = None
+        if body.payment_id:
+            payment = conn.execute("""SELECT dp.debt_id, t.account_id FROM debt_payments dp
+                                        LEFT JOIN transactions t
+                                               ON t.id = COALESCE(dp.principal_transaction_id, dp.transaction_id)
+                                       WHERE dp.id = ?""", (body.payment_id,)).fetchone()
+            result = f"loan payment {body.payment_id}"
+    if payment and p['kind'] == 'transfer_out':
+        pp.forget_person(db, person)
+        pp.remember(db, 'loan_to', person, debt_id=payment['debt_id'])
+        if payment['account_id']:
+            pp.remember(db, 'cash', key, payment['account_id'])
+    elif row:
+        row = dict(row)
+        if p['kind'] in ('card', 'wallet_card'):
+            if p.get('last4'):
+                pp.remember(db, 'card', p['last4'], row['account_id'])
+            else:
+                pp.remember(db, 'cash', key, row['account_id'])
+        elif p['kind'] == 'transfer_out' and row.get('transfer_account_id'):
+            pp.remember(db, 'cash', key, row['account_id'])
+            pp.forget_person(db, person)
+            pp.remember(db, 'transfer_to', person, account_id=row['transfer_account_id'])
+        elif p['kind'] == 'transfer_in' and row.get('transfer_account_id'):
+            # Entered from the account it came from, to this one.
+            pp.remember(db, 'cash', key, row['transfer_account_id'])
+            pp.remember(db, 'transfer_from', person, account_id=row['account_id'])
+    pp.decide(db, proposal_id, 'added', _user(current_user), result)
     return {"message": "Done"}
 
 

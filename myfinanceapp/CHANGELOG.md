@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.44.1
+
+**Phone payments: fixed, and simpler to review**
+- Fixed: the page stopped with *"a.map is not a function"* when the dashboard (new look) had been opened before it
+- Each payment is now shown **complete and filled in**: date, amount, account, owner, shop, category (or where a transfer went, the investment and shares)
+- **Accept** adds it exactly as shown. **Modify** opens the **same window as the Transactions page**, already filled in, to correct anything first (the **owner** when your wife used the card, the category with the usual buttons, the account…)
+- What you correct in Modify is remembered for the next ones, as with Accept
+- What the app cannot guess yet says *to choose: use Modify*, and Accept waits until it is set
+
 ## 2.44.0
 
 **Phone payments: what your phone saw, ready to add**

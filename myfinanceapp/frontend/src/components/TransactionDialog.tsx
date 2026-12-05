@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -85,15 +86,24 @@ export interface AddTransactionOptions {
   incoming?: boolean;
   /** Replaces "Enter the details for your new transaction." */
   description?: string;
-  /** After a transaction or loan payment has been saved. */
-  onSaved?: () => void;
+  /** After a transaction, loan payment or trade has been saved, with what the
+   * server answered (its transaction_id or payment_id) when there is one. */
+  onSaved?: (saved?: { transaction_id?: number; payment_id?: number }) => void;
   /** Start from this expense: "Record refund" on the Transactions page. */
   refundOf?: RefundableExpense;
   /** The signed amount of the bank line this starts from. The amount field only
    * holds its size, so the category decides the direction on saving. */
   bankAmount?: number;
-  /** Start as an investment trade on this holding ("Record its first purchase"). */
-  trade?: { account_id: string; holding_id: string };
+  /** Start as an investment trade on this holding ("Record its first purchase");
+   * optionally with its type, shares, price and date (a phone payment). */
+  trade?: {
+    account_id: string;
+    holding_id: string;
+    transaction_type?: "buy" | "sell" | "dividend";
+    quantity?: string;
+    price?: string;
+    transaction_date?: string;
+  };
 }
 
 interface TransactionDialogApi {
@@ -298,8 +308,8 @@ function TransactionDialog({
   // dashboard: every query on screen is refetched, the rest marked stale.
   const refreshAfterSave = () => queryClient.invalidateQueries();
 
-  const afterCreate = () => {
-    options.onSaved?.();
+  const afterCreate = (saved?: { transaction_id?: number; payment_id?: number }) => {
+    options.onSaved?.(saved);
     if (options.closeOnSave) onClose();
     // Stays open for the next one: account, date and tags are kept.
     else resetFormPartial();
@@ -363,9 +373,9 @@ function TransactionDialog({
       }
       return response;
     },
-    onSuccess: () => {
+    onSuccess: (response: any) => {
       toast.success("Transaction created successfully!");
-      afterCreate();
+      afterCreate({ transaction_id: response?.data?.transaction_id });
     },
     onError: (error: any) =>
       toast.error(`Failed to create transaction: ${errorDetail(error)}`),
@@ -413,7 +423,7 @@ function TransactionDialog({
         `Loan payment recorded: ${formatCurrencyUtil(interest, currency)} interest, ` +
           `${formatCurrencyUtil(principal, currency)} capital repaid`,
       );
-      afterCreate();
+      afterCreate({ payment_id: response.data?.payment_id });
     },
     onError: (error: any) =>
       toast.error(`Failed to record the loan payment: ${errorDetail(error)}`),
@@ -1057,6 +1067,7 @@ function TransactionDialog({
               tradeId={editingTransaction?.trade_id}
               preset={options.trade}
               closeOnSave={options.closeOnSave}
+              onSaved={options.onSaved}
             />
           </>
         ) : (
@@ -1715,11 +1726,13 @@ function InvestmentTradeEntry({
   tradeId,
   preset,
   closeOnSave,
+  onSaved,
 }: {
   onClose: () => void;
   tradeId?: number;
-  preset?: { account_id: string; holding_id: string };
+  preset?: AddTransactionOptions["trade"];
   closeOnSave?: boolean;
+  onSaved?: AddTransactionOptions["onSaved"];
 }) {
   const inv = useInvestments();
   const {
@@ -1752,6 +1765,11 @@ function InvestmentTradeEntry({
         ...(holding?.investment_type === "bond"
           ? { transaction_type: "buy", quantity: "1" }
           : {}),
+        // A phone payment's trade: what was read from it.
+        ...(preset.transaction_type ? { transaction_type: preset.transaction_type } : {}),
+        ...(preset.quantity ? { quantity: preset.quantity } : {}),
+        ...(preset.price ? { price: preset.price } : {}),
+        ...(preset.transaction_date ? { transaction_date: preset.transaction_date } : {}),
       }));
     }
     setStarted(true);
@@ -1769,6 +1787,13 @@ function InvestmentTradeEntry({
   useEffect(() => {
     if (updateTransactionMutation.isSuccess) onClose();
   }, [updateTransactionMutation.isSuccess, onClose]);
+  // Saved: told once (a phone payment marks itself done), then closed.
+  const told = useRef(false);
+  useEffect(() => {
+    if (!createTransactionMutation.isSuccess || told.current) return;
+    told.current = true;
+    onSaved?.({ transaction_id: (createTransactionMutation.data as any)?.data?.transaction_id });
+  }, [createTransactionMutation.isSuccess, createTransactionMutation.data, onSaved]);
   useEffect(() => {
     if (closeOnSave && createTransactionMutation.isSuccess) onClose();
   }, [closeOnSave, createTransactionMutation.isSuccess, onClose]);
