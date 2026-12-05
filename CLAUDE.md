@@ -22,7 +22,9 @@ the `slug` in its `config.yaml` (except `traccar-backend`, slug `mylife360_backe
 commands, architecture, release steps and hard-won rules:
 
 - `myfinanceapp/app/CLAUDE.md`: also read `myfinanceapp/DESIGN.md` before any
-  visual change, and `myfinanceapp/COMPARISON.md` for the roadmap.
+  visual change, `myfinanceapp/COMPARISON.md` for the roadmap, and
+  `myfinanceapp/SHOP_LOOKUP.md` for the parked study of a local AI that
+  suggests a category for new shops.
 - `traccar-backend/CLAUDE.md` (user-facing docs are in `traccar-backend/DOCS.md`).
 
 Keep a change inside one add-on's directory unless it really is repo-wide.
