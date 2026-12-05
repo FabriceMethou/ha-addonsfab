@@ -29,6 +29,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const ReconcilePage = lazy(() => import('./pages/ReconcilePage'));
+const PhonePaymentsPage = lazy(() => import('./pages/PhonePaymentsPage'));
 
 // Page loading fallback
 const PageLoader = () => (
@@ -112,6 +113,7 @@ function AppRoutes() {
           <Route path="backup" element={<BackupPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="reconcile" element={<ReconcilePage />} />
+          <Route path="phone-payments" element={<PhonePaymentsPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="security" element={<SecurityPage />} />
           <Route path="settings" element={<SettingsPage />} />

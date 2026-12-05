@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.44.0
+
+**Phone payments: what your phone saw, ready to add**
+- New page **Phone payments** (in the menu under *Daily*, with a counter when something waits). Each Trade Republic or Google Wallet notification your phone collected becomes a **proposal**: the notification as it came, and the line the app suggests
+- **Nothing is added until you approve it**: **Add** when the suggestion is right, **Change** to open the usual *Add transaction* window already filled in, **Skip** when it is not a payment to add
+- What it understands: **card payments** (abroad, the amount actually taken in euros, the foreign amount kept in the note), **transfers sent and received** (to one of your accounts, or a **loan payment**, e.g. the car loan), **savings plans** (a buy, with the shares estimated at the last price for you to check), **Saveback** (income, and the buy it paid for), **dividends**
+- The **same payment** reported by Trade Republic and Google Wallet shows **once**; **"Confirm payment"** messages (security checks, not payments) are left out, under *Dropped*
+- The category comes from your rule for that shop, else from how you usually file it; a shop never seen asks you once
+- **It learns**: the account, the card, where a person's transfers go are remembered for the next ones (and can be forgotten at the bottom of the page)
+- When a line looks **already entered** (same amount, a few days around), it says so, with an **Already entered** button
+- Anything it does not understand is kept as **Not understood**, never lost
+- The 21 notifications already collected are ready for review
+
 ## 2.43.1
 
 **Savings goals: which account the money is on**

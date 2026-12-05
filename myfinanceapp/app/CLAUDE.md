@@ -33,19 +33,14 @@ Come back to these once the current clean-up is finished; ask before starting.
   user's own signal-cli-rest-api on TrueNAS, linked to their own account).
   Still to do, agreed: **everything in our own apps, not through Home
   Assistant or n8n.**
-  - **Wallet payments** (Google Wallet, Samsung Wallet on her phone, Trade
-    Republic). Step 1 is done (2.29.0, phone app 1.2.0): the phone sends the
-    raw notifications, `captured_notifications` keeps them, nothing else.
-    The user wants a few real ones collected **before** step 2 is built.
-    Step 2: read amount, shop and **card** (a person has several cards on
-    Wallet: map each card to an account; unknown card → ask); add a line
-    flagged *To review* (a new flag, not `confirmed`, which means "not in
-    the balance"); a shop never seen stays in a built-in **Uncategorized**
-    (neutral) category until reviewed; per-shop "add automatically"; turn
-    step 1's collected ones into lines; the statement import matches these
-    lines (±5 days). **Reviewing on the phone too** (agreed): the key may
-    then also confirm/categorise To-review lines, nothing more. Phone key
-    write paths are listed in `get_current_user` (`PHONE_CAPTURE_PATH`).
+  - **Wallet payments**: step 1 (2.29.0) collects the phone's raw
+    notifications (`captured_notifications`); **step 2 is built (2.44.0)**
+    for Trade Republic and Google Wallet, see *Phone payments* below. The
+    user chose to **review every line before it is added** at first. Still
+    to do, agreed: per-shop "add automatically" once trusted; reviewing on
+    the phone (the key may then confirm proposals, nothing more; phone key
+    write paths are listed in `get_current_user`, `PHONE_CAPTURE_PATH`);
+    Samsung Wallet once a real notification has been collected.
   - **REWE eBon: on hold** (2026-12-02). The Wallet notifications give the
     amount and shop, and the user wants no item details and never pays cash
     at REWE. If it comes back: the server reads Gmail over IMAP (app password
@@ -215,6 +210,21 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   allocations, and moves (`move_goal_money`, POST /envelopes/{id}/move):
   two entries of kind 'move', each naming the other in `moved_with`,
   edited and deleted as one, shown as one line, never "put aside".
+- **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
+  notification's text into a kind (card, wallet_card, confirm, transfer_out,
+  transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or
+  person, card, security. `phone_payments.py`: `process_new` makes one
+  `phone_proposals` row per notification (confirm → dropped; Trade Republic
+  and Google Wallet reporting the same amount within 10 min → the Wallet one
+  merged), `view` adds the suggestion on reading (pairings in `phone_links`:
+  cash / invest per "<user>|<app>", card last 4, transfer_to / transfer_from
+  / loan_to per person; category by `match_category_rule` then history;
+  security by name; a possible duplicate ±5 days). Nothing is added before
+  review: `backend/api/phone.py` Add writes through the same routes as the
+  add window (transactions, debts, investments) and remembers the choice;
+  Change opens `TransactionDialog` prefilled, then `/done`. Page
+  `PhonePaymentsPage`, menu counter. Wordings in `test_release_2_44_0.py`
+  are the real ones with names changed.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

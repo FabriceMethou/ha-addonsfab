@@ -420,6 +420,18 @@ export const envelopesAPI = {
   getAllocationsByAccount: () => api.get("/api/envelopes/allocations/by-account"),
 };
 
+// Payments read from the phone, for review (2.44.0)
+export const phoneAPI = {
+  getProposals: (status?: string) =>
+    api.get("/api/phone/proposals", { params: status ? { status } : {} }),
+  waiting: () => api.get("/api/phone/proposals/count"),
+  /** add | done | skip | already | reopen */
+  act: (id: number, action: string, body?: Record<string, unknown>) =>
+    api.post(`/api/phone/proposals/${id}/${action}`, body ?? {}),
+  getLinks: () => api.get("/api/phone/links"),
+  forgetLink: (id: number) => api.delete(`/api/phone/links/${id}`),
+};
+
 // Debts API
 export const debtsAPI = {
   getAll: (includeInactive: boolean = false) =>

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -1064,6 +1064,46 @@ class FinanceDatabase:
                     phone_key TEXT NOT NULL,
                     received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE (username, phone_key)
+                )
+            """)
+            # What each collected notification proposes (2.44.0, schema 16):
+            # a line waiting for review, then added, skipped, already entered,
+            # dropped (a security check, not a payment) or merged into another
+            # app's report of the same payment. phone_payments.py.
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS phone_proposals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    notification_id INTEGER NOT NULL UNIQUE
+                        REFERENCES captured_notifications(id) ON DELETE CASCADE,
+                    username TEXT NOT NULL,
+                    package TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'new',
+                    amount REAL,
+                    original TEXT,
+                    payee TEXT,
+                    card TEXT,
+                    last4 TEXT,
+                    security TEXT,
+                    posted_at TIMESTAMP NOT NULL,
+                    merged_into INTEGER REFERENCES phone_proposals(id) ON DELETE SET NULL,
+                    result TEXT,
+                    decided_by TEXT,
+                    decided_at TIMESTAMP
+                )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_phone_proposals_status ON phone_proposals(status)")
+            # What the review taught: a card, a person or an app's account.
+            # what = cash | invest (key "<user>|<app>"), card (last 4 digits),
+            # transfer_to / transfer_from / loan_to (the person's name, lower case).
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS phone_links (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    what TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+                    debt_id INTEGER REFERENCES debts(id) ON DELETE CASCADE,
+                    UNIQUE (what, key)
                 )
             """)
             cursor.execute("""

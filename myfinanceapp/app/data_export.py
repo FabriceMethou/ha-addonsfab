@@ -53,6 +53,8 @@ EXCLUDED: Dict[str, str] = {
     'login_history': 'sign-in history',
     'user_preferences': 'settings, including stored addresses and user names',
     'captured_notifications': 'raw phone notifications (administrators see them in the app)',
+    'phone_proposals': 'what the phone notifications proposed (their text, as above)',
+    'phone_links': 'cards and people paired with accounts from the phone review',
     'notifications': 'alerts, worked out from the data',
     'notification_reads': 'which alerts were read',
 }

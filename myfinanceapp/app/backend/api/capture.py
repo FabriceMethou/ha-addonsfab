@@ -81,6 +81,14 @@ def collect(batch: CapturedBatch, current_user: User = Depends(get_current_user)
             'phone_key': f"{item.key}|{item.posted_at}",
         }):
             stored += 1
+    if stored:
+        # Read at once (2.44.0): the proposals are ready for review.
+        try:
+            import phone_payments
+            phone_payments.process_new(db)
+        except Exception as e:   # never lose what the phone sent
+            import logging
+            logging.getLogger(__name__).warning("Reading phone notifications failed: %s", e)
     return {"stored": stored, "ignored": ignored}
 
 

@@ -25,10 +25,11 @@ import {
   ChevronDown,
   Plus,
   AlertTriangle,
+  Smartphone,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useAppearance } from "../contexts/AppearanceContext";
-import { notificationsAPI } from "../services/api";
+import { notificationsAPI, phoneAPI } from "../services/api";
 import Button from "./shadcn/Button";
 import { Popover, PopoverTrigger, PopoverContent, PopoverClose } from "./shadcn";
 import {
@@ -52,6 +53,7 @@ const NAV_GROUPS: {
       { text: "Dashboard", icon: LayoutDashboard, path: "/" },
       { text: "Transactions", icon: Receipt, path: "/transactions" },
       { text: "Import bank statement", icon: FileSpreadsheet, path: "/reconcile" },
+      { text: "Phone payments", icon: Smartphone, path: "/phone-payments" },
     ],
   },
   {
@@ -250,6 +252,13 @@ function NavContent({
 }) {
   const [foldedGroups, setFoldedGroups] = useState<string[]>(readFoldedGroups);
   const { isNew } = useAppearance();
+  // Phone payments waiting for review: the menu's counter.
+  const { data: phoneData } = useQuery({
+    queryKey: ["phone-waiting"],
+    queryFn: async () => (await phoneAPI.waiting()).data,
+    refetchInterval: 5 * 60 * 1000,
+  });
+  const phoneWaiting: number = phoneData?.waiting ?? 0;
 
   const toggleGroup = (label: string) => {
     setFoldedGroups((prev) => {
@@ -342,6 +351,15 @@ function NavContent({
                         className={`w-5 h-5 flex-shrink-0 ${isActive ? "text-primary" : ""}`}
                       />
                       {!collapsed && <span>{item.text}</span>}
+                      {/* Payments from the phone waiting for review (2.44.0) */}
+                      {item.path === "/phone-payments" && phoneWaiting > 0 && (
+                        <span
+                          className={`${collapsed ? "absolute ml-6 -mt-5" : "ml-auto"} min-w-5 h-5 px-1.5 rounded-full bg-primary text-white text-xs leading-5 text-center`}
+                          aria-label={`${phoneWaiting} to review`}
+                        >
+                          {phoneWaiting}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
