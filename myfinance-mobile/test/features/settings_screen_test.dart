@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/features/settings/settings_screen.dart';
 import 'package:myfinance/ui/theme.dart';
 
-/// 1.5.1: Settings is a page that scrolls. As a bottom sheet it grew taller
+/// 1.5.1: Settings is a page that scrolls (a tab since 1.6.0). As a bottom sheet it grew taller
 /// than the screen and "Check for updates" at its foot could not be reached.
 void main() {
   setUp(() {

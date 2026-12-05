@@ -3,9 +3,18 @@ package com.methou.myfinance.capture
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.content.Context
 import android.util.Log
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import dev.fluttercommunity.workmanager.BackgroundWorker
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Collects the notifications of payment apps (Google Wallet, Samsung Wallet,
@@ -20,6 +29,10 @@ import java.io.File
  * Deliberately does no networking and holds no credentials: it appends one
  * JSON line per notification to a queue file, and the Dart side (which has
  * the access key) sends that file. See lib/bridge/payment_capture.dart.
+ *
+ * Since 1.6.0 each recorded notification also asks for a send a few seconds
+ * later ([SendSoon]), so a payment reaches the server without opening the
+ * app; the 15-minute task stays as the safety net.
  */
 class PaymentNotificationListener : NotificationListenerService() {
 
@@ -45,6 +58,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                 .put("posted_at", sbn.postTime)
                 .put("key", sbn.key)
             files.append(line.toString())
+            SendSoon.request(applicationContext)
         } catch (e: Exception) {
             // Never let one odd notification stop the listener.
             Log.w(TAG, "Could not record a notification", e)
@@ -53,6 +67,43 @@ class PaymentNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "PaymentCapture"
+    }
+}
+
+/**
+ * Asks WorkManager to run the Dart send ([BackgroundWorker], task
+ * `payment-capture-send`, the one `lib/bridge/background_task.dart` handles)
+ * a few seconds from now, once the phone is online.
+ *
+ * The short delay lets the notifications of one payment (Trade Republic and
+ * Google Wallet together) leave in one request. APPEND_OR_REPLACE queues a
+ * send behind one already running, so a line written while a send is under
+ * way is not left for the next 15-minute round; a failed earlier send does
+ * not block the chain (plain APPEND would).
+ */
+object SendSoon {
+    /** Must match kCaptureTask in lib/bridge/background_task.dart. */
+    const val DART_TASK = "payment-capture-send"
+    private const val UNIQUE_NAME = "payment-capture-send-soon"
+    private const val DELAY_SECONDS = 10L
+
+    fun request(context: Context) {
+        try {
+            val work = OneTimeWorkRequestBuilder<BackgroundWorker>()
+                .setInputData(
+                    Data.Builder().putString(BackgroundWorker.DART_TASK_KEY, DART_TASK).build()
+                )
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .setInitialDelay(DELAY_SECONDS, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+        } catch (e: Exception) {
+            // The 15-minute task will send it.
+            Log.w("PaymentCapture", "Could not ask for a send", e)
+        }
     }
 }
 

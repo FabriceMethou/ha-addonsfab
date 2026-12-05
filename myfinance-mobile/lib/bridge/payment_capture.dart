@@ -120,7 +120,12 @@ class PaymentCapture {
             await api.send(items.sublist(i, (i + _batch).clamp(0, items.length)));
           }
           sent += items.length;
-          await sending.delete();
+          try {
+            await sending.delete();
+          } on FileSystemException {
+            // Another send (app start, the listener's send-soon) got there
+            // first; the server keeps each notification once.
+          }
         }
         final status = CaptureStatus(at: DateTime.now(), ok: true, sent: sent);
         await _writeStatus(status);

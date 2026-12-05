@@ -14,16 +14,11 @@ import 'widget_style_tile.dart';
 /// which owns the data. This holds only what is a property of *this device*,
 /// including whether it sends its payment notifications.
 ///
-/// A page of its own since 1.5.1, scrollable: as a bottom sheet it grew taller
-/// than the screen once the widget's look was added, and "Check for updates"
-/// at its foot could no longer be reached.
+/// The last tab of the bottom bar since 1.6.0 (a page behind a gear on Home
+/// and Budgets in 1.5.1, a bottom sheet before). It scrolls: as a sheet it
+/// grew taller than the screen and "Check for updates" could not be reached.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
-
-  /// Opens the page; reachable from Home and Budgets.
-  static Future<void> show(BuildContext context) => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,10 +107,8 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: const Text(
                 'Disconnects this phone (its access key is revoked). '
                 'Keeps the server address for next time.'),
-            onTap: () {
-              Navigator.of(context).pop();
-              ref.read(sessionProvider.notifier).signOut();
-            },
+            // A tab, not a pushed page: nothing to close first.
+            onTap: () => ref.read(sessionProvider.notifier).signOut(),
           ),
         ],
       ),

@@ -6,11 +6,13 @@ import '../accounts/accounts_screen.dart';
 import '../budgets/budgets_screen.dart';
 import '../home/home_screen.dart';
 import '../reports/reports_screen.dart';
+import '../settings/settings_screen.dart';
 import '../transactions/transactions_screen.dart';
 import '../update/update_prompt.dart';
 
-/// The five destinations, behind one bottom bar. Home first (1.3.0): the
+/// The six destinations, behind one bottom bar. Home first (1.3.0): the
 /// answer to "how are we doing this month"; the old Overview opens from it.
+/// Settings last (1.6.0), a tab of its own rather than behind a gear.
 ///
 /// Built on an IndexedStack rather than swapping widgets, so each screen keeps
 /// its scroll position and its loaded data while you move between them. On a
@@ -50,6 +52,7 @@ class _HomeShellState extends State<HomeShell> {
           BudgetsScreen(),
           ReportsScreen(),
           AccountsScreen(),
+          SettingsScreen(),
         ],
       ),
       bottomNavigationBar: ClipRect(
@@ -83,6 +86,11 @@ class _HomeShellState extends State<HomeShell> {
                 icon: Icon(Icons.account_balance_outlined),
                 selectedIcon: Icon(Icons.account_balance),
                 label: 'Accounts',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(Icons.settings),
+                label: 'Settings',
               ),
             ],
           ),

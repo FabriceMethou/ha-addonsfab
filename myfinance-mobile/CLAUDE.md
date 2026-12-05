@@ -43,6 +43,11 @@ NotificationListenerService that only appends JSON lines to a private file
 (`capture/queue.jsonl`), never networks and holds no key.
 `lib/bridge/payment_capture.dart` sends the file (renaming it first) at start,
 from Settings, and from a 15-minute WorkManager task while the switch is on.
+Since 1.6.0 the listener also asks WorkManager for a send 10 s after each
+notification (`SendSoon` in the listener: a one-off `BackgroundWorker` with the
+Dart task `payment-capture-send`, unique, APPEND_OR_REPLACE), so payments
+arrive without opening the app. It still holds no key: the send runs in Dart.
+The task name is written in both files; keep them equal.
 The list of apps comes from the server (`/api/capture/apps`).
 
 **Updates come from the user's server, not a store.** The website uploads an
@@ -100,8 +105,10 @@ budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
 (`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
 yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
 
-**Settings is a page (1.5.1)**, `features/settings/settings_screen.dart`,
-opened by the gear on Home and Budgets, and it scrolls. It used to be a
+**Settings is a tab (1.6.0)**, the last of the bottom bar,
+`features/settings/settings_screen.dart`, and it scrolls (1.5.1 opened it from
+a gear on Home and Budgets; the user wanted it standalone). Being a tab, it
+must never `Navigator.pop()` (Sign out used to). It used to be a
 bottom sheet that grew taller than the screen, hiding "Check for updates";
 `test/features/settings_screen_test.dart` keeps every row reachable on a
 360 × 640 phone. Add new settings as rows there, never a sheet.

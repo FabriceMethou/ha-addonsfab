@@ -81,7 +81,11 @@ class _PaymentCaptureTileState extends State<PaymentCaptureTile>
       return 'Android has not given MyFinance access to notifications yet. '
           'Tap "Allow" and turn MyFinance on.';
     }
-    final parts = <String>['On. $_pending waiting to be sent.'];
+    final parts = <String>[
+      _pending == 0
+          ? 'On. Each payment is sent by itself a few seconds after it shows.'
+          : 'On. $_pending waiting, sent by itself once the phone is online.',
+    ];
     final s = _status;
     if (s != null) {
       final when = DateFormat.MMMd().add_Hm().format(s.at);
