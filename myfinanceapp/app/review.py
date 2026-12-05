@@ -25,6 +25,7 @@ import pandas as pd
 from dateutil.relativedelta import relativedelta
 
 import portfolio
+import savings_goals
 from predictions import SpendingPredictor
 from utils import income_and_expense
 
@@ -389,12 +390,21 @@ def _savings_goals(db, start: str, end: str, owner_id=None, rates=None,
             amount = amount or 0.0
             return round(rates.convert(amount, source, currency) if rates else amount, 2)
 
-        added = put_in.get(envelope['id'], 0.0) or 0.0
+        invest = envelope.get('kind') == 'invest'
+        if invest:
+            # A monthly investment (2.45.0): its account's buys in the period
+            # (`end` is included), and what the account is worth today.
+            next_day = (date.fromisoformat(end[:10]) + timedelta(days=1)).isoformat()
+            added = savings_goals.invested_on(db, envelope.get('account_id'), start, next_day)
+            saved = savings_goals.account_value(db, envelope.get('account_id'))
+        else:
+            added = put_in.get(envelope['id'], 0.0) or 0.0
+            saved = envelope.get('current_amount') or 0.0
         if not envelope.get('is_active') and not added:
             continue
-        target = envelope.get('target_amount') or 0.0
-        saved = envelope.get('current_amount') or 0.0
+        target = 0.0 if invest else (envelope.get('target_amount') or 0.0)
         goals.append({
+            'kind': 'invest' if invest else 'save',
             'name': envelope['name'],
             'put_in': show(added),
             'saved': show(saved),

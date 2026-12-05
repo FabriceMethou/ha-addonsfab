@@ -612,7 +612,11 @@ function TransactionDialog({
   const sourceAccount = accountsData?.find(
     (a: any) => a.id === parseInt(formData.account_id || "0"),
   );
-  const activeGoals = (goalsData || []).filter((g: any) => g.is_active);
+  // A monthly investment (2.45.0) follows its account's purchases: nothing is
+  // put aside for it or paid from it.
+  const activeGoals = (goalsData || []).filter(
+    (g: any) => g.is_active && g.kind !== "invest",
+  );
   const goal =
     mode === "goal"
       ? activeGoals.find((g: any) => String(g.id) === formData.subtype_id)

@@ -25,7 +25,8 @@ db = lazy_db   # built on first use; see backend/deps.py
 
 class EnvelopeCreate(BaseModel):
     name: str
-    target_amount: float
+    #: 0: no target, the goal keeps going at its monthly amount (2.45.0).
+    target_amount: float = 0.0
     #: What is already saved: becomes the goal's first entry, "Starting amount".
     current_amount: float = 0.0
     deadline: Optional[str] = None
@@ -41,6 +42,10 @@ class EnvelopeCreate(BaseModel):
     reminder: bool = False
     day: int = 1
     account_id: Optional[int] = None
+    # 2.45.0: 'save' or 'invest' (a monthly investment on account_id), and
+    # the yearly growth (%) the projection assumes.
+    kind: str = 'save'
+    expected_return: Optional[float] = None
 
 
 class EnvelopeUpdate(BaseModel):
@@ -58,6 +63,8 @@ class EnvelopeUpdate(BaseModel):
     reminder: Optional[bool] = None
     day: Optional[int] = None
     account_id: Optional[int] = None
+    kind: Optional[str] = None
+    expected_return: Optional[float] = None
 
 
 class EnvelopeTransaction(BaseModel):
@@ -104,6 +111,15 @@ def get_envelopes(
         logger.warning("Savings goal check failed: %s", e)
     envelopes = db.get_envelopes(include_inactive=include_inactive)
     return {"envelopes": savings_goals.with_plans(db, envelopes)}
+
+
+@router.get("/projection")
+def get_projection(years: int = 20, current_user: User = Depends(get_current_user)):
+    """What the goals that keep going could be worth year by year
+    (savings_goals.projection)."""
+    if not 1 <= years <= 40:
+        raise HTTPException(status_code=400, detail="Choose between 1 and 40 years")
+    return savings_goals.projection(db, years)
 
 
 @router.post("/")

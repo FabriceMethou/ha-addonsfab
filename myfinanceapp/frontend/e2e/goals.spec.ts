@@ -52,3 +52,46 @@ test("the savings goals page says what each month asks", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "E2E Car" })).toBeVisible();
   await expect(page.getByText(/still to put aside this month/).first()).toBeVisible();
 });
+
+// 2.45.0: a monthly investment, a goal with no amount to reach, and the
+// estimate in 20 years.
+
+/** The input of a labelled form field (its label is not tied to it). */
+const inputOf = (dialog: any, label: string) =>
+  dialog
+    .locator("div")
+    .filter({ has: dialog.page().locator("> label", { hasText: label }) })
+    .locator("input")
+    .last();
+test("a monthly investment, made from the goal window, with its estimate", async ({ page }) => {
+  await signIn(page, "/envelopes");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "New goal" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /Invest each month/ }).click();
+  await dialog.getByPlaceholder("e.g. World fund every month").fill("E2E World fund");
+  await pick(dialog, "Investment account", "E2E Broker");
+  await inputOf(dialog, "Amount to invest each month").fill("300");
+  await dialog.getByRole("button", { name: "Create the goal" }).click();
+
+  await expect(page.getByRole("heading", { name: "E2E World fund" })).toBeVisible();
+  await expect(page.getByText(/still\s+to invest this month/).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In 20 years" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /What it could be worth each year/ })).toBeVisible();
+
+  // Its purchases are entered in the add window, as an investment trade.
+  await page.getByRole("button", { name: "Add a purchase" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a goal with no amount to reach keeps going", async ({ page }) => {
+  await signIn(page, "/envelopes");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "New goal" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("e.g. Summer holidays, New car").fill("E2E Cushion");
+  await expect(dialog.getByRole("button", { name: "Create the goal" })).toBeDisabled();
+  await inputOf(dialog, "Amount to put aside each month").fill("50");
+  await dialog.getByRole("button", { name: "Create the goal" }).click();
+  await expect(page.getByText("keeps going, no amount to reach")).toBeVisible();
+});

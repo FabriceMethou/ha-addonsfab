@@ -965,7 +965,7 @@ export default function ReviewReport({
                 <div className="flex justify-between gap-3">
                   <span className="text-sm text-foreground">{goal.name}</span>
                   <span className="text-sm tabular-nums text-foreground">
-                    {money(goal.saved)}
+                    {money(goal.kind === "invest" ? goal.put_in : goal.saved)}
                     {goal.target > 0 && (
                       <span className="text-foreground-muted">
                         {" "}
@@ -983,9 +983,13 @@ export default function ReviewReport({
                   />
                 )}
                 <p className="text-xs text-foreground-muted mt-1">
-                  {goal.put_in > 0
-                    ? `${money(goal.put_in)} put aside in this period`
-                    : "Nothing put aside in this period"}
+                  {goal.kind === "invest"
+                    ? goal.put_in > 0
+                      ? `${money(goal.put_in)} invested in this period · worth ${money(goal.saved)} today`
+                      : `Nothing invested in this period · worth ${money(goal.saved)} today`
+                    : goal.put_in > 0
+                      ? `${money(goal.put_in)} put aside in this period`
+                      : "Nothing put aside in this period"}
                   {goal.deadline &&
                     ` · for ${format(new Date(goal.deadline), "d MMMM yyyy")}`}
                 </p>

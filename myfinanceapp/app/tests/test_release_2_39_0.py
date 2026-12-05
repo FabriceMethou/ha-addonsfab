@@ -217,7 +217,7 @@ def test_savings_goals_put_in_during_the_period(api, household):
     db.add_envelope_transaction({"envelope_id": goal, "transaction_date": "2026-02-01",
                                  "amount": 100.0, "account_id": household["mine"]})
     goals = get_review(api, year=2025)["savings_goals"]
-    assert goals == [{"name": "Holidays", "put_in": 300.0, "saved": 400.0, "target": 2000.0,
+    assert goals == [{"kind": "save", "name": "Holidays", "put_in": 300.0, "saved": 400.0, "target": 2000.0,
                       "percent": 20.0, "deadline": None}]
 
 

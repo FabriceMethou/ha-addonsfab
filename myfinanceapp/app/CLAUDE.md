@@ -210,6 +210,24 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   allocations, and moves (`move_goal_money`, POST /envelopes/{id}/move):
   two entries of kind 'move', each naming the other in `moved_with`,
   edited and deleted as one, shown as one line, never "put aside".
+  2.45.0 (schema 17): `envelopes.kind` ('save' | 'invest') and
+  `expected_return` (yearly %). A 'save' goal with `target_amount` 0 has no
+  target: it needs a monthly amount, a date changes nothing, it is never
+  reached, and its auto put-aside adds the whole month. An 'invest' goal
+  (monthly investment) needs `monthly_amount` and an investment
+  `account_id`, whose currency it takes; no target, date or auto put-aside;
+  it has **no entries** (`add_envelope_transaction` refuses them, so it
+  never counts in allocations). `goal_plan` dispatches: `invest_plan` from
+  `invested_on(account, start, end)` (buys with fees and tax, or transfers
+  into a holdingless account: the same money as Monthly Invested),
+  `account_value` and `has_holdings`. `check()` only reminds it. The kind
+  never changes after creation. `projection(db, years)` (GET
+  /envelopes/projection): invest goals and no-target goals grow monthly at
+  their `expected_return` from today's value (account value / saved
+  amount), in their currency; `total` at today's rates. UI:
+  `GoalProjection` (Review's chart colours), the kind choice in the goal
+  window; the add window's goal pickers leave invest goals out.
+  `test_release_2_45_0.py`, `e2e/goals.spec.ts`.
 - **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
   notification's text into a kind (card, wallet_card, confirm, transfer_out,
   transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -879,6 +879,13 @@ class FinanceDatabase:
                 ('reminder', "INTEGER NOT NULL DEFAULT 0"),
                 ('day', "INTEGER NOT NULL DEFAULT 1"),
                 ('account_id', "INTEGER REFERENCES accounts(id) ON DELETE SET NULL"),
+                # 2.45.0 (schema 17): 'save' earmarks money on an account;
+                # 'invest' follows the buys on one investment account
+                # (`account_id`) against `monthly_amount`, with no entries.
+                # `expected_return`: a yearly % for the projection.
+                # A target_amount of 0 means "no target, keep going".
+                ('kind', "TEXT NOT NULL DEFAULT 'save'"),
+                ('expected_return', "REAL"),
             ):
                 if column not in goal_columns:
                     cursor.execute(f"ALTER TABLE envelopes ADD COLUMN {column} {definition}")
@@ -5041,16 +5048,48 @@ class FinanceDatabase:
     #: it is the sum of the goal's entries, kept by triggers (2.42.0).
     _GOAL_COLUMNS = ('name', 'description', 'target_amount', 'deadline', 'color',
                      'is_active', 'tags', 'owner_id', 'currency', 'monthly_amount',
-                     'auto_put_aside', 'reminder', 'day', 'account_id')
+                     'auto_put_aside', 'reminder', 'day', 'account_id', 'kind',
+                     'expected_return')
+
+    _INVEST_GOAL_NO_ENTRY = ("A monthly investment follows the purchases on its account: "
+                             "add a purchase instead")
 
     def _check_goal_settings(self, cursor, data: Dict[str, Any]) -> None:
-        """Refuse settings the goal could not work with."""
-        if 'target_amount' in data and not (data['target_amount'] or 0) > 0:
-            raise ValueError("Enter the amount you want to save")
+        """Refuse settings the goal could not work with. `data` is the whole
+        goal as it will be saved."""
+        kind = data.get('kind') or 'save'
+        if kind not in ('save', 'invest'):
+            raise ValueError("Unknown kind of goal")
+        target = data.get('target_amount') or 0
+        if target < 0:
+            raise ValueError("The amount to save cannot be negative")
         if data.get('day') is not None and not 1 <= int(data['day']) <= 28:
             raise ValueError("Choose a day between 1 and 28")
         if data.get('monthly_amount') is not None and data['monthly_amount'] <= 0:
             raise ValueError("The monthly amount must be more than 0")
+        if data.get('expected_return') is not None and not -50 <= data['expected_return'] <= 50:
+            raise ValueError("The yearly growth must be between -50 % and 50 %")
+        if kind == 'invest':
+            # It follows the buys on one investment account, against a
+            # monthly amount: nothing to reach, nothing to put aside by hand.
+            if not data.get('monthly_amount'):
+                raise ValueError("Enter how much you want to invest each month")
+            if not data.get('account_id'):
+                raise ValueError("Choose the investment account")
+            account = cursor.execute("SELECT account_type FROM accounts WHERE id = ?",
+                                     (data['account_id'],)).fetchone()
+            if not account or account['account_type'] != 'investment':
+                raise ValueError("Choose an investment account")
+            if target or data.get('deadline') or data.get('auto_put_aside'):
+                raise ValueError("A monthly investment has no amount to reach, date "
+                                 "or automatic put-aside")
+            return
+        # No target: a goal that keeps going, at its monthly amount.
+        if not target and not data.get('monthly_amount'):
+            raise ValueError("Enter the amount you want to save, or how much to put "
+                             "aside each month")
+        if not target and data.get('deadline') and not data.get('monthly_amount'):
+            raise ValueError("With a date, enter the amount you want to save")
         if data.get('auto_put_aside') and not data.get('account_id'):
             raise ValueError("Choose the account the money is put aside on")
 
@@ -5084,7 +5123,17 @@ class FinanceDatabase:
         start = round(float(envelope_data.get('current_amount') or 0), 2)
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
-            self._check_goal_settings(cursor, {'target_amount': data.get('target_amount'), **data})
+            data['target_amount'] = round(float(data.get('target_amount') or 0), 2)
+            if data.get('kind') == 'invest' and data.get('account_id'):
+                # Its amounts are those of the account it follows.
+                row = cursor.execute("SELECT currency FROM accounts WHERE id = ?",
+                                     (data['account_id'],)).fetchone()
+                if row:
+                    data['currency'] = row['currency']
+                if start:
+                    raise ValueError("A monthly investment follows your purchases: "
+                                     "it has no starting amount")
+            self._check_goal_settings(cursor, data)
             self._check_goal_account(cursor, 0, data.get('account_id'), data['currency'])
             columns = ', '.join(data)
             cursor.execute(f"INSERT INTO envelopes ({columns}) VALUES ({', '.join('?' * len(data))})",
@@ -5110,9 +5159,18 @@ class FinanceDatabase:
                                      (envelope_id,)).fetchone()
             if not current:
                 return False
+            if 'kind' in updates and (updates['kind'] or 'save') != (current['kind'] or 'save'):
+                raise ValueError("A goal cannot change kind: create a new goal instead")
+            if 'target_amount' in updates:
+                updates['target_amount'] = round(float(updates['target_amount'] or 0), 2)
+            if (current['kind'] == 'invest' and updates.get('account_id')
+                    and updates['account_id'] != current['account_id']):
+                row = cursor.execute("SELECT currency FROM accounts WHERE id = ?",
+                                     (updates['account_id'],)).fetchone()
+                if row:
+                    updates['currency'] = row['currency']
             merged = {**dict(current), **updates}
-            self._check_goal_settings(cursor, {k: merged.get(k) for k in (
-                'target_amount', 'day', 'monthly_amount', 'auto_put_aside', 'account_id')})
+            self._check_goal_settings(cursor, merged)
             if 'currency' in updates and updates['currency'] != current['currency']:
                 used = cursor.execute("""SELECT COUNT(*) FROM envelope_transactions
                                           WHERE envelope_id = ? AND account_id IS NOT NULL""",
@@ -5170,9 +5228,12 @@ class FinanceDatabase:
         data = envelope_transaction_data
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
-            if not cursor.execute("SELECT 1 FROM envelopes WHERE id = ?",
-                                  (data['envelope_id'],)).fetchone():
+            goal = cursor.execute("SELECT kind FROM envelopes WHERE id = ?",
+                                  (data['envelope_id'],)).fetchone()
+            if not goal:
                 raise ValueError("Savings goal not found")
+            if goal['kind'] == 'invest':
+                raise ValueError(self._INVEST_GOAL_NO_ENTRY)
             if not round(float(data.get('amount') or 0), 2):
                 raise ValueError("Enter an amount")
             self._check_goal_account(cursor, data['envelope_id'], data.get('account_id'))

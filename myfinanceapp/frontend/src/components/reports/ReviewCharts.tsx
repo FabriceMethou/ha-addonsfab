@@ -82,7 +82,7 @@ function monthTick(month: string, first: boolean) {
 }
 
 /** "€12k": an axis label, short. */
-function shortMoney(value: number, currency: string) {
+export function shortMoney(value: number, currency: string) {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency,
@@ -91,7 +91,7 @@ function shortMoney(value: number, currency: string) {
   }).format(value);
 }
 
-function TooltipBox({
+export function TooltipBox({
   title,
   rows,
 }: {
@@ -122,7 +122,7 @@ function TooltipBox({
   );
 }
 
-const axisProps = (colors: Colors) => ({
+export const axisProps = (colors: Colors) => ({
   stroke: colors.grid,
   tick: { fill: colors.muted, fontSize: 12 },
   tickLine: false,

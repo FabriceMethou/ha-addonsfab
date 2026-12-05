@@ -418,6 +418,9 @@ export const envelopesAPI = {
     api.post(`/api/envelopes/${goalId}/move`, data),
   /** Per account: its balance, what goals have set aside, what is free. */
   getAllocationsByAccount: () => api.get("/api/envelopes/allocations/by-account"),
+  /** What the goals that keep going could be worth, year by year (2.45.0). */
+  getProjection: (years: number = 20) =>
+    api.get(`/api/envelopes/projection?years=${years}`),
 };
 
 // Payments read from the phone, for review (2.44.0)

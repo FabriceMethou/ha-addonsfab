@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.45.0
+
+**Savings goals: keep going, invest each month, and 20 years ahead**
+- **A goal with no amount to reach**: leave *Amount to save* empty and say how much to put aside each month (a safety cushion, money for the children). It keeps going: no end, never "reached". *Put it aside automatically* adds the whole month's amount
+- **Invest each month**: when you make a new goal, choose **Invest each month**, then the investment account and the amount (*€300 into the world fund*). The goal follows the **purchases** on that account: *€300 still to invest this month*, then *This month's €300 is invested*. Its card says what the account is **worth today** and how much went in since the goal began
+  - **Add a purchase** on the goal opens the usual *Add transaction* window, ready for a purchase on that account (for a gold account: a transfer into it)
+  - A **reminder** under the bell (and on Signal) on the day you choose, when the month's amount is not invested yet
+  - Nothing is put aside or taken out by hand: the purchases are what count. It is not offered in *Put aside for a goal* or *Paid from a savings goal*
+- **In 20 years**: a new card under the goals shows what your monthly investments and the goals with no amount to reach **could be worth**, year by year, next to what they hold today plus what you put in. Each goal has an **Expected growth per year** (the pencil): a guess, not a promise; 5 % is suggested for an investment, none for savings. The table gives each goal in 5, 10 and 20 years. Goals with an amount to reach stop there, so they are not in it
+- **Reports › Review** shows a monthly investment with what was invested in the period and what it is worth today
+- The top of the page says what is still to invest this month, next to what is still to put aside
+
 ## 2.44.1
 
 **Phone payments: fixed, and simpler to review**
