@@ -43,6 +43,13 @@
     "status": "online",
     "last_update": "2026-09-27T18:00:00+00:00"
   },
+  "note": {
+    "type": "note",
+    "device_id": 7,
+    "from_name": "Alice",
+    "text": "Charge your phone",
+    "created_at": "2026-09-27T18:00:00+00:00"
+  },
   "history_updated": {
     "type": "history_updated",
     "device_id": 7,

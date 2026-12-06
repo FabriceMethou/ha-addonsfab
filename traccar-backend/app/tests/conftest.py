@@ -67,6 +67,8 @@ async def _fresh_db():
     crash_events_limiter.reset()
     from app import status_requests
     status_requests.clear()
+    from app.routers import notes
+    notes.clear()
     geocode_router.geocode_limiter.reset()
     geocode_router.clear_cache()
 

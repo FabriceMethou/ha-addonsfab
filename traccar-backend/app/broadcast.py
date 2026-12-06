@@ -59,12 +59,16 @@ class BroadcastBus:
                 if sub.visible is None or subject_device_id in sub.visible:
                     _offer(sub.queue, payload)
 
-    async def publish_to(self, message: dict, recipients: set[int] | None = None) -> None:
+    async def publish_to(self, message: dict, recipients: set[int] | None = None) -> int:
+        """Returns how many live connections received it."""
         payload = json.dumps(message)
+        sent = 0
         async with self._lock:
             for sub in self._subs:
                 if recipients is None or sub.device_id in recipients:
                     _offer(sub.queue, payload)
+                    sent += 1
+        return sent
 
     async def refresh_visibility(
         self, resolve: Callable[[str], Awaitable[set[int]]]

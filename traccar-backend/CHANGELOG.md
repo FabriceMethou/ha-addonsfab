@@ -29,6 +29,11 @@
 - "Locate now" asks one person's phone, and watching someone's page keeps
   their phone reporting every few seconds (for 10 minutes at most, and not
   when their battery is low or on Battery Saver).
+- Quick notes: one tap sends "Call me when you can", "Charge your phone"…
+  to one person only. A phone offline gets it when it reconnects (within
+  half an hour); notes are not kept.
+- The family list says since when someone is at a place ("At Home since
+  15:10").
 
 ## 1.2.10
 

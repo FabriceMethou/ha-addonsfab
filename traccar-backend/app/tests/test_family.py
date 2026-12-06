@@ -51,6 +51,7 @@ async def test_family_merged_result(client):
     assert entry["is_me"] is True
     assert entry["sharing"] == "active"
     assert entry["issues"] == []
+    assert entry["place_since"] == {}
     assert entry["latitude"] == 50.123
     assert entry["longitude"] == 8.456
     assert entry["battery_level"] == 85.0

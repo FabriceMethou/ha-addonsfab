@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from app import engine
 from app.auth import require_session
 from app.authz import visible_device_ids
-from app.database import list_device_states, list_sessions, load_status
+from app.database import get_presence, list_device_states, list_sessions, load_status
 from app.errors import http_error_from_traccar
 from app.traccar import TraccarError, traccar
 
@@ -49,6 +49,9 @@ async def get_family(session: dict = Depends(require_session)) -> list[dict[str,
             "sharing": state.get("sharing", "active"),
             "app_version": load_status(state.get("status_json")).get("app_version"),
             "issues": engine.device_issues(load_status(state.get("status_json"))),
+            # M3: "At Home since 15:10": when they arrived at each place they are in.
+            "place_since": {str(pid): row["since"] for pid, row in (await get_presence(did)).items()
+                            if row["inside"]},
             "status": device.get("status"),
             "last_update": device.get("lastUpdate"),
             "latitude": pos["latitude"] if pos else None,

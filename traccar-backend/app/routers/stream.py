@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sse_starlette.sse import EventSourceResponse
 
 from app import engine, status_requests
+from app.routers import notes
 from app.auth import require_session
 from app.authz import visible_device_ids
 from app.broadcast import bus
@@ -159,6 +160,8 @@ async def stream(
     if status_requests.take(device_id):
         # Asked while this phone's connection was down: ask again now.
         await bus.publish_to({"type": "status_request"}, {device_id})
+    for note in notes.take_waiting(device_id):  # P3: sent while it was offline
+        await bus.publish_to(note, {device_id})
     return EventSourceResponse(
         _client_generator(request, sub),
         headers={"X-Accel-Buffering": "no"},

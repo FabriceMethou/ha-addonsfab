@@ -387,3 +387,29 @@ async def test_settings_that_make_a_dot_late_reach_the_circle(client, tokens):
     status = next(m for m in _drain(bob) if m["type"] == "member_status")
     assert status["sharing"] == "active"
     assert status["issues"] == ["power_save", "battery_optimized"]
+
+
+async def test_a_quick_note_reaches_only_its_person(client, tokens):
+    """P3."""
+    await seed_session(device_unique_id="ml360-carol", traccar_device_id=3)
+    alice = await bus.subscribe(device_id=1, visible={1, 2})
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    resp = await client.post("/notes", headers=auth(tokens["alice"]),
+                             json={"device_id": 2, "text": "Charge your phone"})
+    assert resp.status_code == 204
+    [note] = _drain(bob)
+    assert (note["type"], note["device_id"], note["from_name"], note["text"]) == \
+        ("note", 1, "Alice", "Charge your phone")
+    assert _drain(alice) == []
+    # Nobody outside the circles, and not to oneself.
+    assert (await client.post("/notes", headers=auth(tokens["alice"]),
+                              json={"device_id": 3, "text": "hi"})).status_code == 404
+    assert (await client.post("/notes", headers=auth(tokens["alice"]),
+                              json={"device_id": 1, "text": "hi"})).status_code == 404
+
+
+async def test_a_note_to_an_offline_phone_waits_for_its_connection(client, tokens):
+    from app.routers import notes
+    await client.post("/notes", headers=auth(tokens["alice"]), json={"device_id": 2, "text": "Call me"})
+    assert [n["text"] for n in notes.take_waiting(2)] == ["Call me"]
+    assert notes.take_waiting(2) == []
