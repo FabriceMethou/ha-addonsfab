@@ -185,6 +185,22 @@ CREATE TABLE IF NOT EXISTS traccar_outbox (
 );
 """
 
+# Drives the server saw, by the rules in engine._drive (D3): for the
+# end-of-drive alert and the weekly summary.
+CREATE_DRIVES = """
+CREATE TABLE IF NOT EXISTS drives (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id   INTEGER NOT NULL,
+    started_at  TEXT NOT NULL,
+    ended_at    TEXT NOT NULL,
+    distance_m  REAL NOT NULL,
+    max_kmh     REAL NOT NULL,
+    hard_brakes INTEGER NOT NULL DEFAULT 0,
+    rapid_accels INTEGER NOT NULL DEFAULT 0,
+    speeding    INTEGER NOT NULL DEFAULT 0
+);
+"""
+
 CREATE_DRIVING_EVENTS = """
 CREATE TABLE IF NOT EXISTS driving_events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -288,6 +304,7 @@ async def init_db() -> None:
             CREATE_PLACE_PRESENCE,
             CREATE_ALERTS,
             CREATE_DRIVING_EVENTS,
+            CREATE_DRIVES,
             CREATE_TRACCAR_OUTBOX,
             CREATE_ENROLMENT_CODES,
             CREATE_CRASH_EVENTS,
@@ -307,6 +324,12 @@ async def init_db() -> None:
         # The phone's own id for an SOS, so a retry never raises it twice (S2).
         if "request_id" not in await _columns(db, "alerts"):
             await db.execute("ALTER TABLE alerts ADD COLUMN request_id TEXT")
+        # The drive in progress (D3).
+        state_columns = await _columns(db, "device_state")
+        for column, kind in (("drive_started_at", "TEXT"), ("drive_distance_m", "REAL"),
+                             ("drive_max_kmh", "REAL"), ("drive_last_fast_at", "TEXT")):
+            if column not in state_columns:
+                await db.execute(f"ALTER TABLE device_state ADD COLUMN {column} {kind}")
 
         # Tokens stored before 1.2.4 are in clear (UUIDs, 36 characters):
         # replace each with its hash. Phones keep working unchanged.
@@ -823,6 +846,7 @@ async def prune_alerts(older_than: datetime) -> None:
     async with _connect() as db:
         await db.execute("DELETE FROM alerts WHERE created_at < ?", (iso(older_than),))
         await db.execute("DELETE FROM driving_events WHERE event_time < ?", (iso(older_than),))
+        await db.execute("DELETE FROM drives WHERE ended_at < ?", (iso(older_than),))
         await db.execute("DELETE FROM crash_events WHERE created_at < ?", (iso(older_than),))
         await db.execute(
             "DELETE FROM enrolment_codes WHERE expires_at < ? AND used_at IS NULL", (iso(older_than),)
@@ -839,6 +863,26 @@ async def insert_driving_event(event: dict) -> None:
             tuple(event.get(f) for f in fields),
         )
         await db.commit()
+
+
+async def insert_drive(drive: dict) -> None:
+    fields = ["device_id", "started_at", "ended_at", "distance_m", "max_kmh",
+              "hard_brakes", "rapid_accels", "speeding"]
+    async with _connect() as db:
+        await db.execute(
+            f"INSERT INTO drives ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",
+            tuple(drive.get(f) for f in fields),
+        )
+        await db.commit()
+
+
+async def list_drives(since: datetime) -> list[dict]:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT * FROM drives WHERE ended_at >= ? ORDER BY started_at", (iso(since),)
+        ) as cur:
+            return [dict(row) async for row in cur]
 
 
 async def last_driving_event(device_id: int, kind: str) -> dict | None:

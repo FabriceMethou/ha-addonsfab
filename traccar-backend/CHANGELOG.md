@@ -15,6 +15,13 @@
 - After a crash, the family hears what the person answered: "had a crash
   but is OK" (a notice, not an alarm) or "has been in a crash and asked for
   help". A silent SOS asks the family to text rather than call.
+- Drives: the server now follows each drive (starts at 24 km/h, ends after
+  6 minutes slower than 16 km/h; moving the car a few metres doesn't
+  count). After each one, an alert "Alice finished a drive: 23 km in 25 min
+  · top speed 128 km/h · a smooth drive"; on Sunday evening, each driver's
+  week. Both are off on the phones until someone switches them on in
+  Settings → Notifications.
+- Sudden accelerations are counted next to hard braking and speeding.
 
 ## 1.2.10
 

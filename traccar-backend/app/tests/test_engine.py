@@ -255,3 +255,76 @@ def test_a_plane_reporting_its_speed_is_not_a_jump():
     state = {"last_fix_time": engine.iso(T0), "last_latitude": 48.0, "last_longitude": 2.0}
     plane = pos(60, lat=48.2, accuracy=500.0, speed_kmh=800.0)
     assert engine.is_implausible_jump(state, plane) is False
+
+
+# ---------------------------------------------------------------------------
+# D2, D3, A3, D4: drives
+# ---------------------------------------------------------------------------
+
+@respx.mock
+async def test_rapid_acceleration_is_recorded(family):
+    _mock_places()
+    await engine.process(1, pos(0, speed_kmh=10.0))
+    await engine.process(1, pos(5, speed_kmh=75.0))    # +65 km/h in 5 s: 3.6 m/s²
+    await engine.process(1, pos(10, speed_kmh=90.0))   # +15 km/h in 5 s: ordinary
+    events = await list_driving_events(1, T0 - timedelta(hours=1))
+    assert [e["kind"] for e in events] == ["rapid_accel"]
+
+
+def _drive_fixes(start: int, minutes: int, kmh: float = 60.0) -> list[dict]:
+    """A fix every 30 s heading north at ``kmh``, then 7 minutes parked."""
+    step_deg = kmh / 3.6 * 30 / 111_320
+    fixes = [pos(start + i * 30, lat=48.0 + i * step_deg, speed_kmh=kmh) for i in range(minutes * 2 + 1)]
+    end_lat = fixes[-1]["latitude"]
+    fixes += [pos(start + minutes * 60 + j * 60, lat=end_lat, speed_kmh=0.0) for j in range(1, 8)]
+    return fixes
+
+
+@respx.mock
+async def test_a_finished_drive_is_announced_with_its_numbers(family):
+    _mock_places()
+    for fix in _drive_fixes(0, minutes=10):
+        await engine.process(1, fix)
+    drives = [a for a in await _alerts("drive")]
+    assert [a["title"] for a in drives] == ["Alice finished a drive"]
+    assert drives[0]["body"] == "10 km in 10 min · top speed 60 km/h · a smooth drive"
+
+
+@respx.mock
+async def test_moving_the_car_is_not_a_drive(family):
+    _mock_places()
+    for fix in _drive_fixes(0, minutes=2, kmh=30.0):
+        await engine.process(1, fix)
+    assert await _alerts("drive") == []
+
+
+@respx.mock
+async def test_a_phone_silent_after_parking_still_ends_its_drive(family):
+    _mock_places()
+    for fix in _drive_fixes(0, minutes=5)[:11]:   # stops sending mid-drive
+        await engine.process(1, fix)
+    assert await _alerts("drive") == []
+    await engine.finish_stale_drives(T0 + timedelta(minutes=20))
+    assert [a["title"] for a in await _alerts("drive")] == ["Alice finished a drive"]
+
+
+def test_drive_and_week_summaries_read_plainly():
+    assert engine.drive_summary(2300, 8, 71, 1, 0, 2) == \
+        "2.3 km in 8 min · top speed 71 km/h · 1 hard brake, 2 times over the speed limit"
+    week = [{"distance_m": 120_000, "max_kmh": 160, "hard_brakes": 0, "rapid_accels": 1, "speeding": 0},
+            {"distance_m": 30_000, "max_kmh": 90, "hard_brakes": 0, "rapid_accels": 0, "speeding": 0}]
+    assert engine.week_summary(week) == "2 drives · 150 km · top speed 160 km/h · 1 sudden acceleration"
+
+
+@respx.mock
+async def test_the_weekly_summary_goes_out_once_on_sunday_evening(family):
+    _mock_places()
+    for fix in _drive_fixes(0, minutes=10):
+        await engine.process(1, fix)
+    # The coming Sunday, 19:00: the drive above is within its week.
+    today = datetime.now(timezone.utc)
+    sunday = (today + timedelta(days=(6 - today.weekday()) % 7)).replace(hour=19)
+    assert await engine.send_weekly_driving(sunday - timedelta(days=1)) == []    # Saturday
+    assert await engine.send_weekly_driving(sunday - timedelta(hours=3)) == []   # 16:00
+    assert await engine.send_weekly_driving(sunday) == [1]
+    assert await engine.send_weekly_driving(sunday + timedelta(hours=1)) == []   # once

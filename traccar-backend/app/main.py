@@ -60,6 +60,11 @@ async def _watch_silent_phones() -> None:
             await engine.check_silent_devices()
         except Exception:  # noqa: BLE001
             logger.exception("Checking for silent phones failed")
+        try:
+            await engine.finish_stale_drives()
+            await engine.send_weekly_driving()
+        except Exception:  # noqa: BLE001
+            logger.exception("Ending drives or the weekly summary failed")
 
 
 async def _housekeeping() -> None:

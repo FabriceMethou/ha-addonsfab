@@ -17,8 +17,11 @@ from app.database import (
     get_device_state,
     get_presence,
     get_session_by_device_id,
+    insert_drive,
     insert_driving_event,
     list_device_states,
+    list_drives,
+    list_driving_events,
     iso,
     last_driving_event,
     load_status,
@@ -48,6 +51,20 @@ FLIGHT_CONFIRMATIONS = 2
 HARD_BRAKE_MIN_KMH = 30.0
 HARD_BRAKE_MPS2 = 3.5
 HARD_BRAKE_MAX_GAP_S = 10.0
+# D2: about 12 km/h faster within a second, or the same pace over a few.
+RAPID_ACCEL_MPS2 = 3.3
+RAPID_ACCEL_MIN_KMH = 20.0
+
+# D3: a drive starts at 24 km/h and ends after 6 minutes below 16 km/h (or
+# without news). Shorter than 3 minutes or 300 m, it was moving the car.
+DRIVE_START_KMH = 24.0
+DRIVE_SLOW_KMH = 16.0
+DRIVE_END_AFTER = timedelta(minutes=6)
+DRIVE_MIN_TIME = timedelta(minutes=3)
+DRIVE_MIN_M = 300.0
+# Points further apart than this are not added up: the line between them
+# is a guess (a tunnel, a phone without data).
+DRIVE_MAX_GAP = timedelta(minutes=5)
 SPEEDING_MAX_GAP_S = 60.0
 SPEEDING_REPEAT = timedelta(minutes=5)
 
@@ -131,6 +148,10 @@ def _default_state(device_id: int) -> dict:
         "status_at": None,
         "last_mock": 0,
         "last_seen_at": None,
+        "drive_started_at": None,
+        "drive_distance_m": None,
+        "drive_max_kmh": None,
+        "drive_last_fast_at": None,
     }
 
 
@@ -171,6 +192,7 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
             await _battery(device_id, pos, state, name)
             await _flight(pos, state, name, device_id)
         await _driving(device_id, pos, state)
+        await _drive(device_id, pos, state)
 
         back_from_silence = state["sharing"] == "no_signal"
         state.update({
@@ -331,6 +353,146 @@ async def _driving(device_id: int, pos: dict, state: dict) -> None:
         decel = (prev_speed - speed) / 3.6 / gap
         if decel >= HARD_BRAKE_MPS2:
             await insert_driving_event({**common, "kind": "hard_brake", "value": round(decel, 2)})
+
+    if speed >= RAPID_ACCEL_MIN_KMH and gap <= HARD_BRAKE_MAX_GAP_S:
+        accel = (speed - prev_speed) / 3.6 / gap
+        if accel >= RAPID_ACCEL_MPS2:
+            await insert_driving_event({**common, "kind": "rapid_accel", "value": round(accel, 2)})
+
+
+async def _drive(device_id: int, pos: dict, state: dict) -> None:
+    """Follows one drive from start to end (D3); called before ``state`` moves on."""
+    fix_time = pos["fix_time"]
+    speed = pos.get("speed_kmh") or 0.0
+    if state.get("drive_started_at"):
+        last_fast = parse_time(state["drive_last_fast_at"])
+        if fix_time - last_fast >= DRIVE_END_AFTER:
+            await _finish_drive(device_id, state)
+        else:
+            prev_time = parse_time(state["last_fix_time"])
+            if prev_time and fix_time - prev_time <= DRIVE_MAX_GAP and state.get("last_latitude") is not None:
+                state["drive_distance_m"] = (state["drive_distance_m"] or 0.0) + haversine_m(
+                    state["last_latitude"], state["last_longitude"], pos["latitude"], pos["longitude"])
+            state["drive_max_kmh"] = max(state["drive_max_kmh"] or 0.0, speed)
+            if speed >= DRIVE_SLOW_KMH:
+                state["drive_last_fast_at"] = iso(fix_time)
+            return
+    if speed >= DRIVE_START_KMH:
+        state.update({"drive_started_at": iso(fix_time), "drive_distance_m": 0.0,
+                      "drive_max_kmh": speed, "drive_last_fast_at": iso(fix_time)})
+
+
+async def _finish_drive(device_id: int, state: dict, now: datetime | None = None) -> dict | None:
+    """Ends the drive in ``state``; keeps it, and tells the circle, if it was one."""
+    started = parse_time(state["drive_started_at"])
+    ended = parse_time(state["drive_last_fast_at"])
+    distance = state.get("drive_distance_m") or 0.0
+    top = state.get("drive_max_kmh") or 0.0
+    state.update({"drive_started_at": None, "drive_distance_m": None,
+                  "drive_max_kmh": None, "drive_last_fast_at": None})
+    if not started or not ended or ended - started < DRIVE_MIN_TIME or distance < DRIVE_MIN_M:
+        return None
+    events = [e for e in await list_driving_events(device_id, started)
+              if parse_time(e["event_time"]) <= ended]
+    drive = {
+        "device_id": device_id, "started_at": iso(started), "ended_at": iso(ended),
+        "distance_m": round(distance), "max_kmh": round(top),
+        "hard_brakes": sum(1 for e in events if e["kind"] == "hard_brake"),
+        "rapid_accels": sum(1 for e in events if e["kind"] == "rapid_accel"),
+        "speeding": sum(1 for e in events if e["kind"] == "speeding"),
+    }
+    await insert_drive(drive)
+    if (now or utcnow()) - ended <= LATE_AFTER:  # An old drive is history, not news.
+        name = await display_name(device_id)
+        minutes = round((ended - started).total_seconds() / 60)
+        await alerts_mod.raise_alert(
+            "drive", SEVERITY_INFO, device_id, f"{name} finished a drive",
+            drive_summary(drive["distance_m"], minutes, drive["max_kmh"],
+                          drive["hard_brakes"], drive["rapid_accels"], drive["speeding"]),
+            latitude=state.get("last_latitude"), longitude=state.get("last_longitude"),
+        )
+    return drive
+
+
+def _km(metres: float) -> str:
+    km = round(metres / 1000, 1)
+    return f"{km:.1f} km" if km < 10 else f"{round(km)} km"
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"1 {one}" if n == 1 else f"{n} {many}"
+
+
+def drive_summary(distance_m: float, minutes: int, max_kmh: float,
+                  hard_brakes: int, rapid_accels: int, speeding: int) -> str:
+    """"23 km in 25 min · top speed 128 km/h · 1 hard brake", in plain words (A3)."""
+    parts = [f"{_km(distance_m)} in {minutes} min", f"top speed {round(max_kmh)} km/h"]
+    events = [text for n, text in (
+        (hard_brakes, _count(hard_brakes, "hard brake", "hard brakes")),
+        (rapid_accels, _count(rapid_accels, "sudden acceleration", "sudden accelerations")),
+        (speeding, _count(speeding, "time over the speed limit", "times over the speed limit")),
+    ) if n]
+    parts.append(", ".join(events) if events else "a smooth drive")
+    return " · ".join(parts)
+
+
+async def finish_stale_drives(now: datetime | None = None) -> None:
+    """A phone parked and silent still ends its drive, 6 minutes on (D3)."""
+    now = now or utcnow()
+    for device_id, state in (await list_device_states()).items():
+        last_fast = parse_time(state.get("drive_last_fast_at"))
+        if not state.get("drive_started_at") or last_fast is None or now - last_fast < DRIVE_END_AFTER:
+            continue
+        async with _lock:
+            fresh = await get_device_state(device_id)
+            if not fresh or fresh.get("drive_started_at") != state["drive_started_at"]:
+                continue  # A position ended it meanwhile.
+            await _finish_drive(device_id, fresh, now)
+            await save_device_state(fresh)
+
+
+# D4: on Sunday evening, each driver's week, to those who follow drives.
+WEEKLY_SUMMARY_HOUR = 18
+
+
+async def send_weekly_driving(now_local: datetime | None = None) -> list[int]:
+    """The week's driving per person, once a week; returns who got one."""
+    now_local = now_local or datetime.now().astimezone()
+    if now_local.weekday() != 6 or now_local.hour < WEEKLY_SUMMARY_HOUR:
+        return []
+    now = now_local.astimezone(timezone.utc)
+    by_device: dict[int, list[dict]] = {}
+    for drive in await list_drives(now - timedelta(days=7)):
+        by_device.setdefault(drive["device_id"], []).append(drive)
+    sent = []
+    for device_id, drives in by_device.items():
+        if await alerts_mod.recent_alert_exists(device_id, "drive_week", None, now - timedelta(days=6)):
+            continue
+        name = await display_name(device_id)
+        await alerts_mod.raise_alert(
+            "drive_week", SEVERITY_INFO, device_id, f"{name}'s driving this week",
+            week_summary(drives),
+        )
+        sent.append(device_id)
+    return sent
+
+
+def week_summary(drives: list[dict]) -> str:
+    parts = [
+        _count(len(drives), "drive", "drives"),
+        _km(sum(d["distance_m"] for d in drives)),
+        f"top speed {round(max(d['max_kmh'] for d in drives))} km/h",
+    ]
+    brakes = sum(d["hard_brakes"] for d in drives)
+    accels = sum(d["rapid_accels"] for d in drives)
+    speeding = sum(d["speeding"] for d in drives)
+    events = [text for n, text in (
+        (brakes, _count(brakes, "hard brake", "hard brakes")),
+        (accels, _count(accels, "sudden acceleration", "sudden accelerations")),
+        (speeding, _count(speeding, "time over the speed limit", "times over the speed limit")),
+    ) if n]
+    parts.append(", ".join(events) if events else "no hard braking or speeding")
+    return " · ".join(parts)
 
 
 def sharing_from_status(status: dict) -> str:

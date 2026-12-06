@@ -96,6 +96,7 @@ async def get_driving(
             "end_longitude": t.get("endLon"),
             "speeding": sum(1 for e in inside if e["kind"] == "speeding"),
             "hard_brakes": sum(1 for e in inside if e["kind"] == "hard_brake"),
+            "rapid_accels": sum(1 for e in inside if e["kind"] == "rapid_accel"),
         })
     trips.sort(key=lambda t: t["start_time"] or "", reverse=True)
 
@@ -117,6 +118,7 @@ async def get_driving(
             "max_speed_kmh": max((t["max_speed_kmh"] for t in trips), default=0),
             "speeding": sum(1 for e in events if e["kind"] == "speeding"),
             "hard_brakes": sum(1 for e in events if e["kind"] == "hard_brake"),
+            "rapid_accels": sum(1 for e in events if e["kind"] == "rapid_accel"),
         },
         "trips": trips,
     }
