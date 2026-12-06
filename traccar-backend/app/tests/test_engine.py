@@ -222,3 +222,36 @@ async def test_pausing_and_resuming_sharing_is_announced(family):
         "Alice turned location off",
         "Alice is sharing location again",
     ]
+
+
+# ---------------------------------------------------------------------------
+# R7: a vague fix far away, too soon, is the phone guessing
+# ---------------------------------------------------------------------------
+
+@respx.mock
+async def test_a_vague_far_jump_moves_nobody_and_raises_nothing(family):
+    _mock_places(HOME)
+    await engine.process(1, pos(0))
+    # 30 km away a minute later, accuracy 1.5 km: a distant mobile mast.
+    assert await engine.process(1, pos(60, lat=48.27, accuracy=1500.0)) is False
+    assert await _alerts() == []
+    state = await engine.get_device_state(1)
+    assert state["last_latitude"] == 48.0
+
+
+@respx.mock
+async def test_real_moves_are_kept_even_when_vague_or_fast(family):
+    _mock_places(HOME)
+    await engine.process(1, pos(0))
+    # Precise: believed, even if far (the departure is real).
+    assert await engine.process(1, pos(60, lat=48.27, accuracy=20.0)) is True
+    # Vague but after a long gap: possible.
+    assert await engine.process(1, pos(60 + 3600, lat=48.0, accuracy=1500.0)) is True
+    # An SOS is never held back.
+    assert await engine.process(1, pos(3700, lat=48.5, accuracy=2000.0, alarm="sos")) is True
+
+
+def test_a_plane_reporting_its_speed_is_not_a_jump():
+    state = {"last_fix_time": engine.iso(T0), "last_latitude": 48.0, "last_longitude": 2.0}
+    plane = pos(60, lat=48.2, accuracy=500.0, speed_kmh=800.0)
+    assert engine.is_implausible_jump(state, plane) is False

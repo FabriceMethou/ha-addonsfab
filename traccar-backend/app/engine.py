@@ -26,6 +26,7 @@ from app.database import (
     set_presence,
     utcnow,
 )
+from app.geo import haversine_m
 from app.places import places_for_device
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,33 @@ def live_message(device_id: int, pos: dict) -> dict:
     }
 
 
+# A vague fix far from the last one, sooner than anyone could travel there, is
+# the phone guessing from a distant mobile mast (R7). It stays in the history,
+# but moves nobody on the map and raises no arrival or departure. A plane
+# reports its own speed, and after a long gap any distance is possible.
+JUMP_MAX_KMH = 300.0
+JUMP_MIN_ACCURACY_M = 100.0
+JUMP_WITHIN = timedelta(minutes=10)
+
+
+def is_implausible_jump(state: dict, pos: dict) -> bool:
+    if pos.get("alarm"):
+        return False  # An SOS is never held back.
+    if (pos.get("accuracy") or 0.0) <= JUMP_MIN_ACCURACY_M:
+        return False
+    if (pos.get("speed_kmh") or 0.0) >= JUMP_MAX_KMH:
+        return False
+    last = parse_time(state.get("last_fix_time"))
+    if last is None or state.get("last_latitude") is None:
+        return False
+    gap_s = (pos["fix_time"] - last).total_seconds()
+    if gap_s <= 0 or gap_s > JUMP_WITHIN.total_seconds():
+        return False
+    km = haversine_m(state["last_latitude"], state["last_longitude"],
+                     pos["latitude"], pos["longitude"]) / 1000
+    return km / (gap_s / 3600) > JUMP_MAX_KMH
+
+
 def _default_state(device_id: int) -> dict:
     return {
         "device_id": device_id,
@@ -123,6 +151,9 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
         fix_time = pos["fix_time"]
         last = parse_time(state["last_fix_time"])
         if last is not None and fix_time <= last:
+            return False
+        if is_implausible_jump(state, pos):
+            logger.info("Device %s: ignoring a vague fix far from the last one", device_id)
             return False
 
         if publish:

@@ -7,6 +7,9 @@
   an approximate location allowed, or location allowed only while the app is
   open. MyLife360 1.2.5 shows it with the steps to fix it and a "Remind"
   button. Older apps simply don't report it.
+- A vague position far from the last one, sooner than anyone could travel
+  there (the phone guessing from a distant mobile mast), no longer moves
+  the dot or raises a false "left Home". It stays in the history.
 
 ## 1.2.10
 
