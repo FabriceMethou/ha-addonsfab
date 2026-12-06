@@ -41,6 +41,7 @@ async def raise_alert(
     place_name: str | None = None,
     group_id: int | None = None,
     dedupe_minutes: int | None = None,
+    request_id: str | None = None,
 ) -> dict | None:
     """Store an alert and push it to its audience. None when de-duplicated."""
     now = utcnow()
@@ -61,6 +62,7 @@ async def raise_alert(
         "body": body,
         "latitude": latitude,
         "longitude": longitude,
+        "request_id": request_id,
     })
     recipients = await audience_for_device(device_id, group_id)
     alert["recipient_count"] = len(recipients)

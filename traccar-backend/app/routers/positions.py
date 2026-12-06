@@ -15,7 +15,8 @@ from pydantic import BaseModel, Field
 from app import engine, forwarder, status_requests
 from app.alerts import SEVERITY_INFO, display_name, public_alert, raise_alert
 from app.auth import require_session
-from app.database import get_device_state, outbox_add
+from app.authz import audience_for_device
+from app.database import alert_by_request, get_device_state, outbox_add
 from app.places import places_for_device
 from app.rate_limit import DeviceRateLimiter
 
@@ -137,7 +138,13 @@ async def post_status(body: StatusIn, session: dict = Depends(require_session)) 
 
 
 class SosIn(BaseModel):
-    kind: Literal["sos", "crash"] = "sos"
+    # crash_help: "There's been a crash" answered on the check; crash_ok:
+    # "a crash, but I'm OK" (S5).
+    kind: Literal["sos", "crash", "crash_help", "crash_ok"] = "sos"
+    # The phone's id for this SOS: its retries are one alert (S2).
+    request_id: str | None = Field(None, max_length=64)
+    # Sent without a sound, by someone who may not be able to talk (S7).
+    silent: bool = False
     latitude: float | None = Field(None, ge=-90, le=90)
     longitude: float | None = Field(None, ge=-180, le=180)
     accuracy: float = 0.0
@@ -151,19 +158,26 @@ async def post_sos(body: SosIn, session: dict = Depends(require_session)) -> dic
     Never de-duplicated: someone pressing SOS twice means it.
     """
     device_id = session["traccar_device_id"]
+    if body.request_id:
+        # A retry of one already received: the first reply was lost.
+        earlier = await alert_by_request(device_id, body.request_id)
+        if earlier is not None:
+            return {"alert_id": earlier["id"],
+                    "recipients": len(await audience_for_device(device_id))}
     lat, lon = body.latitude, body.longitude
     if lat is None or lon is None:
         state = await get_device_state(device_id) or {}
         lat, lon = state.get("last_latitude"), state.get("last_longitude")
     pos = {"latitude": lat, "longitude": lon}
-    alert = await engine.raise_emergency(device_id, body.kind, pos, dedupe=False)
+    alert = await engine.raise_emergency(device_id, body.kind, pos, dedupe=False,
+                                         silent=body.silent, request_id=body.request_id)
 
-    if lat is not None and lon is not None:
+    if lat is not None and lon is not None and body.kind != "crash_ok":
         now = datetime.now(timezone.utc).replace(microsecond=0)
         full = {
             "timestamp": int(now.timestamp()), "fix_time": now, "latitude": lat,
             "longitude": lon, "speed_kmh": 0.0, "accuracy": body.accuracy,
-            "battery": body.battery, "alarm": body.kind,
+            "battery": body.battery, "alarm": "crash" if body.kind == "crash_help" else body.kind,
         }
         await outbox_add(device_id, session["device_unique_id"], full, backfill=False)
         forwarder.kick()

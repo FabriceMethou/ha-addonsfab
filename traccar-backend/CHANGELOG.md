@@ -10,6 +10,11 @@
 - A vague position far from the last one, sooner than anyone could travel
   there (the phone guessing from a distant mobile mast), no longer moves
   the dot or raises a false "left Home". It stays in the history.
+- An SOS sent again by a phone whose first try got through (but whose
+  reply was lost) no longer alarms the family twice.
+- After a crash, the family hears what the person answered: "had a crash
+  but is OK" (a notice, not an alarm) or "has been in a crash and asked for
+  help". A silent SOS asks the family to text rather than call.
 
 ## 1.2.10
 

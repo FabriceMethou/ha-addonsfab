@@ -200,6 +200,37 @@ async def test_second_sos_press_is_never_swallowed(client, tokens):
     assert [a["kind"] for a in alerts] == ["sos", "sos"]
 
 
+@respx.mock
+async def test_a_retried_sos_is_one_alert_but_a_second_press_is_another(client, tokens):
+    """S2: the phone's id makes a retry after a lost reply harmless."""
+    _mock_no_places()
+    respx.get(f"{OSMAND}/").mock(return_value=httpx.Response(200))
+    first = await client.post("/sos", headers=auth(tokens["alice"]), json={"request_id": "a-1"})
+    retry = await client.post("/sos", headers=auth(tokens["alice"]), json={"request_id": "a-1"})
+    again = await client.post("/sos", headers=auth(tokens["alice"]), json={"request_id": "a-2"})
+    assert retry.json() == first.json()
+    assert again.json()["alert_id"] != first.json()["alert_id"]
+    alerts = (await client.get("/alerts", headers=auth(tokens["bob"]))).json()
+    assert [a["kind"] for a in alerts] == ["sos", "sos"]
+
+
+@respx.mock
+async def test_crash_answers_and_silent_sos(client, tokens):
+    """S5, S7."""
+    _mock_no_places()
+    respx.get(f"{OSMAND}/").mock(return_value=httpx.Response(200))
+    await client.post("/sos", headers=auth(tokens["alice"]), json={"kind": "crash_ok"})
+    await client.post("/sos", headers=auth(tokens["alice"]), json={"kind": "crash_help"})
+    await client.post("/sos", headers=auth(tokens["alice"]), json={"kind": "sos", "silent": True})
+    alerts = (await client.get("/alerts", headers=auth(tokens["bob"]))).json()
+    by_kind = {a["kind"]: a for a in alerts}
+    assert by_kind["crash_ok"]["severity"] == "warning"
+    assert by_kind["crash_ok"]["title"] == "Alice had a crash but is OK"
+    assert by_kind["crash"]["title"] == "Crash — Alice"
+    assert by_kind["crash"]["severity"] == "critical"
+    assert "send a message rather than calling" in by_kind["sos"]["body"]
+
+
 async def test_resolving_an_sos(client, tokens):
     resp = await client.post("/sos/resolve", headers=auth(tokens["alice"]))
     assert resp.status_code == 201

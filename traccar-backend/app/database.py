@@ -304,6 +304,9 @@ async def init_db() -> None:
             await db.execute("ALTER TABLE device_state ADD COLUMN last_mock INTEGER NOT NULL DEFAULT 0")
         if "last_seen_at" not in await _columns(db, "device_state"):
             await db.execute("ALTER TABLE device_state ADD COLUMN last_seen_at TEXT")
+        # The phone's own id for an SOS, so a retry never raises it twice (S2).
+        if "request_id" not in await _columns(db, "alerts"):
+            await db.execute("ALTER TABLE alerts ADD COLUMN request_id TEXT")
 
         # Tokens stored before 1.2.4 are in clear (UUIDs, 36 characters):
         # replace each with its hash. Phones keep working unchanged.
@@ -767,7 +770,7 @@ async def set_presence(device_id: int, place_id: int, inside: bool, since: str) 
 async def insert_alert(alert: dict) -> dict:
     fields = [
         "created_at", "kind", "severity", "device_id", "group_id", "place_id",
-        "place_name", "title", "body", "latitude", "longitude",
+        "place_name", "title", "body", "latitude", "longitude", "request_id",
     ]
     async with _connect() as db:
         cur = await db.execute(
@@ -776,6 +779,17 @@ async def insert_alert(alert: dict) -> dict:
         )
         await db.commit()
         return {**{f: alert.get(f) for f in fields}, "id": cur.lastrowid}
+
+
+async def alert_by_request(device_id: int, request_id: str) -> dict | None:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT * FROM alerts WHERE device_id = ? AND request_id = ? LIMIT 1",
+            (device_id, request_id),
+        ) as cur:
+            row = await cur.fetchone()
+            return dict(row) if row else None
 
 
 async def recent_alert_exists(device_id: int, kind: str, place_id: int | None, since: datetime) -> bool:

@@ -39,6 +39,8 @@ CRASH_EVENT_LABELS = {
     "check_started": "\"Are you OK?\" asked",
     "answered_ok": "Answered \"I'm OK\"",
     "no_answer": "No answer: circle alerted",
+    "answered_crash_ok": "Answered \"a crash, but I'm OK\"",
+    "answered_help": "Answered \"there's been a crash\": circle alerted",
 }
 
 

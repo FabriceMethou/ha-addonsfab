@@ -192,16 +192,29 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
 
 
 async def raise_emergency(device_id: int, kind: str, pos: dict, name: str | None = None,
-                          dedupe: bool = True) -> dict | None:
+                          dedupe: bool = True, *, silent: bool = False,
+                          request_id: str | None = None) -> dict | None:
     name = name or await display_name(device_id)
+    severity = SEVERITY_CRITICAL
     if kind == "crash":
         title, body = f"Possible crash — {name}", f"{name} did not answer the crash check."
+    elif kind == "crash_help":
+        kind = "crash"
+        title, body = f"Crash — {name}", f"{name} has been in a crash and asked for help."
+    elif kind == "crash_ok":
+        # S5: told, not alarmed.
+        severity = SEVERITY_WARNING
+        title, body = f"{name} had a crash but is OK", f"{name} said they are OK. You may want to call."
     else:
         title, body = f"SOS — {name}", f"{name} needs help."
+    if silent:
+        # S7: whoever is with them must not hear a phone ring back.
+        body += " They may not be able to talk: send a message rather than calling."
     return await alerts_mod.raise_alert(
-        kind, SEVERITY_CRITICAL, device_id, title, body,
+        kind, severity, device_id, title, body,
         latitude=pos.get("latitude"), longitude=pos.get("longitude"),
         dedupe_minutes=SOS_DEDUPE_MINUTES if dedupe else None,
+        request_id=request_id,
     )
 
 
