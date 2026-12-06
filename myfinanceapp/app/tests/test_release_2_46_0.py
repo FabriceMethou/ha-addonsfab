@@ -473,3 +473,29 @@ def test_the_reader_tells_the_subscription_from_the_refund():
                       'type': "Exécution d'ordre", 'amount': 200.0})
 
     assert (asked['kind'], back['kind']) == ('ipo', 'ipo_refund')
+
+
+def test_a_line_entered_three_times_flags_both_extra_copies():
+    from api.reconciliation import explain_unmatched
+
+    bank = [bank_line(-12.0, '2026-03-02', 'REWE')]
+    app = [app_row(1, -12.0, '2026-03-01', 'Rewe'), app_row(2, -12.0, '2026-03-02', 'Rewe'),
+           app_row(3, -12.0, '2026-03-04', 'Rewe')]
+    result = match(bank, app)
+
+    hints = explain_unmatched(bank, app, result)['app']
+
+    assert [m['system_id'] for m in result['matched']] == [2]
+    assert hints == {1: {'kind': 'duplicate', 'other_id': 2, 'other_date': '2026-03-02'},
+                     3: {'kind': 'duplicate', 'other_id': 2, 'other_date': '2026-03-02'}}
+
+
+def test_two_real_payments_of_the_same_amount_are_not_flagged():
+    from api.reconciliation import explain_unmatched
+
+    bank = [bank_line(-12.0, '2026-03-02', 'REWE'), bank_line(-12.0, '2026-03-03', 'REWE')]
+    app = [app_row(1, -12.0, '2026-03-02', 'Rewe'), app_row(2, -12.0, '2026-03-03', 'Rewe')]
+    result = match(bank, app)
+
+    assert explain_unmatched(bank, app, result)['app'] == {}
+    assert result['not_in_csv'] == []
