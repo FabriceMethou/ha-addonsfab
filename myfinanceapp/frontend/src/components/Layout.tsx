@@ -208,7 +208,7 @@ function NotificationBell() {
                       <p className={`text-xs text-foreground ${note.is_read ? "" : "font-semibold"}`}>
                         {note.title}
                       </p>
-                      <p className="text-xs text-foreground-muted mt-0.5">{note.message}</p>
+                      <p className="text-xs text-foreground-muted mt-0.5 whitespace-pre-line">{note.message}</p>
                       {note.created_at && (
                         <p className="text-[10px] text-foreground-subtle mt-1">
                           {new Date(note.created_at.replace(" ", "T") + "Z").toLocaleString()}

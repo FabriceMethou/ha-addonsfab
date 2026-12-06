@@ -43,6 +43,7 @@ INCLUDED: Dict[str, str] = {
     'import_profiles': 'Saved bank statement layouts',
     'category_rules': 'Your rules: which shop goes to which subcategory',
     'balance_validations': 'Balance checks you recorded',
+    'month_close_ticks': 'Who said "I\'ve added all my lines" for which month',
 }
 
 #: Tables never exported, and why.

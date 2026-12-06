@@ -674,6 +674,17 @@ export const alertsAPI = {
   disableEmail: () => api.post("/api/alerts/disable-email"),
 };
 
+// Month close (2.48.0): last month's checklist on the dashboard, each person's
+// "I've added all my lines" tick, and its settings (Notifications page).
+export const monthCloseAPI = {
+  status: () => api.get("/api/month-close/"),
+  tick: (month: string, done: boolean) =>
+    api.post("/api/month-close/tick", { month, done }),
+  getSettings: () => api.get("/api/month-close/settings"),
+  saveSettings: (data: Record<string, unknown>) =>
+    api.put("/api/month-close/settings", data),
+};
+
 // In-app notifications (the bell). Reading the list runs the budget check.
 export const notificationsAPI = {
   list: (limit: number = 20) => api.get(`/api/notifications/?limit=${limit}`),

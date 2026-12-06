@@ -22,6 +22,7 @@ import {
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
 import UpcomingBills, { useUpcomingBills } from "../components/UpcomingBills";
+import MonthClose, { showsMonthClose, useMonthClose } from "../components/MonthClose";
 import { formatCurrency } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import { useAuth } from "../contexts/AuthContext";
@@ -30,9 +31,10 @@ import { useAppearance } from "../contexts/AppearanceContext";
 /** The accent of styles/new-look.css (--n-primary): SVG attributes cannot read CSS variables. */
 const CHART_ACCENT = { light: "rgb(58, 95, 192)", dark: "rgb(155, 188, 243)" };
 
-type BlockId = "attention" | "bills" | "month" | "networth" | "spending" | "investments";
+type BlockId = "attention" | "close" | "bills" | "month" | "networth" | "spending" | "investments";
 const BLOCKS: { id: BlockId; label: string }[] = [
   { id: "attention", label: "Budgets nearly used" },
+  { id: "close", label: "Close last month" },
   { id: "bills", label: "Bills coming up" },
   { id: "month", label: "This month" },
   { id: "networth", label: "What you own, minus debts" },
@@ -157,6 +159,7 @@ export default function DashboardNewPage() {
   const spentPct = budgeted > 0 ? Math.min(100, (spentInBudgets / budgeted) * 100) : 0;
 
   const { data: bills } = useUpcomingBills();
+  const { data: monthClose } = useMonthClose();
   const monthKey = format(today, "yyyy-MM");
   const billsThisMonth = (bills?.soon || [])
     .filter((b) => b.due_date.startsWith(monthKey))
@@ -222,7 +225,7 @@ export default function DashboardNewPage() {
   // ── Blocks ────────────────────────────────────────────────────────────────
   const tone = (t: string) => (t === "good" ? "text-success" : "text-foreground-muted");
 
-  const blocks: Record<BlockId, JSX.Element> = {
+  const blocks: Record<BlockId, JSX.Element | null> = {
     attention: (
       <section aria-labelledby="att-title" className={`${card} p-5 flex flex-col gap-4`}>
         <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used</h2>
@@ -337,6 +340,8 @@ export default function DashboardNewPage() {
         ))}
       </section>
     ),
+    // Nothing to close (switched off, or nothing to check): no block.
+    close: showsMonthClose(monthClose) ? <MonthClose className={`${card} p-5`} /> : null,
     bills: (
       <div className={`${card} p-5`}>
         <UpcomingBills />
@@ -491,7 +496,7 @@ export default function DashboardNewPage() {
         )}
       </section>
 
-      {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => (
+      {layout.order.filter((id) => !layout.hidden.includes(id) && blocks[id]).map((id) => (
         <div key={id}>{blocks[id]}</div>
       ))}
     </div>

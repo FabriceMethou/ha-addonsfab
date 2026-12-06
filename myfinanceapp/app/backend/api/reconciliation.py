@@ -18,6 +18,7 @@ from itertools import combinations
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
+import month_close
 import statement_readers
 from api.auth import get_current_user, User
 
@@ -1537,6 +1538,9 @@ def complete_reconciliation(
 
     if not validation_id:
         raise HTTPException(status_code=400, detail="Failed to create validation record")
+
+    # This stamp may be the last thing the month close waited for.
+    month_close.check_and_send(db)
 
     return {
         "message": "Reconciliation completed",

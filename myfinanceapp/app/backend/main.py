@@ -29,7 +29,7 @@ from predictions import SpendingPredictor
 logger = logging.getLogger(__name__)
 
 # Import API routers
-from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients, notifications, capture, phone_app, phone
+from api import auth, accounts, transactions, categories, envelopes, debts, investments, reports, backups, settings, currencies, work_profiles, budgets, alerts, reconciliation, recipients, notifications, capture, phone_app, phone, closing
 
 # Configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
@@ -58,7 +58,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.47.0",
+    version="2.48.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -106,6 +106,7 @@ app.include_router(capture.router, prefix="/api/capture", tags=["Phone capture"]
 app.include_router(phone.router, prefix="/api/phone", tags=["Phone payments"])
 app.include_router(phone_app.router, prefix="/api/phone-app", tags=["Phone app"])
 app.include_router(reconciliation.router, prefix="/api/reconciliation", tags=["Reconciliation"])
+app.include_router(closing.router, prefix="/api/month-close", tags=["Month close"])
 
 @app.get("/")
 def read_root():

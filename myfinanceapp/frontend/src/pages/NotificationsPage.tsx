@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { alertsAPI } from '../services/api';
 import SignalSettings from '../components/SignalSettings';
+import MonthCloseSettings from '../components/MonthCloseSettings';
 import CollectedNotifications from '../components/CollectedNotifications';
 import { useToast } from '../contexts/ToastContext';
 import { format } from 'date-fns';
@@ -293,6 +294,8 @@ export default function NotificationsPage() {
       </div>
 
       <SignalSettings />
+
+      <MonthCloseSettings />
 
       <CollectedNotifications />
 

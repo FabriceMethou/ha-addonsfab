@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 #: Schema revision, written to PRAGMA user_version after _init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 
 def parse_alert_levels(raw) -> List[int]:
@@ -1637,6 +1637,17 @@ class FinanceDatabase:
             """)
             cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_category_rules_text "
                            "ON category_rules (LOWER(match_text))")
+
+            # Month close (schema 18, 2.48.0, month_close.py): who ticked "I've
+            # added all my lines" for which month (YYYY-MM).
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS month_close_ticks (
+                    month TEXT NOT NULL,
+                    username TEXT NOT NULL,
+                    ticked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (month, username)
+                )
+            """)
 
             cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

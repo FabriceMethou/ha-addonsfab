@@ -294,6 +294,22 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (Nov 2026): 8 lines, 7 matched; the 8th is the Suravenir payment, whose
   November purchases were not entered yet. Livret A and LEL agree, and PEA
   Numéraire is 8 € short.
+- **Month close** (2.48.0, schema 18, `month_close.py`, router
+  `api/closing.py` at `/api/month-close`, card `components/MonthClose.tsx` on
+  both dashboards, settings `MonthCloseSettings` on the Notifications page,
+  `test_release_2_48_0.py`, `e2e/month-close.spec.ts`). Always last month.
+  Closed = each chosen account (`month_close_accounts`; unset = checking and
+  savings, never one opened after the month) has a stamp with `is_match`
+  dated ≥ the month's last day, AND each person (`month_close_people`; unset
+  = every active user in `users`) has a row in `month_close_ticks`. From the
+  3rd, every 3 days (key `remind-<month>-<window>`), a reminder of what is
+  left; once closed, the review once (`review-<month>`, text from
+  `review.review()`, link `app_url` + `/reports`, where Review opens on last
+  month). Runs from the hourly `budget_alerts.run_forever`, and straight
+  after a tick or `/reconciliation/complete` (`check_and_send`). The user
+  chose Signal only: no e-mail, no PDF. A statement whose period ends before
+  the month's last day (Caisse d'Épargne: 15th to 14th) does not count for
+  that month yet.
 - **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
   notification's text into a kind (card, wallet_card, confirm, transfer_out,
   transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or

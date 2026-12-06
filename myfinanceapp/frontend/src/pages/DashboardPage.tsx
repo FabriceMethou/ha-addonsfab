@@ -31,6 +31,7 @@ import KPICard from "../components/KPICard";
 import PageHeader from "../components/PageHeader";
 import QueryError from "../components/QueryError";
 import UpcomingBills from "../components/UpcomingBills";
+import MonthClose, { showsMonthClose, useMonthClose } from "../components/MonthClose";
 import {
   TrendingUp,
   PiggyBank,
@@ -126,6 +127,8 @@ export default function DashboardPage() {
       },
     });
 
+  // Last month's close (2.48.0)
+  const { data: monthClose } = useMonthClose();
   // Fetch user settings
   const { data: settings } = useQuery({
     queryKey: ["settings"],
@@ -1110,6 +1113,13 @@ export default function DashboardPage() {
               }}
             />
           </div>
+        </Card>
+      )}
+
+      {/* Last month's close (2.48.0) */}
+      {showsMonthClose(monthClose) && (
+        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+          <MonthClose />
         </Card>
       )}
 

@@ -20,7 +20,7 @@ def api(monkeypatch, tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from api import (accounts, budgets, capture, categories, debts, envelopes, investments,
+    from api import (accounts, budgets, capture, categories, closing, debts, envelopes, investments,
                      notifications, phone, reconciliation, reports, settings, transactions,
                      work_profiles)
     from api.auth import get_current_user
@@ -36,7 +36,7 @@ def api(monkeypatch, tmp_path):
                            (capture, "/api/capture"), (phone, "/api/phone"),
                            (notifications, "/api/notifications"),
                            (investments, "/api/investments"), (reports, "/api/reports"),
-                           (reconciliation, "/api/reconciliation"),
+                           (reconciliation, "/api/reconciliation"), (closing, "/api/month-close"),
                            (settings, "/api/settings"), (transactions, "/api/transactions"),
                            (work_profiles, "/api/work-profiles")):
         # Other test modules rebind these too, so set them for this test only.

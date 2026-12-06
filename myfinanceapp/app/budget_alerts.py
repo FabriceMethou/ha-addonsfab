@@ -124,6 +124,9 @@ def run_forever(db, check: Callable[[], object] = None) -> None:
             # Savings goals: the monthly put-aside, reminders, goal reached.
             import savings_goals
             savings_goals.check(db)
+            # Month close (2.48.0): the reminder, or the month's review.
+            import month_close
+            month_close.check(db)
             # Also what waited for the Signal server to come back.
             import signal_notify
             signal_notify.deliver_pending(db)

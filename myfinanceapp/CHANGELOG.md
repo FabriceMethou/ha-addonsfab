@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.48.0
+
+**Close each month together, then get its review on Signal**
+- **A new card on the dashboard: "Close November 2026"**. It shows what is left before last month can be called done:
+  - **each account with a bank statement**: done once you import its statement and **Mark as checked** agrees with the bank up to the month's last day. **Import statement** opens the page with that account already chosen
+  - **each of you**: tick **I've added all my lines for November 2026** once all your lines are in. Changed your mind? **Undo** takes the tick back
+- **Reminders**: from the **3rd of the month**, and every 3 days after that, the bell and Signal say what is still to do (*Still to do: import the bank statement of Livret A…*). They stop as soon as everything is ticked
+- **The month's review, once everything is ticked**: right away, on Signal and under the bell, a short summary: money in, money out, saved, the change from the month before, what changed most, unusual purchases, the change in what you own, and a link to **Reports › Review**
+- **Settings** are on the **Notifications** page, under **Month close**: the accounts to check (current and savings accounts at first, cash left out), who ticks, and the address of MyFinance for the link in the message. An administrator can switch it all off there
+
 ## 2.47.0
 
 **Import bank statement: Caisse d'Épargne's PDF, and the dates come from the file**

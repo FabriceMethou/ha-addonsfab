@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AccountOptions } from "../components/AccountOptions";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -230,7 +231,9 @@ export default function ReconcilePage() {
   });
 
   // Setup state
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  // ?account=ID: opened from the dashboard's "Close the month" card.
+  const [searchParams] = useSearchParams();
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => searchParams.get('account') || '');
   // Both empty (the usual): read from the file. From the day after the last
   // check that agreed, or the statement's first day, to its last day.
   const [startDate, setStartDate] = useState('');
@@ -427,6 +430,8 @@ export default function ReconcilePage() {
       setSelectedFile(null);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['reconcile-preview'] });
+      queryClient.invalidateQueries({ queryKey: ['month-close'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (error: any) => {
       toast.error(`Failed to complete: ${error.response?.data?.detail || error.message}`);
@@ -566,6 +571,8 @@ export default function ReconcilePage() {
     onSuccess: (_, entry) => {
       toast.success(`${entry.app_account_name}: checked on ${formatDay(entry.date)}`);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['month-close'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       compare();
     },
     onError: (error: any) => {
