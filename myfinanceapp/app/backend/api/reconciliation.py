@@ -684,6 +684,76 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
     }
 
 
+# ── Tax or fees missing from a trade: OUR rule, not the bank's ──────────────
+# Trade Republic's account statement gives one amount per trade, never its
+# split into shares, fees and tax. When the bank took a little more than the
+# trade's cash row in the app, the difference is tax or fees the trade was
+# entered without. Which of the two is a guess, decided here and shown on the
+# page as "our rule". Change it here only.
+TRADE_COST_RULE = {
+    # The most the bank may take above the trade for it to be the same one.
+    'max_euros': 5.0,
+    'max_share': 0.02,
+    # Savings plans have no order fee at Trade Republic: a difference is tax.
+    'savings_plan': 'tax',
+    # Any other order pays a fixed 1 € fee: exactly that is fees.
+    'order_fee': 1.00,
+    'order_fee_is': 'fees',
+}
+TRADE_COST_KINDS = ('buy', 'ipo')
+
+
+def _trade_cost_guess(lines: List[Dict], missing: float) -> Dict[str, Optional[str]]:
+    """What TRADE_COST_RULE says the difference is, and why."""
+    if any((l.get('description') or '').lower().startswith('savings plan') for l in lines):
+        return {'suggest': TRADE_COST_RULE['savings_plan'], 'reason': 'savings_plan'}
+    if abs(missing - TRADE_COST_RULE['order_fee']) < AMOUNT_TOLERANCE:
+        return {'suggest': TRADE_COST_RULE['order_fee_is'], 'reason': 'order_fee'}
+    return {'suggest': None, 'reason': None}
+
+
+def _trade_cost_candidates(csv_transactions: List[Dict], missing: List[int], taken: set):
+    """Bank purchases left over, as (line indices, amount, date): single buys,
+    and an IPO's subscription with its refund (dated at the refund)."""
+    for idx in missing:
+        line = csv_transactions[idx]
+        if idx in taken:
+            continue
+        if line.get('kind') == 'buy':
+            yield [idx], line['amount'], line['date']
+        elif line.get('kind') == 'ipo_refund':
+            subscription = _ipo_subscription(csv_transactions, idx, taken)
+            if subscription is not None and subscription in missing:
+                net = round(csv_transactions[subscription]['amount'] + line['amount'], 2)
+                yield [subscription, idx], net, line['date']
+
+
+def _trade_costs(csv_transactions, by_id, missing, extra, bank_hints, app_hints):
+    """A trade in the app short of what the bank took: TRADE_COST_RULE."""
+    for sys_id in extra:
+        row = by_id[sys_id]
+        if not row.get('trade_id') or row['amount'] >= 0 or sys_id in app_hints:
+            continue
+        limit = max(TRADE_COST_RULE['max_euros'], TRADE_COST_RULE['max_share'] * abs(row['amount']))
+        best = None
+        for indices, amount, day in _trade_cost_candidates(csv_transactions, missing, set(bank_hints)):
+            short = round(row['amount'] - amount, 2)      # what the bank took more
+            days = _days_apart(day, _system_date(row))
+            if not (AMOUNT_TOLERANCE <= short <= limit) or days is None or days > DATE_TOLERANCE_DAYS:
+                continue
+            if best is None or (days, short) < (best[3], best[2]):
+                best = (indices, amount, short, days)
+        if best is None:
+            continue
+        indices, amount, short, _ = best
+        guess = _trade_cost_guess([csv_transactions[i] for i in indices], short)
+        app_hints[sys_id] = {'kind': 'trade_cost', 'trade_id': row['trade_id'],
+                             'csv_indices': indices, 'bank_amount': amount,
+                             'missing': short, **guess}
+        for idx in indices:
+            bank_hints[idx] = {'kind': 'trade_cost', 'system_id': sys_id, 'missing': short}
+
+
 def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Dict],
                       result: Dict) -> Dict[str, Dict]:
     """Why a line is left over, when it can be told.
@@ -710,12 +780,14 @@ def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Di
             bank_hints[a] = {'kind': 'cancels_out', 'with_index': b}
             bank_hints[b] = {'kind': 'cancels_out', 'with_index': a}
 
+    _trade_costs(csv_transactions, by_id, missing, extra, bank_hints, app_hints)
+
     for idx in missing:
         line = csv_transactions[idx]
         if line.get('kind') != 'ipo_refund' or idx in bank_hints:
             continue
         subscription = _ipo_subscription(csv_transactions, idx, set(bank_hints))
-        if subscription is None or subscription not in missing:
+        if subscription is None or subscription not in missing or subscription in bank_hints:
             continue
         net = round(csv_transactions[subscription]['amount'] + line['amount'], 2)
         bank_hints[idx] = {'kind': 'ipo', 'with_index': subscription, 'net': net}
@@ -723,7 +795,7 @@ def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Di
 
     for sys_id in extra:
         row = by_id[sys_id]
-        if row.get('is_incoming_transfer'):
+        if row.get('is_incoming_transfer') or sys_id in app_hints:
             continue
         key = (row.get('destinataire') or '').strip().lower()
         twin = next((
@@ -1098,6 +1170,41 @@ def upload_csv(
             'parse_errors': len(parse_errors)
         }
     }
+
+
+class TradeCostIn(BaseModel):
+    trade_id: int
+    amount: float
+    # 'fees' or 'tax': the person's choice; TRADE_COST_RULE only suggests.
+    add_as: str
+
+
+@router.post("/trade-cost")
+def add_trade_cost(data: TradeCostIn, current_user: User = Depends(get_current_user)):
+    """Add the tax or fees a trade was entered without (the difference with
+    the bank), through the same update as the trade window."""
+    if data.add_as not in ('fees', 'tax'):
+        raise HTTPException(status_code=400, detail="Add it as fees or as tax")
+    if not (0 < data.amount <= 1000):
+        raise HTTPException(status_code=400, detail="The amount to add is not plausible")
+    with db.db_connection(commit=False) as conn:
+        trade = conn.execute("SELECT * FROM investment_transactions WHERE id = ?",
+                             (data.trade_id,)).fetchone()
+    if not trade:
+        raise HTTPException(status_code=404, detail="Trade not found")
+    trade = dict(trade)
+    if trade['transaction_type'] != 'buy':
+        raise HTTPException(status_code=400, detail="Only a purchase can be completed here")
+    update = {k: trade[k] for k in ('holding_id', 'transaction_type', 'transaction_date', 'shares',
+                                    'price_per_share', 'total_amount', 'fees', 'tax', 'currency',
+                                    'notes')}
+    update[data.add_as] = round((update[data.add_as] or 0.0) + data.amount, 2)
+    try:
+        if not db.update_investment_transaction(data.trade_id, update):
+            raise HTTPException(status_code=404, detail="Trade not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": f"{data.amount:.2f} added as {data.add_as}", data.add_as: update[data.add_as]}
 
 
 @router.post("/flag/{transaction_id}")

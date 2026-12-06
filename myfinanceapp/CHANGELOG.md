@@ -15,6 +15,10 @@
   - **The amount is probably wrong**: the same shop, a different amount. **Correct** opens the line
   - **One line for several**: two plane tickets entered as one expense now count as found
   - **Shares of a new listing (IPO)**: Trade Republic takes the amount asked, then gives back what was not allotted. The two lines count as **one purchase**: what they come to together, tax included (put the tax in the trade's *Tax*). If the purchase is missing, **Add** opens it with that amount
+- **Tax or fees missing from a purchase**: when the bank took a little more than the purchase in the app (up to 5 € or 2 %), the page says so, with **Add as fees** and **Add as tax**. One click completes the purchase and the lines match. The statement never says which of the two it is, so the page suggests one by **our own rule**, and says so:
+  - a **savings plan** has no fee at Trade Republic: probably **tax**
+  - exactly **1 €** on another order is Trade Republic's order fee: probably **fees**
+  - anything else: you choose
 - **Shares bought**: for each fund or share bought from this account, the number of shares on the statement next to the number in the app. A **savings plan purchase** missing from the app opens, with **Add**, as an investment trade with its shares and price
 - **Mark as checked** (was *Complete Reconciliation*) records that the account was right on the statement's last day. **The next import starts the day after**, so only the new lines are compared. If the balances still differ, it is saved as "not matching" and the next import starts again after your last good check
 - **From** and **To** are filled in for you: from the day after your last check to the end of the statement

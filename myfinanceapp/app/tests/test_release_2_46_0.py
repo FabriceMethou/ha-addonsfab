@@ -499,3 +499,97 @@ def test_two_real_payments_of_the_same_amount_are_not_flagged():
 
     assert explain_unmatched(bank, app, result)['app'] == {}
     assert result['not_in_csv'] == []
+
+
+# ── tax or fees missing from a purchase: our rule, TRADE_COST_RULE ──────────
+
+def trade_row(row_id, amount, date, trade_id=50, payee='ACME CORP'):
+    return {**app_row(row_id, amount, date, payee), 'trade_id': trade_id}
+
+
+def costs(bank, app):
+    from api.reconciliation import explain_unmatched
+
+    return explain_unmatched(bank, app, match(bank, app))
+
+
+def test_one_euro_more_on_an_order_is_its_fee_by_our_rule():
+    bank = [{**bank_line(-101.0, '2026-05-04', 'ACME CORP'), 'kind': 'buy',
+             'description': 'Buy trade XS0000000001 ACME CORP, quantity: 1'}]
+
+    hint = costs(bank, [trade_row(1, -100.0, '2026-05-04')])['app'][1]
+
+    assert hint == {'kind': 'trade_cost', 'trade_id': 50, 'csv_indices': [0],
+                    'bank_amount': -101.0, 'missing': 1.0,
+                    'suggest': 'fees', 'reason': 'order_fee'}
+
+
+def test_a_savings_plan_difference_is_tax_by_our_rule():
+    bank = [{**bank_line(-25.0, '2026-05-04', 'World Fund'), 'kind': 'buy',
+             'description': 'Savings plan execution IE0000000001 World Fund, quantity: 0.2'}]
+
+    hint = costs(bank, [trade_row(1, -24.75, '2026-05-04')])['app'][1]
+
+    assert (hint['missing'], hint['suggest'], hint['reason']) == (0.25, 'tax', 'savings_plan')
+
+
+def test_an_ipo_short_of_its_euro_is_found_with_its_two_lines():
+    result = costs(ipo_lines(), [trade_row(9, -99.0, '2026-11-19')])
+
+    assert result['app'][9]['csv_indices'] == [0, 1]
+    assert result['app'][9]['missing'] == 1.0
+    assert result['app'][9]['suggest'] == 'fees'
+    assert set(result['bank']) == {0, 1}
+
+
+def test_any_other_difference_is_left_to_the_person():
+    bank = [{**bank_line(-102.5, '2026-05-04'), 'kind': 'buy', 'description': 'Buy trade'}]
+
+    hint = costs(bank, [trade_row(1, -100.0, '2026-05-04')])['app'][1]
+
+    assert (hint['suggest'], hint['reason']) == (None, None)
+
+
+@pytest.mark.parametrize('bank_amount, row', [
+    (-110.0, trade_row(1, -100.0, '2026-05-04')),          # more than 5 € or 2 %
+    (-99.0, trade_row(1, -100.0, '2026-05-04')),           # the bank took less
+    (-101.0, trade_row(1, -100.0, '2026-04-20')),          # weeks apart
+    (-101.0, app_row(1, -100.0, '2026-05-04')),            # not a trade
+])
+def test_no_cost_is_suggested_outside_the_rule(bank_amount, row):
+    bank = [{**bank_line(bank_amount, '2026-05-04'), 'kind': 'buy', 'description': 'Buy trade'}]
+
+    assert costs(bank, [row])['app'].get(1, {}).get('kind') != 'trade_cost'
+
+
+def test_adding_the_tax_makes_the_savings_plan_match(api, book):
+    # The purchase entered without its tax: 0.4 × 123.75 = 49.50, the bank took 50.00.
+    trade_id = next(t['trade_id'] for t in api.db.get_transactions({'account_id': book['cash']})
+                    if t.get('trade_id'))
+    assert api.delete(f'/api/investments/transactions/{trade_id}').status_code == 200
+    assert api.post('/api/investments/transactions', json={
+        'holding_id': book['holding'], 'transaction_type': 'buy', 'quantity': 0.4,
+        'price': 123.75, 'transaction_date': '2026-01-02', 'fees': 0, 'tax': 0}).status_code == 200
+
+    first = upload(api, book['cash'], statement()).json()
+    hint = next(h for h in first['hints']['app'].values() if h['kind'] == 'trade_cost')
+    assert (hint['missing'], hint['suggest'], hint['reason']) == (0.5, 'tax', 'savings_plan')
+
+    fixed = api.post('/api/reconciliation/trade-cost', json={
+        'trade_id': hint['trade_id'], 'amount': hint['missing'], 'add_as': hint['suggest']})
+    assert fixed.status_code == 200, fixed.text
+
+    again = upload(api, book['cash'], statement()).json()
+    assert not any(again['csv_transactions'][i]['kind'] == 'buy'
+                   for i in again['missing_from_system'])
+    assert not any(h['kind'] == 'trade_cost' for h in again['hints']['app'].values())
+
+
+def test_only_a_plausible_cost_on_a_purchase_is_added(api, book):
+    trade_id = next(t['trade_id'] for t in api.db.get_transactions({'account_id': book['cash']})
+                    if t.get('trade_id'))
+
+    for body in ({'trade_id': trade_id, 'amount': -1.0, 'add_as': 'tax'},
+                 {'trade_id': trade_id, 'amount': 1.0, 'add_as': 'gift'},
+                 {'trade_id': 99999, 'amount': 1.0, 'add_as': 'fees'}):
+        assert api.post('/api/reconciliation/trade-cost', json=body).status_code in (400, 404)

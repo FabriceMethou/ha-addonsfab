@@ -754,6 +754,9 @@ export const reconciliationAPI = {
 
   flagTransaction: (transactionId: number) =>
     api.post(`/api/reconciliation/flag/${transactionId}`),
+  /** Add to a purchase the tax or fees it was entered without. */
+  addTradeCost: (data: { trade_id: number; amount: number; add_as: "fees" | "tax" }) =>
+    api.post("/api/reconciliation/trade-cost", data),
   complete: (data: {
     account_id: number;
     validation_date: string;

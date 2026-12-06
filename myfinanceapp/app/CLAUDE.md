@@ -245,7 +245,15 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   then one app row = 2–3 bank lines of the same shop (`combined`). Incoming transfers count once: only legacy single-row
   transfers get a "virtual" receiving side (before, every two-row transfer
   was counted twice). `explain_unmatched`: cancels_out / ipo (with `net`) /
-  duplicate / amount_differs. `balance_check`: statement vs `ledger_balance_on` at the
+  trade_cost / duplicate / amount_differs. **trade_cost is OUR rule, not the
+  bank's** (`TRADE_COST_RULE`, the one place to change it; the page says "Our
+  rule (not the bank's)"): a purchase's cash row (`trade_id`, buys and IPO
+  pairs only, sales left out because of their gain row) short of the bank's
+  amount by ≤ 5 € or 2 %, ≤ 5 days → savings plan = tax, exactly 1.00 =
+  fees (TR order fee), else no suggestion. POST /reconciliation/trade-cost
+  adds it to the trade's fees or tax through `update_investment_transaction`
+  (the trade gets a new id). The user's own IPO euro was tax; the rule says
+  fees, and the page offers both. `balance_check`: statement vs `ledger_balance_on` at the
   period's last day, `last_agreed`. `shares_check`: per ISIN, statement
   shares vs `shares_traded` on the holdings of accounts whose
   `linked_account_id` is this one (ISIN, else the same name). The stamp

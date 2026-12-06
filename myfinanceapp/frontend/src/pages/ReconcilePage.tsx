@@ -78,7 +78,8 @@ interface CSVTransaction {
 
 /** Why a line is left over, when the server can tell. */
 interface BankHint {
-  kind: 'cancels_out' | 'amount_differs' | 'ipo';
+  kind: 'cancels_out' | 'amount_differs' | 'ipo' | 'trade_cost';
+  missing?: number;
   with_index?: number;
   net?: number;
   system_id?: number;
@@ -86,7 +87,12 @@ interface BankHint {
 }
 
 interface AppHint {
-  kind: 'duplicate' | 'amount_differs';
+  kind: 'duplicate' | 'amount_differs' | 'trade_cost';
+  trade_id?: number;
+  csv_indices?: number[];
+  missing?: number;
+  suggest?: 'fees' | 'tax' | null;
+  reason?: 'savings_plan' | 'order_fee' | null;
   other_id?: number;
   other_date?: string;
   csv_index?: number;
@@ -476,6 +482,20 @@ export default function ReconcilePage() {
     },
     onError: (error: any) => {
       toast.error(`Could not delete: ${error.response?.data?.detail || error.message}`);
+    },
+  });
+
+  // Tax or fees a purchase was entered without, then compare again.
+  const tradeCostMutation = useMutation({
+    mutationFn: (data: { trade_id: number; amount: number; add_as: 'fees' | 'tax' }) =>
+      reconciliationAPI.addTradeCost(data),
+    onSuccess: (response) => {
+      toast.success(`${response.data.message}: comparing again`);
+      queryClient.invalidateQueries();
+      compare();
+    },
+    onError: (error: any) => {
+      toast.error(`Could not save: ${error.response?.data?.detail || error.message}`);
     },
   });
 
@@ -1034,6 +1054,13 @@ export default function ReconcilePage() {
                                   </div>
                                 );
                               }
+                              if (hint?.kind === 'trade_cost' && hint.missing !== undefined) {
+                                return (
+                                  <div className="text-xs text-warning mt-1">
+                                    The purchase is in the app without {formatCurrency(hint.missing)} of tax or fees: see "In the app, not on the statement"
+                                  </div>
+                                );
+                              }
                               if (hint?.kind === 'ipo' && hint.with_index !== undefined && hint.net !== undefined) {
                                 const other = reconciliationData.csv_transactions[hint.with_index];
                                 return (
@@ -1125,6 +1152,22 @@ export default function ReconcilePage() {
                                   </div>
                                 );
                               }
+                              if (hint?.kind === 'trade_cost' && hint.missing !== undefined && hint.bank_amount !== undefined) {
+                                return (
+                                  <div className="mt-1 space-y-1">
+                                    <div className="text-xs text-warning">
+                                      The bank took {formatCurrency(Math.abs(hint.bank_amount))} for this purchase: {formatCurrency(hint.missing)} of tax or fees is missing from the trade
+                                    </div>
+                                    <div className="text-xs text-foreground-muted">
+                                      {hint.reason === 'savings_plan'
+                                        ? 'Our rule (not the bank\'s): savings plans have no fee at Trade Republic, so this is probably tax.'
+                                        : hint.reason === 'order_fee'
+                                          ? 'Our rule (not the bank\'s): an order at Trade Republic pays a 1 € fee, so this is probably fees.'
+                                          : 'Our rule cannot tell: the statement does not say whether it is tax or fees. Choose.'}
+                                    </div>
+                                  </div>
+                                );
+                              }
                               if (hint?.kind === 'amount_differs' && hint.bank_amount !== undefined) {
                                 return (
                                   <div className="text-xs text-warning mt-1">
@@ -1142,6 +1185,23 @@ export default function ReconcilePage() {
                                   <Trash2 className="w-4 h-4 mr-1" /> Delete
                                 </Button>
                               )}
+                              {(() => {
+                                const hint = appHint(id);
+                                if (hint?.kind !== 'trade_cost' || !hint.trade_id || hint.missing === undefined) return null;
+                                return (['fees', 'tax'] as const).map((as) => (
+                                  <Button
+                                    key={as}
+                                    size="sm"
+                                    variant={hint.suggest === as ? 'default' : 'outline'}
+                                    disabled={tradeCostMutation.isPending || uploadMutation.isPending}
+                                    onClick={() =>
+                                      tradeCostMutation.mutate({ trade_id: hint.trade_id!, amount: hint.missing!, add_as: as })
+                                    }
+                                  >
+                                    Add {formatCurrency(hint.missing!)} as {as}
+                                  </Button>
+                                ));
+                              })()}
                               {appHint(id)?.kind === 'amount_differs' && (
                                 <Button size="sm" onClick={() => openEdit(tx)}>
                                   <Pencil className="w-4 h-4 mr-1" /> Correct
