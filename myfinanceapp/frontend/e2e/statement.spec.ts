@@ -106,3 +106,25 @@ test("A Caisse d'Épargne statement reads its dates and shows every account of i
   await expect(accounts.getByText("Not compared")).toBeVisible();
   await expect(page.getByText("Found in the app")).toBeVisible();
 });
+
+// 2.49.0: Revolut's CSV (invented): no column layout to choose, the dates
+// from the file's name, and the line with its fee found in the app.
+test("A Revolut statement is compared without choosing columns", async ({ page }) => {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const csv =
+    "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n" +
+    `Card Payment,Current,${iso(daysAgo(10))} 10:00:00,${iso(daysAgo(10))} 10:00:00,E2E Market,-79.50,0.50,EUR,COMPLETED,920\n` +
+    `Card Payment,Current,${iso(daysAgo(9))} 10:00:00,${iso(daysAgo(9))} 10:00:00,NOK Kiosk,-20,0,NOK,COMPLETED,80\n`;
+  const name = `account-statement_${iso(daysAgo(12))}_${iso(daysAgo(2))}_en-us_e2e.csv`;
+
+  await signIn(page, "/reconcile");
+  await pick(page.locator("body"), "Account", "E2E Checking");
+  await page.locator("#csv-file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByTestId("statement-preview")).toContainText("Revolut statement from");
+  await page.getByRole("button", { name: "Upload & Compare" }).click();
+
+  await expect(page.getByText(/Revolut statement, lines from/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Found in the app")).toBeVisible();
+  await expect(page.getByTestId("statement-accounts")).toContainText("Revolut NOK");
+});

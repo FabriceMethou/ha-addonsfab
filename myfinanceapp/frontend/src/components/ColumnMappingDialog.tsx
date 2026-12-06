@@ -24,6 +24,8 @@ export interface CsvInspection {
   sample_rows: Record<string, string>[];
   mappable_fields: Record<string, string>;
   matched_profile: SavedProfile | null;
+  /** A layout the app reads by itself (Revolut), no profile needed. */
+  builtin?: string | null;
   suggested_map: Record<string, string>;
 }
 

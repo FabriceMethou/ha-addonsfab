@@ -564,6 +564,11 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
       whole statement, so one line never takes another's partner.
     - Then one bank line against all the rows of a group (`group_key`), such
       as the interest and capital of one loan payment.
+    - Then a bank line with a fee (Revolut) against two app rows: the amount
+      without the fee, and the fee entered as its own line.
+    - Then the current account's transfers to and from a savings pot
+      (`kind` 'savings_pot'), together, against the one app row of the
+      interest they come to.
     - Then one bank line against the purchases made the same day in one
       investment account (`investment_account_id`, set for trade rows), whose
       total differs from it by rounding only: one payment into a life
@@ -585,8 +590,11 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
                 continue
             days = _days_apart(csv_tx['date'], _system_date(sys_tx))
             if days is not None and days <= DATE_TOLERANCE_DAYS:
-                pairs.append((days, csv_idx, order))
-    for days, csv_idx, order in sorted(pairs):
+                # A savings pot's transfer gives way to another line of the
+                # same amount: its own match is the pot's interest, below.
+                pot = csv_tx.get('kind') == 'savings_pot'
+                pairs.append((days, pot, csv_idx, order))
+    for days, _pot, csv_idx, order in sorted(pairs):
         sys_tx = system_transactions[order]
         if csv_idx in matched_csv_indices or sys_tx['id'] in matched_system_ids:
             continue
@@ -664,6 +672,66 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
             })
             matched_system_ids.add(sys_tx['id'])
         matched_csv_indices.add(csv_idx)
+
+    # A fee entered as its own line: Revolut's −3000 with a 4.48 fee is, in the
+    # app, −3000 to the person and −4.48 to the bank.
+    for csv_idx, csv_tx in enumerate(csv_transactions):
+        if csv_idx in matched_csv_indices or not csv_tx.get('fee'):
+            continue
+        free = [r for r in system_transactions if r['id'] not in matched_system_ids
+                and _within(csv_tx['date'], _system_date(r))]
+        main = next((r for r in free
+                     if abs(r['amount'] - csv_tx['amount_before_fee']) < AMOUNT_TOLERANCE), None)
+        fee = next((r for r in free if r is not main
+                    and abs(r['amount'] + csv_tx['fee']) < AMOUNT_TOLERANCE), None)
+        if not main or not fee:
+            continue
+        for sys_tx in (main, fee):
+            days = _days_apart(csv_tx['date'], _system_date(sys_tx))
+            matched.append({
+                'csv_index': csv_idx,
+                'system_id': sys_tx['id'],
+                'date_mismatch': days > 0,
+                'csv_date': csv_tx['date'],
+                'system_date': _system_date(sys_tx),
+                'days_difference': days,
+                'fee_apart': csv_tx['fee'],
+            })
+            matched_system_ids.add(sys_tx['id'])
+        matched_csv_indices.add(csv_idx)
+
+    # Money that went to a savings pot and came back: on the current account,
+    # the pot's transfers in and out (`kind` 'savings_pot') add up to the
+    # interest it earned, the one line the app needs for them.
+    pot = [i for i, c in enumerate(csv_transactions)
+           if c.get('kind') == 'savings_pot' and i not in matched_csv_indices]
+    if len(pot) >= 2:
+        total = round(sum(csv_transactions[i]['amount'] for i in pot), 2)
+        first = min(csv_transactions[i]['date'] for i in pot)
+        last = max(csv_transactions[i]['date'] for i in pot)
+        interest = None
+        if abs(total) >= AMOUNT_TOLERANCE:
+            interest = next((
+                r for r in system_transactions
+                if r['id'] not in matched_system_ids
+                and abs(r['amount'] - total) < AMOUNT_TOLERANCE
+                and (_system_date(r) or '') >= first
+                and (_within(_system_date(r), last) or (_system_date(r) or '') <= last)), None)
+        if interest is not None:
+            for csv_idx in pot:
+                days = _days_apart(csv_transactions[csv_idx]['date'], _system_date(interest))
+                matched.append({
+                    'csv_index': csv_idx,
+                    'system_id': interest['id'],
+                    'date_mismatch': days > 0,
+                    'csv_date': csv_transactions[csv_idx]['date'],
+                    'system_date': _system_date(interest),
+                    'days_difference': days,
+                    'combined': True,
+                    'savings_pot': total,
+                })
+                matched_csv_indices.add(csv_idx)
+            matched_system_ids.add(interest['id'])
 
     # Shares of a new listing (IPO): the subscription and the later refund of
     # what was not allotted are, together, one purchase in the app (the trade's
@@ -821,8 +889,9 @@ def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Di
                       result: Dict) -> Dict[str, Dict]:
     """Why a line is left over, when it can be told.
 
-    Bank lines: two lines that cancel each other out (money sent and sent back
-    within two days) need nothing in the app.
+    Bank lines: two lines that cancel each other out (money sent to someone
+    and sent back by them within two days) need nothing in the app. Money to
+    and from a savings pot that found no interest line says what it comes to.
     App rows: a row with the same amount, payee and dates as another row the
     bank did show was probably entered twice; a row of the same shop as a bank
     line left over, a few days apart, probably has its amount mistyped.
@@ -839,9 +908,20 @@ def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Di
         if a in bank_hints or b in bank_hints:
             continue
         days = _days_apart(ca['date'], cb['date'])
-        if days is not None and days <= 2 and abs(ca['amount'] + cb['amount']) < AMOUNT_TOLERANCE:
+        # Only money sent and sent back between the same two people: rent paid
+        # with a transfer of the same amount just received cancels nothing.
+        same_party = _bank_name_key(ca) and _bank_name_key(ca) == _bank_name_key(cb)
+        if (days is not None and days <= 2 and same_party
+                and abs(ca['amount'] + cb['amount']) < AMOUNT_TOLERANCE):
             bank_hints[a] = {'kind': 'cancels_out', 'with_index': b}
             bank_hints[b] = {'kind': 'cancels_out', 'with_index': a}
+
+    pot = [i for i in missing if csv_transactions[i].get('kind') == 'savings_pot'
+           and i not in bank_hints]
+    if pot:
+        total = round(sum(csv_transactions[i]['amount'] for i in pot), 2)
+        for i in pot:
+            bank_hints[i] = {'kind': 'savings_pot', 'net': total, 'count': len(pot)}
 
     _trade_costs(csv_transactions, by_id, missing, extra, bank_hints, app_hints)
 
@@ -1065,6 +1145,14 @@ def _read_upload(raw: bytes, filename: str, account: Dict, profile_id: Optional[
 
     if profile:
         lines, errors = parse_csv_with_profile(file_content, profile)
+    elif statement_readers.is_revolut(csv.DictReader(StringIO(file_content)).fieldnames):
+        # Every currency of the account in one file: read as a statement of
+        # several accounts (see statement_readers.read_revolut).
+        try:
+            statement = statement_readers.read_revolut(file_content, filename)
+        except statement_readers.StatementError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return statement.pop('lines'), [], statement
     else:
         lines, errors = parse_csv_rows(file_content, account.get('currency'))
     if not lines and not errors:
@@ -1148,10 +1236,25 @@ def _save_statement_account(number: str, account_id: Optional[int]) -> None:
     db.set_preference(STATEMENT_ACCOUNTS_KEY, json.dumps(saved))
 
 
-def _guess_account(label: str, account: Dict, accounts: List[Dict]) -> Optional[Dict]:
-    """The app account the bank's name stands for ("LIV.A EN CPTE" → "Livret
-    A"), among the accounts of the same person at the same bank; only when
-    exactly one fits."""
+def _guess_account(entry: Dict, account: Dict, accounts: List[Dict]) -> Optional[Dict]:
+    """The app account a bank account of the statement is; only when exactly
+    one fits.
+
+    - A Revolut currency ("Revolut NOK"): the account of that currency at the
+      same bank as the one compared, a current one (not savings, not
+      investment), whoever it is for.
+    - A Caisse d'Épargne name ("LIV.A EN CPTE" → "Livret A"): among the
+      accounts of the same person, at the same bank when set.
+    """
+    if entry.get('currency'):
+        if not account.get('bank_id'):
+            return None
+        fits = [a for a in accounts
+                if a.get('bank_id') == account['bank_id']
+                and (a.get('currency') or '').upper() == entry['currency']
+                and a.get('account_type') not in ('savings', 'investment')]
+        return fits[0] if len(fits) == 1 else None
+    label = entry.get('label') or ''
     words = next((w for pattern, w in _ACCOUNT_KINDS if re.search(pattern, label.upper())), None)
     if not words:
         return None
@@ -1180,7 +1283,7 @@ def _statement_accounts(account: Dict, statement: Optional[Dict]) -> List[Dict[s
         if not app and number == statement.get('account_number'):
             app, how = account, 'compared'
         if not app:
-            app = _guess_account(entry['label'], account, accounts)
+            app = _guess_account(entry, account, accounts)
             how = 'guessed' if app else None
         out.append({**entry, 'app_account_id': app['id'] if app else None,
                     'app_account_name': app['name'] if app else None, 'how': how})
@@ -1199,22 +1302,24 @@ def _lines_for_account(account: Dict, statement: Optional[Dict], lines: List[Dic
     saved = _saved_statement_accounts()
     accounts = db.get_accounts()
 
-    def owner_of(number: str, label: str) -> Optional[int]:
-        if number in saved:
-            return saved[number]
-        guessed = _guess_account(label or '', account, accounts)
+    def owner_of(entry: Dict) -> Optional[int]:
+        if entry['number'] in saved:
+            return saved[entry['number']]
+        guessed = _guess_account(entry, account, accounts)
         return guessed['id'] if guessed else None
 
     # The bank account that is this one, saved or recognised by its name.
     mine = next((e['number'] for e in statement.get('accounts', [])
-                 if owner_of(e['number'], e['label']) == account['id']), None)
-    mine = mine or next((s['number'] for s in sections
-                         if owner_of(s['number'], s.get('label')) == account['id']), None)
+                 if owner_of(e) == account['id']), None)
+    mine = mine or next((s['number'] for s in sections if owner_of(s) == account['id']), None)
     if mine:
         chosen = next((s for s in sections if s['number'] == mine), None)
     else:
-        # Else the first account of the statement that is no other one.
-        chosen = next((s for s in sections if owner_of(s['number'], s.get('label')) is None), None)
+        # Else the first account of the statement that is no other one, in
+        # the account's currency when the statement says it.
+        currency = (account.get('currency') or '').upper()
+        chosen = next((s for s in sections if owner_of(s) is None
+                       and (not s.get('currency') or s['currency'] == currency)), None)
     statement['sections'] = [{k: v for k, v in s.items() if k != 'lines'} for s in sections]
     if chosen is None:
         # The account did not move this month: no lines, its balance is in the summary.
@@ -1360,6 +1465,8 @@ def upload_csv(
             'purchases': m.get('purchases'),
             'purchases_account': m.get('purchases_account'),
             'purchases_total': m.get('purchases_total'),
+            'fee_apart': m.get('fee_apart'),
+            'savings_pot': m.get('savings_pot'),
         })
 
     return {
@@ -1432,7 +1539,7 @@ class StatementAccountIn(BaseModel):
 def save_statement_account(data: StatementAccountIn,
                            current_user: User = Depends(get_current_user)):
     """Remember which app account a bank account number is."""
-    if not re.fullmatch(r'\d{5,34}', data.number):
+    if not re.fullmatch(r'[A-Za-z0-9-]{5,40}', data.number):
         raise HTTPException(status_code=400, detail="Not an account number")
     if data.account_id is not None and not db.get_account(data.account_id):
         raise HTTPException(status_code=404, detail="Account not found")
@@ -1593,6 +1700,9 @@ async def inspect_csv(
     profile = db.find_import_profile_by_headers(headers)
 
     return {
+        # A layout the app reads by itself, without a saved profile.
+        "builtin": ("Revolut" if not profile and statement_readers.is_revolut(headers)
+                    else None),
         "headers": headers,
         "sample_rows": samples,
         "mappable_fields": MAPPABLE_FIELDS,

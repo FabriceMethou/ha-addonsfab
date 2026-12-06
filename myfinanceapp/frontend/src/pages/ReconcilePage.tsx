@@ -80,7 +80,8 @@ interface CSVTransaction {
 
 /** Why a line is left over, when the server can tell. */
 interface BankHint {
-  kind: 'cancels_out' | 'amount_differs' | 'ipo' | 'trade_cost';
+  kind: 'cancels_out' | 'amount_differs' | 'ipo' | 'trade_cost' | 'savings_pot';
+  count?: number;
   missing?: number;
   with_index?: number;
   net?: number;
@@ -159,6 +160,9 @@ interface MatchDetail {
   purchases?: number | null;
   purchases_account?: string | null;
   purchases_total?: number | null;
+  // Revolut: the fee entered as its own line; a savings pot's transfers.
+  fee_apart?: number | null;
+  savings_pot?: number | null;
 }
 
 /** An account of the statement's summary (Caisse d'Épargne lists them all). */
@@ -313,7 +317,7 @@ export default function ReconcilePage() {
     onSuccess: (response) => {
       const data: CsvInspection = response.data;
       setInspection(data);
-      if (data.matched_profile) {
+      if (data.matched_profile || data.builtin) {
         // Layout already known — nothing to ask, go straight to comparing.
         uploadMutation.mutate(undefined);
       } else {
@@ -599,7 +603,13 @@ export default function ReconcilePage() {
 
   // One bank payment found as several purchases (a life insurance's funds).
   const purchasesNote = (detail: MatchDetail) =>
-    `One payment for ${detail.purchases} purchases in ${detail.purchases_account || 'an investment account'}, ${formatCurrency(detail.purchases_total || 0)} together`;
+    detail.purchases
+      ? `One payment for ${detail.purchases} purchases in ${detail.purchases_account || 'an investment account'}, ${formatCurrency(detail.purchases_total || 0)} together`
+      : detail.fee_apart
+        ? `The bank's fee of ${formatCurrency(detail.fee_apart)} is entered as its own line`
+        : detail.savings_pot != null
+          ? `Money to and from the savings pot: ${formatCurrency(detail.savings_pot)} together, its interest`
+          : '';
 
   const bankHint = (idx: number) => reconciliationData?.hints?.bank[String(idx)];
   const appHint = (id: number) => reconciliationData?.hints?.app[String(id)];
@@ -747,7 +757,7 @@ export default function ReconcilePage() {
               className="cursor-pointer"
             />
             <p className="text-xs text-foreground-muted">
-              Your bank's CSV file, or the PDF statement of Trade Republic or Caisse d'Épargne
+              Your bank's CSV file (Revolut's included), or the PDF statement of Trade Republic or Caisse d'Épargne
             </p>
           </div>
         </div>
@@ -1028,7 +1038,9 @@ export default function ReconcilePage() {
                       >
                         <div>
                           <div className="font-medium">{entry.label}</div>
-                          <div className="text-xs text-foreground-muted">No. …{entry.number.slice(-4)}</div>
+                          {/^\d+$/.test(entry.number) && (
+                            <div className="text-xs text-foreground-muted">No. …{entry.number.slice(-4)}</div>
+                          )}
                         </div>
                         <div>
                           <Select
@@ -1210,7 +1222,7 @@ export default function ReconcilePage() {
                                 <div>
                                   <div className="text-xs text-foreground-muted">System Recipient</div>
                                   <div className="text-sm">{detail.system_destinataire || '-'}</div>
-                                  {detail.purchases ? (
+                                  {purchasesNote(detail) ? (
                                     <div className="text-xs text-foreground-muted">{purchasesNote(detail)}</div>
                                   ) : null}
                                 </div>
@@ -1259,7 +1271,7 @@ export default function ReconcilePage() {
                               </TableCell>
                               <TableCell className="truncate" title={detail.system_destinataire || ''}>
                                 {detail.system_destinataire || '-'}
-                                {detail.purchases ? (
+                                {purchasesNote(detail) ? (
                                   <div className="text-xs text-foreground-muted">{purchasesNote(detail)}</div>
                                 ) : null}
                               </TableCell>
@@ -1316,7 +1328,14 @@ export default function ReconcilePage() {
                                 const other = reconciliationData.csv_transactions[hint.with_index];
                                 return (
                                   <div className="text-xs text-foreground-muted mt-1">
-                                    Cancelled by the line of {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing, there is nothing to add.
+                                    Sent back by the same person on {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing, there is nothing to add.
+                                  </div>
+                                );
+                              }
+                              if (hint?.kind === 'savings_pot' && hint.net !== undefined) {
+                                return (
+                                  <div className="text-xs text-foreground-muted mt-1">
+                                    Money to or from your savings pot: its {hint.count} lines come to {formatCurrency(hint.net)} together, the interest it earned. Add that once, as income, and they all count as found.
                                   </div>
                                 );
                               }

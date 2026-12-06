@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.49.0
+
+**Import bank statement: Revolut, every currency at once**
+- **Revolut**: choose the statement CSV from the Revolut app, the same file for all your currencies. No columns to choose: the app knows it, and reads the dates from the file's name
+- **Each currency is its own account**, as at Revolut. The page compares the account you chose with its own currency's lines, and shows the others (EUR, NOK, DKK) in *All accounts on this statement*, each next to its balance in the app, with **Agrees: mark as checked**
+- **Revolut's fees**: Revolut puts the fee in a column of its own. The app now counts it in, as you do (*Juice Bar 11,95 + 0,18 fee = 12,13*). If you entered the fee as a separate line, the two lines together count as found
+- **The savings pot**: money sent to the pot and back counts as found against the one line of interest it earned
+- **Fixed**: two lines of the same amount were said to *cancel each other out* even between different people (money received, then the rent paid with it). Now that only happens for money sent and sent back **by the same person**; anything else shows as a line to add
+
 ## 2.48.0
 
 **Close each month together, then get its review on Signal**

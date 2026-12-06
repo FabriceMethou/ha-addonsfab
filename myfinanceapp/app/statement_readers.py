@@ -482,6 +482,135 @@ def read_caisse_epargne(pages) -> Dict[str, Any]:
     }
 
 
+# ── Revolut ──────────────────────────────────────────────────────────────────
+# Revolut's "account statement" CSV holds every product and currency of the
+# customer in one file: Type, Product, Started Date, Completed Date,
+# Description, Amount, Fee, Currency, State, Balance. Revolut treats each
+# currency of the current account ("Current") as its own account, and a
+# savings pot as product "Deposit". The amount is without the fee; the balance
+# after the line has both taken off, and so does what the person enters.
+
+REVOLUT_COLUMNS = {'Product', 'Started Date', 'Completed Date', 'Amount', 'Currency', 'Balance'}
+_REVOLUT_KINDS = {'card payment': 'card', 'card refund': 'refund', 'transfer': 'transfer',
+                  'exchange': 'exchange', 'interest': 'interest', 'deposit': 'top_up',
+                  'topup': 'top_up', 'atm': 'cash_withdrawal', 'fee': 'bank_fee'}
+_REVOLUT_NAME = re.compile(
+    r'^(?:international transfer to|transfer to|transfer from|payment from|to|from)\s+', re.I)
+
+
+def is_revolut(fieldnames) -> bool:
+    return REVOLUT_COLUMNS <= set(fieldnames or [])
+
+
+def _revolut_number(product: str, currency: str) -> str:
+    return f"revolut-{product.lower()}-{currency.upper()}"
+
+
+def read_revolut(text: str, filename: str = '') -> Dict[str, Any]:
+    """Revolut's CSV as a statement of several accounts, one per product and
+    currency, like Caisse d'Épargne's: `sections` with their lines, `accounts`
+    with each one's last balance. A savings pot ("Deposit") is not offered
+    as an account; its transfers mark the current account's lines that went
+    to or came from it (`kind` 'savings_pot')."""
+    import csv as _csv
+    reader = _csv.DictReader(io.StringIO(text))
+    if not is_revolut(reader.fieldnames):
+        raise StatementError("This is not a Revolut statement")
+
+    def number(value: str) -> float:
+        return float((value or '0').replace(',', '').strip() or 0)
+
+    sections: Dict[str, Dict[str, Any]] = {}
+    for row in reader:
+        if (row.get('State') or '').strip().upper() not in ('', 'COMPLETED'):
+            continue   # pending, reverted or declined: never on the balance
+        product = (row.get('Product') or 'Current').strip() or 'Current'
+        currency = (row.get('Currency') or '').strip().upper()
+        day = (row.get('Completed Date') or row.get('Started Date') or '').strip()[:10]
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
+            raise StatementError(f"A line's date could not be read: {day!r}")
+        amount, fee = number(row.get('Amount')), number(row.get('Fee'))
+        description = (row.get('Description') or '').strip()
+        typ = (row.get('Type') or '').strip()
+        key = _revolut_number(product, currency)
+        section = sections.setdefault(key, {
+            'number': key, 'currency': currency, 'product': product,
+            'label': f"Revolut {currency}" if product.lower() == 'current'
+                     else f"Revolut {product.lower()} {currency}",
+            'lines': [],
+        })
+        name = _REVOLUT_NAME.sub('', description).strip() or description
+        section['lines'].append({
+            'date': day,
+            'original_date': (row.get('Completed Date') or row.get('Started Date') or '').strip(),
+            'type': typ,
+            # What left the account: the amount and its fee.
+            'amount': round(amount - fee, 2),
+            'amount_before_fee': amount,
+            'fee': fee,
+            'balance': number(row.get('Balance')) if (row.get('Balance') or '').strip() else None,
+            'description': description,
+            'suggested_recipient': 'Revolut' if typ.lower() in ('interest', 'fee') else name,
+            'kind': _REVOLUT_KINDS.get(typ.lower(), 'other'),
+            'isin': None, 'quantity': None, 'security': None,
+        })
+    if not sections:
+        raise StatementError("No completed lines were found in this Revolut statement")
+
+    for section in sections.values():
+        section['lines'].sort(key=lambda l: l['date'])   # stable: same-day order kept
+        first = section['lines'][0]
+        section['opening_balance'] = (round(first['balance'] - first['amount'], 2)
+                                      if first['balance'] is not None else None)
+        section['closing_balance'] = section['lines'][-1]['balance']
+        section['opening_date'] = None
+        section['closing_date'] = section['lines'][-1]['date']
+
+    # A line of the current account that is the other side of a savings
+    # pot's transfer (same day, same currency, opposite amount), whatever its
+    # description ("Payment from …" when the pot pays back).
+    for pot in (s for s in sections.values() if s['product'].lower() != 'current'):
+        current = sections.get(_revolut_number('Current', pot['currency']))
+        if not current:
+            continue
+        taken = set()
+        for move in (l for l in pot['lines'] if l['kind'] == 'transfer'):
+            for idx, line in enumerate(current['lines']):
+                if (idx not in taken and line['date'] == move['date']
+                        and abs(line['amount'] + move['amount']) < 0.005):
+                    line['kind'] = 'savings_pot'
+                    taken.add(idx)
+                    break
+
+    # The file's name gives the period asked for: "account-statement_
+    # 2026-01-01_2026-12-06_…csv". A currency with no line since still had
+    # its last balance on the last day.
+    period = re.search(r'(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})', filename or '')
+    days = sorted(l['date'] for s in sections.values() for l in s['lines'])
+    start, end = (period.group(1), period.group(2)) if period else (days[0], days[-1])
+    if end < days[-1]:
+        end = days[-1]
+    ordered = sorted(sections.values(),
+                     key=lambda s: (s['product'].lower() != 'current', -len(s['lines'])))
+    return {
+        'bank': 'Revolut',
+        'period_start': start,
+        'period_end': end,
+        'opening_balance': ordered[0]['opening_balance'],
+        'closing_balance': ordered[0]['closing_balance'],
+        'account_number': ordered[0]['number'],
+        'sections': ordered,
+        # The accounts to compare: the current account's currencies, each at
+        # its last line. A savings pot is left out.
+        'accounts': [{'number': s['number'], 'label': s['label'], 'currency': s['currency'],
+                      'product': s['product'], 'date': end,
+                      'balance': s['closing_balance']}
+                     for s in ordered if s['product'].lower() == 'current'
+                     and s['closing_balance'] is not None],
+        'lines': ordered[0]['lines'],
+    }
+
+
 def read_statement(raw: bytes) -> Dict[str, Any]:
     """Read a PDF statement. Raises StatementError for anything it cannot read.
 

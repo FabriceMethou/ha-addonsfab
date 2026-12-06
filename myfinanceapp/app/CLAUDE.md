@@ -294,6 +294,37 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (Nov 2026): 8 lines, 7 matched; the 8th is the Suravenir payment, whose
   November purchases were not entered yet. Livret A and LEL agree, and PEA
   Numéraire is 8 € short.
+- **Revolut statement** (2.49.0, `test_release_2_49_0.py`, third test of
+  `e2e/statement.spec.ts`). Revolut's CSV holds every product and currency.
+  `statement_readers.read_revolut` makes it a statement of several accounts,
+  like Caisse d'Épargne's: one section per product and currency (number
+  `revolut-<product>-<CUR>`). `amount` = Amount − Fee, which is what left the
+  account and what the person enters; `amount_before_fee` and `fee` are kept.
+  Only COMPLETED lines are read. The period comes from the file name
+  (`account-statement_<start>_<end>_…`). `accounts` lists the current
+  account's currencies at the period's end; a savings pot (product
+  "Deposit") is not offered as an account. Its transfers mark the current
+  account's other side (same day, opposite amount) as `kind` 'savings_pot',
+  whatever the description. The real pot paid back as "From Instant Access
+  Savings" in the same minute as a separate top-up of the same amount,
+  "Payment from …". `_read_upload` uses it for Revolut headers when no saved
+  profile matches; /inspect returns `builtin: 'Revolut'` so the page skips
+  the column dialog. `_guess_account` for an entry with a `currency`: the one
+  current (not savings or investment) account of that currency at the
+  compared account's bank, whoever's it is. The user's Revolut NOK is kept
+  under Katja as cash: it is the user's own account, kept for Katja's use. The fallback section
+  must be in the account's currency. Matching:
+  - pot lines sort after others in the single-pair pass;
+  - a line with a fee matches two app rows, the amount without the fee and
+    the fee alone (`fee_apart`);
+  - all unmatched pot lines together match one app row of their total (the
+    pot's interest, `savings_pot`), else the hint 'savings_pot' with `net`.
+
+  `cancels_out` now needs the same name key on both lines: the real case was
+  +1220 from the user's other account and −1220 rent, both to be entered.
+  Real file (Jan–6 Dec 2026): EUR went from 17 missing + 2 extra to the 8
+  real ones (six direct debits of 1 Dec, the rent and its transfer); NOK
+  and DKK agree.
 - **Month close** (2.48.0, schema 18, `month_close.py`, router
   `api/closing.py` at `/api/month-close`, card `components/MonthClose.tsx` on
   both dashboards, settings `MonthCloseSettings` on the Notifications page,
