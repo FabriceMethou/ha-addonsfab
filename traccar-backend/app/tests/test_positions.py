@@ -171,7 +171,7 @@ async def test_status_is_stored_and_shown_to_the_circle(client, tokens):
     assert resp.json() == {"sharing": "paused"}
     messages = _drain(bob)
     assert {"type": "member_status", "device_id": 1, "sharing": "paused",
-            "app_version": "1.2.0"} in messages
+            "app_version": "1.2.0", "issues": []} in messages
     assert [m["title"] for m in messages if m["type"] == "alert"] == ["Alice paused location sharing"]
 
 
@@ -330,3 +330,16 @@ async def test_uploads_are_limited_per_phone(client, tokens):
         resp = await client.post("/positions", headers=auth(tokens["alice"]), json={"positions": []})
         codes.add(resp.status_code)
     assert codes == {200, 429}
+
+
+async def test_settings_that_make_a_dot_late_reach_the_circle(client, tokens):
+    """M1: Battery Saver and the like keep a phone sharing, but late."""
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    await client.post("/status", headers=auth(tokens["alice"]), json={
+        "tracking": "active", "location_permission": "always", "location_enabled": True,
+        "battery_optimized": True, "power_save": True, "background_restricted": False,
+        "precise_location": True, "app_version": "1.2.5",
+    })
+    status = next(m for m in _drain(bob) if m["type"] == "member_status")
+    assert status["sharing"] == "active"
+    assert status["issues"] == ["power_save", "battery_optimized"]

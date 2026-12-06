@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.11
+
+- The family now sees why someone's dot may be late, not only when they
+  stop sharing: Battery Saver on, the phone putting MyLife360 to sleep, only
+  an approximate location allowed, or location allowed only while the app is
+  open. MyLife360 1.2.5 shows it with the steps to fix it and a "Remind"
+  button. Older apps simply don't report it.
+
 ## 1.2.10
 
 - Ships MyLife360 app 1.2.4: phones offer it on their next start.

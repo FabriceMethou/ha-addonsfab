@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from app.alerts import public_alert
-from app.engine import live_message
+from app.engine import _member_status, device_issues, live_message
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "stream_messages.json").read_text())
 
@@ -35,3 +35,20 @@ def test_alert_message_has_exactly_the_contract_fields():
 def test_other_messages_are_documented(kind):
     assert FIXTURE[kind]["type"] == kind
     assert "device_id" in FIXTURE[kind]
+
+
+def test_member_status_message_has_exactly_the_contract_fields():
+    state = {"status_json": json.dumps({"app_version": "1.2.0", "power_save": True,
+                                        "battery_optimized": True})}
+    assert _member_status(7, "paused", state) == FIXTURE["member_status"]
+
+
+def test_issues_come_most_harmful_first_and_old_phones_have_none():
+    everything = {"power_save": True, "background_restricted": True, "precise_location": False,
+                  "location_permission": "while_in_use", "battery_optimized": True}
+    assert device_issues(everything) == [
+        "power_save", "background_restricted", "approximate_location",
+        "while_app_open", "battery_optimized"]
+    # An app older than 1.2.5 sends none of the new keys.
+    assert device_issues({"tracking": "active", "location_permission": "always",
+                          "location_enabled": True, "battery_optimized": False}) == []

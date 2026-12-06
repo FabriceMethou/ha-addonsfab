@@ -46,6 +46,10 @@ class StatusIn(BaseModel):
     location_permission: Literal["always", "while_in_use", "denied"] | None = None
     location_enabled: bool | None = None
     battery_optimized: bool | None = None
+    # App 1.2.5 on (M1): settings that keep sharing on but make the dot late.
+    power_save: bool | None = None
+    background_restricted: bool | None = None
+    precise_location: bool | None = None
     app_version: str | None = None
 
 

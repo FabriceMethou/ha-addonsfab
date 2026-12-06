@@ -299,6 +299,23 @@ def sharing_from_status(status: dict) -> str:
     return "active"
 
 
+# Settings that keep a phone sharing but make its dot late or vague, most
+# harmful first: the app shows the first one and how to fix it. Phones before
+# app 1.2.5 do not send the first three; a missing key is no problem.
+ISSUE_ORDER = (
+    ("power_save", lambda s: s.get("power_save") is True),
+    ("background_restricted", lambda s: s.get("background_restricted") is True),
+    ("approximate_location", lambda s: s.get("precise_location") is False),
+    ("while_app_open", lambda s: s.get("location_permission") == "while_in_use"),
+    ("battery_optimized", lambda s: s.get("battery_optimized") is True),
+)
+
+
+def device_issues(status: dict) -> list[str]:
+    """What is wrong with a sharing phone's settings, most harmful first."""
+    return [name for name, applies in ISSUE_ORDER if applies(status)]
+
+
 _SHARING_ALERTS = {
     "no_signal": ("has not been heard from for an hour", SEVERITY_WARNING),
     "paused": ("paused location sharing", SEVERITY_WARNING),
@@ -322,21 +339,20 @@ async def process_status(device_id: int, status: dict) -> str:
     if after != before:
         await _announce_sharing(device_id, after, state, status.get("app_version"), previous=before)
     else:
-        await bus.publish_update(
-            {"type": "member_status", "device_id": device_id, "sharing": after,
-             "app_version": status.get("app_version")},
-            device_id,
-        )
+        await bus.publish_update(_member_status(device_id, after, state, status.get("app_version")), device_id)
     return after
+
+
+def _member_status(device_id: int, sharing: str, state: dict, app_version: str | None = None) -> dict:
+    saved = load_status(state.get("status_json"))
+    return {"type": "member_status", "device_id": device_id, "sharing": sharing,
+            "app_version": app_version or saved.get("app_version"),
+            "issues": device_issues(saved)}
 
 
 async def _announce_sharing(device_id: int, sharing: str, state: dict,
                             app_version: str | None = None, previous: str | None = None) -> None:
-    await bus.publish_update(
-        {"type": "member_status", "device_id": device_id, "sharing": sharing,
-         "app_version": app_version or load_status(state.get("status_json")).get("app_version")},
-        device_id,
-    )
+    await bus.publish_update(_member_status(device_id, sharing, state, app_version), device_id)
     name = await display_name(device_id)
     text, severity = _SHARING_ALERTS[sharing]
     if sharing == "active" and previous == "no_signal":
