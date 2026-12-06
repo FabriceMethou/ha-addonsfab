@@ -53,6 +53,8 @@ class StatusIn(BaseModel):
     precise_location: bool | None = None
     # P8: false when this person does not want flight alerts about them.
     share_flights: bool | None = None
+    # A7: tell the family each morning whether this phone has moved.
+    morning_checkin: bool | None = None
     app_version: str | None = None
 
 

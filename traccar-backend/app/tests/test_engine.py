@@ -360,3 +360,37 @@ async def test_the_weekly_summary_goes_out_once_on_sunday_evening(family):
     assert await engine.send_weekly_driving(sunday - timedelta(hours=3)) == []   # 16:00
     assert await engine.send_weekly_driving(sunday) == [1]
     assert await engine.send_weekly_driving(sunday + timedelta(hours=1)) == []   # once
+
+
+# ---------------------------------------------------------------------------
+# A7: morning check-in
+# ---------------------------------------------------------------------------
+
+def test_moving_means_walking_or_clearly_elsewhere():
+    state = {"last_latitude": 48.0, "last_longitude": 2.0}
+    assert engine.has_moved(state, pos(0, activity="walking"))
+    assert engine.has_moved(state, pos(0, lat=48.002))                    # ~220 m
+    assert not engine.has_moved(state, pos(0, lat=48.0003))               # ~33 m: same home
+    assert not engine.has_moved(state, pos(0, lat=48.002, accuracy=900))  # vague
+
+
+def test_morning_words():
+    paris = timezone(timedelta(hours=1))
+    now = datetime(2026, 12, 11, 10, 0, tzinfo=paris)
+    assert engine.morning_text("Mum", datetime(2026, 12, 11, 8, 12, tzinfo=paris), now) == \
+        ("Mum's phone has moved this morning (last at 08:12)", "info")
+    assert engine.morning_text("Mum", datetime(2026, 12, 10, 21, 5, tzinfo=paris), now) == \
+        ("Mum's phone hasn't moved since yesterday 21:05", "warning")
+    assert engine.morning_text("Mum", None, now)[1] == "warning"
+
+
+@respx.mock
+async def test_morning_checkin_only_for_who_asked_and_once_a_day(family):
+    _mock_places()
+    await engine.process_status(1, {"tracking": "active", "morning_checkin": True})
+    await engine.process(1, pos(0, activity="walking"))
+    await engine.process(2, pos(0, activity="walking"))   # Bob did not ask
+    now = datetime.now().astimezone().replace(hour=10, minute=30)
+    assert await engine.send_morning_checkins(now.replace(hour=9)) == []
+    assert await engine.send_morning_checkins(now) == [1]
+    assert await engine.send_morning_checkins(now.replace(hour=11)) == []

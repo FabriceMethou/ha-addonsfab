@@ -34,6 +34,9 @@
   half an hour); notes are not kept.
 - The family list says since when someone is at a place ("At Home since
   15:10").
+- Morning check-in: someone who turns it on (in the app's Settings) lets
+  the family know at 10:00 each day whether their phone has moved this
+  morning, or since when it hasn't.
 
 ## 1.2.10
 

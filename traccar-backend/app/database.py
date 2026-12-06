@@ -327,7 +327,8 @@ async def init_db() -> None:
         # The drive in progress (D3).
         state_columns = await _columns(db, "device_state")
         for column, kind in (("drive_started_at", "TEXT"), ("drive_distance_m", "REAL"),
-                             ("drive_max_kmh", "REAL"), ("drive_last_fast_at", "TEXT")):
+                             ("drive_max_kmh", "REAL"), ("drive_last_fast_at", "TEXT"),
+                             ("moved_at", "TEXT")):
             if column not in state_columns:
                 await db.execute(f"ALTER TABLE device_state ADD COLUMN {column} {kind}")
 

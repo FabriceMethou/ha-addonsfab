@@ -153,6 +153,7 @@ def _default_state(device_id: int) -> dict:
         "drive_distance_m": None,
         "drive_max_kmh": None,
         "drive_last_fast_at": None,
+        "moved_at": None,
     }
 
 
@@ -194,6 +195,8 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
             await _flight(pos, state, name, device_id)
         await _driving(device_id, pos, state)
         await _drive(device_id, pos, state)
+        if has_moved(state, pos):
+            state["moved_at"] = iso(fix_time)
 
         back_from_silence = state["sharing"] == "no_signal"
         state.update({
@@ -468,6 +471,62 @@ async def finish_stale_drives(now: datetime | None = None) -> None:
                 continue  # A position ended it meanwhile.
             await _finish_drive(device_id, fresh, now)
             await save_device_state(fresh)
+
+
+# A7: someone who asked for it (often an older relative living alone) lets
+# the family know each morning whether their phone has moved since waking.
+MOVED_M = 75.0
+MOVING_ACTIVITIES = {"walking", "running", "on_bicycle", "in_vehicle"}
+MORNING_CHECK_HOUR = 10
+MORNING_FROM_HOUR = 5
+
+
+def has_moved(state: dict, pos: dict) -> bool:
+    """Walking about, or a precise fix clearly away from the last one."""
+    if pos.get("activity") in MOVING_ACTIVITIES:
+        return True
+    if (pos.get("speed_kmh") or 0.0) >= 5:
+        return True
+    if state.get("last_latitude") is None or (pos.get("accuracy") or 0.0) > 100:
+        return False
+    return haversine_m(state["last_latitude"], state["last_longitude"],
+                       pos["latitude"], pos["longitude"]) > MOVED_M
+
+
+def morning_text(name: str, moved_at: datetime | None, now_local: datetime) -> tuple[str, str]:
+    """(title, severity) for the morning check-in."""
+    morning = now_local.replace(hour=MORNING_FROM_HOUR, minute=0, second=0, microsecond=0)
+    if moved_at is not None:
+        local = moved_at.astimezone(now_local.tzinfo)
+        if local >= morning:
+            return f"{name}'s phone has moved this morning (last at {local:%H:%M})", SEVERITY_INFO
+        day = "yesterday " if local.date() == (now_local - timedelta(days=1)).date() else f"{local:%a %d %b} "
+        return f"{name}'s phone hasn't moved since {day}{local:%H:%M}", SEVERITY_WARNING
+    return f"{name}'s phone hasn't moved yet today", SEVERITY_WARNING
+
+
+async def send_morning_checkins(now_local: datetime | None = None) -> list[int]:
+    now_local = now_local or datetime.now().astimezone()
+    if now_local.hour < MORNING_CHECK_HOUR:
+        return []
+    today = now_local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    sent = []
+    for device_id, state in (await list_device_states()).items():
+        if load_status(state.get("status_json")).get("morning_checkin") is not True:
+            continue
+        if await alerts_mod.recent_alert_exists(device_id, "morning", None, today):
+            continue
+        if await get_session_by_device_id(device_id) is None:
+            continue
+        name = await display_name(device_id)
+        title, severity = morning_text(name, parse_time(state.get("moved_at")), now_local)
+        await alerts_mod.raise_alert(
+            "morning", severity, device_id, title,
+            "" if severity == SEVERITY_INFO else "You may want to call to check all is well.",
+            latitude=state.get("last_latitude"), longitude=state.get("last_longitude"),
+        )
+        sent.append(device_id)
+    return sent
 
 
 # D4: on Sunday evening, each driver's week, to those who follow drives.

@@ -63,6 +63,7 @@ async def _watch_silent_phones() -> None:
         try:
             await engine.finish_stale_drives()
             await engine.send_weekly_driving()
+            await engine.send_morning_checkins()
         except Exception:  # noqa: BLE001
             logger.exception("Ending drives or the weekly summary failed")
 
