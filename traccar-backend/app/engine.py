@@ -8,6 +8,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from app import airports
 from app import alerts as alerts_mod
 from app.alerts import SEVERITY_CRITICAL, SEVERITY_INFO, SEVERITY_WARNING, display_name
 from app.broadcast import bus
@@ -305,22 +306,40 @@ async def _battery(device_id: int, pos: dict, state: dict, name: str) -> None:
         )
 
 
+def shares_flights(state: dict) -> bool:
+    """P8: each person decides whether the family hears about their flights."""
+    return load_status(state.get("status_json")).get("share_flights") is not False
+
+
 async def _flight(pos: dict, state: dict, name: str, device_id: int) -> None:
     speed = pos.get("speed_kmh") or 0.0
     if state["flight_state"] == "ground":
         state["flight_count"] = state["flight_count"] + 1 if speed >= TAKEOFF_KMH else 0
         if state["flight_count"] >= FLIGHT_CONFIRMATIONS:
             state.update(flight_state="air", flight_count=0)
+            if not shares_flights(state):
+                return
+            # The fix before this one is nearer the runway than this one.
+            lat = state["last_latitude"] if state.get("last_latitude") is not None else pos["latitude"]
+            lon = state["last_longitude"] if state.get("last_longitude") is not None else pos["longitude"]
+            airport = airports.nearest(lat, lon, airports.TAKEOFF_WITHIN_KM)
             await alerts_mod.raise_alert(
-                "flight", SEVERITY_INFO, device_id, f"{name} took off", "Flight detected",
+                "flight", SEVERITY_INFO, device_id,
+                f"{name} took off from {airport.label}" if airport else f"{name} took off",
+                "Flight detected",
                 latitude=pos["latitude"], longitude=pos["longitude"],
             )
     else:
         state["flight_count"] = state["flight_count"] + 1 if speed < LANDED_KMH else 0
         if state["flight_count"] >= FLIGHT_CONFIRMATIONS:
             state.update(flight_state="ground", flight_count=0)
+            if not shares_flights(state):
+                return
+            airport = airports.nearest(pos["latitude"], pos["longitude"], airports.LANDING_WITHIN_KM)
             await alerts_mod.raise_alert(
-                "flight", SEVERITY_INFO, device_id, f"{name} landed", "Back on the ground",
+                "flight", SEVERITY_INFO, device_id,
+                f"{name} landed at {airport.label}" if airport else f"{name} landed",
+                f"In {airport.city}" if airport and airport.city else "Back on the ground",
                 latitude=pos["latitude"], longitude=pos["longitude"],
             )
 
@@ -609,8 +628,15 @@ async def summarise_backlog(device_id: int, backlog: list[dict]) -> None:
     name = await display_name(device_id)
     place = await current_place_name(device_id)
     state = await get_device_state(device_id) or {}
+    if not shares_flights(state):
+        return
+    # Where the phone is now (sent first, ahead of the backlog), else the last saved fix.
+    lat = state.get("last_latitude", backlog[-1]["latitude"])
+    lon = state.get("last_longitude", backlog[-1]["longitude"])
+    airport = airports.nearest(lat, lon, airports.LANDING_WITHIN_KM) if lat is not None else None
     await alerts_mod.raise_alert(
-        "flight", SEVERITY_INFO, device_id, f"{name} landed",
+        "flight", SEVERITY_INFO, device_id,
+        f"{name} landed at {airport.label}" if airport else f"{name} landed",
         f"Now at {place}" if place else "Flight found once the phone was back online",
         latitude=state.get("last_latitude"), longitude=state.get("last_longitude"),
         dedupe_minutes=int(FLIGHT_SUMMARY_WITHIN.total_seconds() // 60),

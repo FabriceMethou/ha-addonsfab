@@ -22,6 +22,13 @@
   week. Both are off on the phones until someone switches them on in
   Settings → Notifications.
 - Sudden accelerations are counted next to hard braking and speeding.
+- Flights name the airport: "Alice took off from Frankfurt Main Airport
+  (FRA)", "Alice landed at Billund Airport (BLL)" (airport list from
+  OurAirports, public domain). Each person can keep their flights to
+  themselves in the app's Settings.
+- "Locate now" asks one person's phone, and watching someone's page keeps
+  their phone reporting every few seconds (for 10 minutes at most, and not
+  when their battery is low or on Battery Saver).
 
 ## 1.2.10
 

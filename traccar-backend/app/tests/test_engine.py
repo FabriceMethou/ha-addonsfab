@@ -174,6 +174,38 @@ async def test_flight_takeoff_and_landing(family):
     assert [a["title"] for a in await _alerts("flight")] == ["Alice took off", "Alice landed"]
 
 
+@respx.mock
+async def test_take_off_and_landing_name_the_airports(family):
+    """F1, A5: Frankfurt to Billund."""
+    _mock_places()
+    track = [(50.03, 8.56, 30), (50.10, 8.70, 400), (50.30, 8.90, 800),
+             (55.60, 9.10, 800), (55.74, 9.15, 40), (55.74, 9.16, 10)]
+    for i, (lat, lon, s) in enumerate(track):
+        await engine.process(1, pos(i * 60, lat=lat, lon=lon, speed_kmh=float(s)))
+    flights = await _alerts("flight")
+    assert [a["title"] for a in flights] == [
+        "Alice took off from Frankfurt Main Airport (FRA)",
+        "Alice landed at Billund Airport (BLL)",
+    ]
+    assert flights[1]["body"] == "In Billund"
+
+
+@respx.mock
+async def test_someone_can_keep_their_flights_to_themselves(family):
+    """P8."""
+    _mock_places()
+    await engine.process_status(1, {"tracking": "active", "share_flights": False})
+    for i, s in enumerate([30, 250, 800, 820, 40, 10]):
+        await engine.process(1, pos(i * 60, speed_kmh=float(s)))
+    assert await _alerts("flight") == []
+
+
+def test_no_airport_far_from_any():
+    from app import airports
+    assert airports.nearest(48.0, 2.0, 15) is None   # fields south-west of Paris
+    assert airports.nearest(49.01, 2.55, 15).iata == "CDG"
+
+
 # ---------------------------------------------------------------------------
 # Driving
 # ---------------------------------------------------------------------------

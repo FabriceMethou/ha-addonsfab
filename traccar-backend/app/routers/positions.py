@@ -51,6 +51,8 @@ class StatusIn(BaseModel):
     power_save: bool | None = None
     background_restricted: bool | None = None
     precise_location: bool | None = None
+    # P8: false when this person does not want flight alerts about them.
+    share_flights: bool | None = None
     app_version: str | None = None
 
 

@@ -6,7 +6,7 @@ from typing import AsyncIterator
 
 import websockets
 import websockets.exceptions
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sse_starlette.sse import EventSourceResponse
 
 from app import engine, status_requests
@@ -108,17 +108,35 @@ def normalise_traccar_position(pos: dict) -> dict | None:
     }
 
 
+# M4: someone watching a member's page keeps that phone reporting often,
+# a minute at a time (the viewer asks again while the page stays open).
+MAX_LIVE_SECONDS = 60
+
+
 @router.post("/request-status", status_code=204)
-async def request_status(session: dict = Depends(require_session)) -> None:
-    """Ask every phone in the caller's circles to report its position now.
+async def request_status(
+    device_id: int | None = Query(None),
+    live_seconds: int = Query(0, ge=0, le=MAX_LIVE_SECONDS),
+    session: dict = Depends(require_session),
+) -> None:
+    """Ask the phones in the caller's circles, or one of them (M5: "Locate
+    now"), to report their position now; with ``live_seconds``, to keep
+    reporting often for that long (M4).
 
     Phones listen from their tracking service, so this reaches them even
     when the app is closed.
     """
     recipients = await visible_device_ids(session)
     recipients.discard(session["traccar_device_id"])
+    if device_id is not None:
+        if device_id not in recipients:
+            raise HTTPException(status_code=404, detail="Not in your circles")
+        recipients = {device_id}
     status_requests.requested(recipients)
-    await bus.publish_to({"type": "status_request"}, recipients)
+    message: dict = {"type": "status_request"}
+    if live_seconds:
+        message["live_seconds"] = live_seconds
+    await bus.publish_to(message, recipients)
 
 
 MAX_STREAMS_PER_PHONE = 3

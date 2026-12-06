@@ -287,6 +287,19 @@ async def test_request_status_only_reaches_my_circle(client, tokens):
     assert _drain(carol) == []
 
 
+async def test_locate_one_member_and_keep_them_live(client, tokens):
+    """M5 asks one phone; M4 asks it to keep reporting while watched."""
+    await seed_session(device_unique_id="ml360-carol", traccar_device_id=3)
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    resp = await client.post("/request-status?device_id=2&live_seconds=60", headers=auth(tokens["alice"]))
+    assert resp.status_code == 204
+    assert _drain(bob) == [{"type": "status_request", "live_seconds": 60}]
+    # Nobody outside the circles, and no longer than a minute per request.
+    assert (await client.post("/request-status?device_id=3", headers=auth(tokens["alice"]))).status_code == 404
+    assert (await client.post("/request-status?device_id=2&live_seconds=600",
+                              headers=auth(tokens["alice"]))).status_code == 422
+
+
 @respx.mock
 async def test_state_remembers_last_position_for_checkins(client, tokens):
     _mock_no_places()
@@ -315,7 +328,7 @@ async def test_a_trip_saved_offline_goes_to_history_without_moving_the_map(clien
     resp = await client.post("/positions", headers=auth(tokens["alice"]), json={"positions": flight})
     assert resp.json() == {"accepted": 12}
     landed = _drain(bob)
-    assert [(m["type"], m.get("title")) for m in landed] == [("alert", "Alice landed")]  # L-06
+    assert [(m["type"], m.get("title")) for m in landed] == [("alert", "Alice landed at Josep Tarradellas Barcelona-El Prat Airport (BCN)")]  # L-06, A5
 
     await forwarder.forward_once()
     assert osmand.call_count == 13                       # all stored in the history
