@@ -213,6 +213,13 @@ def _describe(line: Dict[str, Any]) -> Dict[str, Any]:
         out.update(kind='buy' if line['amount'] < 0 else 'sell', isin=trade.group(1),
                    security=trade.group(2).strip(), quantity=float(trade.group(3)),
                    suggested_recipient=trade.group(2).strip())
+    elif re.search(r'introduction en bourse|\bIPO\b', raw, re.I):
+        # Shares of a new listing: the amount asked is taken at subscription,
+        # what was not allotted comes back later. Together: the purchase, tax
+        # included.
+        refund = bool(re.match(r'^Rembours', raw, re.I)) or line['amount'] > 0
+        out.update(kind='ipo_refund' if refund else 'ipo',
+                   suggested_recipient='New listing (IPO)')
     elif dividend:
         out.update(kind='dividend', isin=dividend.group(1))
     elif transfer:

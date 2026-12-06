@@ -239,11 +239,13 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   dividend, interest, bonus, tax, direct_debit). `match_transactions`:
   **signed** amounts, closest date first over the whole statement, within
   `DATE_TOLERANCE_DAYS` = 5 (TR books cards up to 5 days late); then loan /
-  trade groups; then one app row = 2–3 bank lines of the same shop
-  (`combined`). Incoming transfers count once: only legacy single-row
+  trade groups; then an IPO subscription (`kind` 'ipo') + its later refund
+  ('ipo_refund', ≤ 31 days) = one app row, the trade's cash row with its tax,
+  near the refund's date (real: −501.00 + 348.68 = 151.32 shares + 1.00 tax);
+  then one app row = 2–3 bank lines of the same shop (`combined`). Incoming transfers count once: only legacy single-row
   transfers get a "virtual" receiving side (before, every two-row transfer
-  was counted twice). `explain_unmatched`: cancels_out / duplicate /
-  amount_differs. `balance_check`: statement vs `ledger_balance_on` at the
+  was counted twice). `explain_unmatched`: cancels_out / ipo (with `net`) /
+  duplicate / amount_differs. `balance_check`: statement vs `ledger_balance_on` at the
   period's last day, `last_agreed`. `shares_check`: per ISIN, statement
   shares vs `shares_traded` on the holdings of accounts whose
   `linked_account_id` is this one (ISIN, else the same name). The stamp

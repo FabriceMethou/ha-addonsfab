@@ -78,8 +78,9 @@ interface CSVTransaction {
 
 /** Why a line is left over, when the server can tell. */
 interface BankHint {
-  kind: 'cancels_out' | 'amount_differs';
+  kind: 'cancels_out' | 'amount_differs' | 'ipo';
   with_index?: number;
+  net?: number;
   system_id?: number;
   difference?: number;
 }
@@ -419,6 +420,30 @@ export default function ReconcilePage() {
           price: String(Math.round((Math.abs(csvTx.amount) / csvTx.quantity) * 1e6) / 1e6),
           transaction_date: csvTx.date,
         },
+      });
+      return;
+    }
+    // A new listing's subscription and refund: one purchase, of what they
+    // come to together, on the refund's day (when the shares were allotted).
+    const ipo = bankHint(csvIndex);
+    if (ipo?.kind === 'ipo' && ipo.with_index !== undefined && ipo.net !== undefined) {
+      const pair = [csvIndex, ipo.with_index];
+      const refund = pair
+        .map((i) => reconciliationData.csv_transactions[i])
+        .find((t) => t.kind === 'ipo_refund') || csvTx;
+      openAdd({
+        preset: {
+          account_id: selectedAccountId,
+          date: refund.date,
+          amount: Math.abs(ipo.net).toString(),
+          recipient: '',
+          description: 'Shares of a new listing (IPO): subscription minus refund',
+        },
+        lockAccount: true,
+        closeOnSave: true,
+        bankAmount: ipo.net,
+        description: 'Add it as the purchase of the shares (choose "Investment trade" in the category), tax included.',
+        onSaved: () => setAddedCsvIndices((prev) => new Set(prev).add(csvIndex).add(ipo.with_index!)),
       });
       return;
     }
@@ -1006,6 +1031,14 @@ export default function ReconcilePage() {
                                 return (
                                   <div className="text-xs text-foreground-muted mt-1">
                                     Cancelled by the line of {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing, there is nothing to add.
+                                  </div>
+                                );
+                              }
+                              if (hint?.kind === 'ipo' && hint.with_index !== undefined && hint.net !== undefined) {
+                                const other = reconciliationData.csv_transactions[hint.with_index];
+                                return (
+                                  <div className="text-xs text-foreground-muted mt-1">
+                                    Shares of a new listing: with the line of {formatDay(other.date)} ({formatCurrency(other.amount)}), {formatCurrency(hint.net)} paid for the shares, tax included. Add it once, as the purchase.
                                   </div>
                                 );
                               }

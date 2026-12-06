@@ -512,6 +512,20 @@ def _bank_name_key(csv_tx: Dict) -> str:
     return _name_key(csv_tx.get('suggested_recipient') or csv_tx.get('description'))
 
 
+def _ipo_subscription(csv_transactions: List[Dict], refund_idx: int, taken) -> Optional[int]:
+    """The subscription a new listing's refund belongs to: the closest one
+    before it, within 31 days."""
+    refund = csv_transactions[refund_idx]
+    found, found_days = None, 32
+    for idx, line in enumerate(csv_transactions):
+        if idx in taken or line.get('kind') != 'ipo' or line['date'] > refund['date']:
+            continue
+        days = _days_apart(line['date'], refund['date'])
+        if days is not None and days < found_days:
+            found, found_days = idx, days
+    return found
+
+
 def match_transactions(csv_transactions: List[Dict], system_transactions: List[Dict]) -> Dict:
     """
     Pair the bank's lines with the app's rows.
@@ -588,6 +602,39 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
                 matched_system_ids.add(sys_tx['id'])
             matched_csv_indices.add(csv_idx)
 
+    # Shares of a new listing (IPO): the subscription and the later refund of
+    # what was not allotted are, together, one purchase in the app (the trade's
+    # cash row, tax included), dated around the refund.
+    for refund_idx, refund in enumerate(csv_transactions):
+        if refund_idx in matched_csv_indices or refund.get('kind') != 'ipo_refund':
+            continue
+        subscription_idx = _ipo_subscription(csv_transactions, refund_idx, matched_csv_indices)
+        if subscription_idx is None:
+            continue
+        net = csv_transactions[subscription_idx]['amount'] + refund['amount']
+        best, best_days = None, DATE_TOLERANCE_DAYS + 1
+        for sys_tx in system_transactions:
+            if sys_tx['id'] in matched_system_ids or abs(sys_tx['amount'] - net) >= AMOUNT_TOLERANCE:
+                continue
+            days = _days_apart(refund['date'], _system_date(sys_tx))
+            if days is not None and days < best_days:
+                best, best_days = sys_tx, days
+        if best is None:
+            continue
+        for csv_idx in (subscription_idx, refund_idx):
+            days = _days_apart(csv_transactions[csv_idx]['date'], _system_date(best))
+            matched.append({
+                'csv_index': csv_idx,
+                'system_id': best['id'],
+                'date_mismatch': days > 0,
+                'csv_date': csv_transactions[csv_idx]['date'],
+                'system_date': _system_date(best),
+                'days_difference': days,
+                'combined': True,
+            })
+            matched_csv_indices.add(csv_idx)
+        matched_system_ids.add(best['id'])
+
     # One app row for several bank lines of the same shop.
     for sys_tx in system_transactions:
         if sys_tx['id'] in matched_system_ids or sys_tx.get('is_incoming_transfer'):
@@ -662,6 +709,17 @@ def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Di
         if days is not None and days <= 2 and abs(ca['amount'] + cb['amount']) < AMOUNT_TOLERANCE:
             bank_hints[a] = {'kind': 'cancels_out', 'with_index': b}
             bank_hints[b] = {'kind': 'cancels_out', 'with_index': a}
+
+    for idx in missing:
+        line = csv_transactions[idx]
+        if line.get('kind') != 'ipo_refund' or idx in bank_hints:
+            continue
+        subscription = _ipo_subscription(csv_transactions, idx, set(bank_hints))
+        if subscription is None or subscription not in missing:
+            continue
+        net = round(csv_transactions[subscription]['amount'] + line['amount'], 2)
+        bank_hints[idx] = {'kind': 'ipo', 'with_index': subscription, 'net': net}
+        bank_hints[subscription] = {'kind': 'ipo', 'with_index': idx, 'net': net}
 
     for sys_id in extra:
         row = by_id[sys_id]

@@ -424,3 +424,52 @@ def test_a_security_without_isin_is_found_by_its_name_not_by_a_shared_word(api, 
     shares = upload(api, book['cash'], statement()).json()['shares_check']
 
     assert [(s['name'], s['holding_id']) for s in shares] == [('World Fund', book['holding'])]
+
+
+# ── shares of a new listing (IPO) ────────────────────────────────────────────
+# Trade Republic takes the amount asked at subscription and gives back what
+# was not allotted a few days later; in the app it is one purchase, the
+# trade's cash row with its tax. The real one: 501.00 out, 348.68 back,
+# 151.32 of shares and 1.00 of tax.
+
+def ipo_lines():
+    return [
+        {**bank_line(-300.0, '2026-11-11', 'New listing (IPO)'), 'kind': 'ipo'},
+        {**bank_line(200.0, '2026-11-19', 'New listing (IPO)'), 'kind': 'ipo_refund'},
+    ]
+
+
+def test_a_subscription_and_its_refund_are_one_purchase():
+    result = match(ipo_lines(), [app_row(9, -100.0, '2026-11-19', 'ACME CORP')])
+
+    assert sorted(m['csv_index'] for m in result['matched']) == [0, 1]
+    assert result['not_in_csv'] == []
+
+
+def test_a_purchase_without_its_tax_does_not_match():
+    result = match(ipo_lines(), [app_row(9, -99.0, '2026-11-19', 'ACME CORP')])
+
+    assert result['matched'] == []
+
+
+def test_a_missing_purchase_says_what_the_two_lines_come_to():
+    from api.reconciliation import explain_unmatched
+
+    lines = ipo_lines()
+    result = match(lines, [])
+
+    hints = explain_unmatched(lines, [], result)['bank']
+
+    assert hints == {0: {'kind': 'ipo', 'with_index': 1, 'net': -100.0},
+                     1: {'kind': 'ipo', 'with_index': 0, 'net': -100.0}}
+
+
+def test_the_reader_tells_the_subscription_from_the_refund():
+    from statement_readers import _describe
+
+    asked = _describe({'raw': 'Souscription à une introduction en bourse (IPO)',
+                       'type': "Exécution d'ordre", 'amount': -300.0})
+    back = _describe({'raw': 'Remboursement des frais de souscription à une introduction en bourse (IPO)',
+                      'type': "Exécution d'ordre", 'amount': 200.0})
+
+    assert (asked['kind'], back['kind']) == ('ipo', 'ipo_refund')
