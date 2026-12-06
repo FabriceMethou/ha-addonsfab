@@ -12,10 +12,12 @@ import csv
 import re
 from io import StringIO
 from datetime import datetime, timedelta
+from itertools import combinations
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
+import statement_readers
 from api.auth import get_current_user, User
 
 router = APIRouter()
@@ -470,105 +472,90 @@ def parse_csv_rows(file_content: str, account_currency: Optional[str] = None) ->
     return transactions, parse_errors
 
 
+AMOUNT_TOLERANCE = 0.01
+# A card payment is booked by the bank one to five days after the day it was
+# made, which is the day entered in the app (Trade Republic, 2026).
+DATE_TOLERANCE_DAYS = 5
+
+
+def _iso(value: Optional[str]) -> Optional[datetime]:
+    try:
+        return datetime.strptime((value or '')[:10], '%Y-%m-%d')
+    except ValueError:
+        return None
+
+
+def _days_apart(a: Optional[str], b: Optional[str]) -> Optional[int]:
+    da, db_ = _iso(a), _iso(b)
+    if da is None or db_ is None:
+        return None
+    return abs((da - db_).days)
+
+
+def _within(a: Optional[str], b: Optional[str]) -> bool:
+    days = _days_apart(a, b)
+    return days is not None and days <= DATE_TOLERANCE_DAYS
+
+
+def _system_date(sys_tx: Dict) -> Optional[str]:
+    return sys_tx.get('transaction_date') or sys_tx.get('date')
+
+
+def _name_key(text: Optional[str]) -> str:
+    """The first word of a payee or shop, to tell whether two lines are from the
+    same place ("LUFTHANSA 2202253096793" and "Lufthansa")."""
+    words = re.findall(r'[a-zà-ÿ]{3,}', (text or '').lower())
+    return words[0] if words else ''
+
+
+def _bank_name_key(csv_tx: Dict) -> str:
+    return _name_key(csv_tx.get('suggested_recipient') or csv_tx.get('description'))
+
+
 def match_transactions(csv_transactions: List[Dict], system_transactions: List[Dict]) -> Dict:
     """
-    Match CSV transactions with system transactions.
+    Pair the bank's lines with the app's rows.
 
-    Matching strategy:
-    - Primary match: Exact amount (0.01 tolerance) + exact date
-    - Secondary match: Exact amount (0.01 tolerance) + date within ±2 days
-    - Last: one bank line against all the rows of a group (`group_key`), such as
-      the interest and capital of one loan payment
+    - A bank line and an app row match when their signed amounts are equal
+      (money in never pairs with money out) and they are at most
+      DATE_TOLERANCE_DAYS apart. Pairs are made closest date first, over the
+      whole statement, so one line never takes another's partner.
+    - Then one bank line against all the rows of a group (`group_key`), such
+      as the interest and capital of one loan payment.
+    - Then one app row against two or three bank lines of the same shop that
+      add up to it (two tickets of one flight entered as one expense).
 
-    When dates don't match exactly, the match includes a date_mismatch indicator.
+    When dates differ, the match says so (date_mismatch, days_difference).
     """
-    AMOUNT_TOLERANCE = 0.01
-    DATE_TOLERANCE_DAYS = 2
-
     matched = []
     matched_system_ids = set()
     matched_csv_indices = set()
 
-    def parse_date(date_str: str) -> datetime:
-        """Parse ISO date string to datetime."""
-        return datetime.strptime(date_str, '%Y-%m-%d')
-
-    def days_difference(date1: str, date2: str) -> int:
-        """Calculate absolute days difference between two ISO date strings."""
-        d1 = parse_date(date1)
-        d2 = parse_date(date2)
-        return abs((d1 - d2).days)
-
-    # First pass: exact amount + exact date matches
+    # Single rows: every possible pair, closest dates first.
+    pairs = []
     for csv_idx, csv_tx in enumerate(csv_transactions):
-        if csv_idx in matched_csv_indices:
-            continue
-
-        for sys_tx in system_transactions:
-            if sys_tx['id'] in matched_system_ids:
+        for order, sys_tx in enumerate(system_transactions):
+            if abs(sys_tx['amount'] - csv_tx['amount']) >= AMOUNT_TOLERANCE:
                 continue
-
-            # Get system date
-            sys_date = sys_tx.get('transaction_date') or sys_tx.get('date')
-            csv_date = csv_tx['date']
-
-            # Check exact amount match
-            if abs(abs(sys_tx['amount']) - abs(csv_tx['amount'])) < AMOUNT_TOLERANCE:
-                # Check exact date match
-                if sys_date == csv_date:
-                    matched.append({
-                        'csv_index': csv_idx,
-                        'system_id': sys_tx['id'],
-                        'date_mismatch': False,
-                        'csv_date': csv_date,
-                        'system_date': sys_date,
-                        'days_difference': 0
-                    })
-                    matched_system_ids.add(sys_tx['id'])
-                    matched_csv_indices.add(csv_idx)
-                    break
-
-    # Second pass: exact amount + date within tolerance (for remaining unmatched)
-    for csv_idx, csv_tx in enumerate(csv_transactions):
-        if csv_idx in matched_csv_indices:
+            days = _days_apart(csv_tx['date'], _system_date(sys_tx))
+            if days is not None and days <= DATE_TOLERANCE_DAYS:
+                pairs.append((days, csv_idx, order))
+    for days, csv_idx, order in sorted(pairs):
+        sys_tx = system_transactions[order]
+        if csv_idx in matched_csv_indices or sys_tx['id'] in matched_system_ids:
             continue
+        matched.append({
+            'csv_index': csv_idx,
+            'system_id': sys_tx['id'],
+            'date_mismatch': days > 0,
+            'csv_date': csv_transactions[csv_idx]['date'],
+            'system_date': _system_date(sys_tx),
+            'days_difference': days,
+        })
+        matched_system_ids.add(sys_tx['id'])
+        matched_csv_indices.add(csv_idx)
 
-        best_match = None
-        best_days_diff = DATE_TOLERANCE_DAYS + 1  # Start with invalid value
-
-        for sys_tx in system_transactions:
-            if sys_tx['id'] in matched_system_ids:
-                continue
-
-            # Get system date
-            sys_date = sys_tx.get('transaction_date') or sys_tx.get('date')
-            csv_date = csv_tx['date']
-
-            # Check exact amount match
-            if abs(abs(sys_tx['amount']) - abs(csv_tx['amount'])) < AMOUNT_TOLERANCE:
-                # Check date within tolerance
-                try:
-                    days_diff = days_difference(csv_date, sys_date)
-                    if days_diff <= DATE_TOLERANCE_DAYS and days_diff < best_days_diff:
-                        best_match = sys_tx
-                        best_days_diff = days_diff
-                except (ValueError, TypeError):
-                    continue
-
-        if best_match is not None:
-            sys_date = best_match.get('transaction_date') or best_match.get('date')
-            matched.append({
-                'csv_index': csv_idx,
-                'system_id': best_match['id'],
-                'date_mismatch': True,
-                'csv_date': csv_tx['date'],
-                'system_date': sys_date,
-                'days_difference': best_days_diff
-            })
-            matched_system_ids.add(best_match['id'])
-            matched_csv_indices.add(csv_idx)
-
-    # Third pass: a whole group of rows that are one movement at the bank.
+    # A whole group of rows that are one movement at the bank.
     groups = {}
     for sys_tx in system_transactions:
         if sys_tx.get('group_key'):
@@ -577,82 +564,303 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
     for csv_idx, csv_tx in enumerate(csv_transactions):
         if csv_idx in matched_csv_indices:
             continue
-
-        best_group, best_days_diff = None, DATE_TOLERANCE_DAYS + 1
+        best_group, best_days = None, DATE_TOLERANCE_DAYS + 1
         for rows in groups.values():
             if len(rows) < 2 or any(r['id'] in matched_system_ids for r in rows):
                 continue
-            if abs(abs(sum(r['amount'] for r in rows)) - abs(csv_tx['amount'])) >= AMOUNT_TOLERANCE:
+            if abs(sum(r['amount'] for r in rows) - csv_tx['amount']) >= AMOUNT_TOLERANCE:
                 continue
-            try:
-                days_diff = max(days_difference(csv_tx['date'], r.get('transaction_date') or r.get('date'))
-                                for r in rows)
-            except (ValueError, TypeError):
+            spans = [_days_apart(csv_tx['date'], _system_date(r)) for r in rows]
+            if None in spans:
                 continue
-            if days_diff < best_days_diff:
-                best_group, best_days_diff = rows, days_diff
-
+            if max(spans) < best_days:
+                best_group, best_days = rows, max(spans)
         if best_group:
             for sys_tx in best_group:
                 matched.append({
                     'csv_index': csv_idx,
                     'system_id': sys_tx['id'],
-                    'date_mismatch': best_days_diff > 0,
+                    'date_mismatch': best_days > 0,
                     'csv_date': csv_tx['date'],
-                    'system_date': sys_tx.get('transaction_date') or sys_tx.get('date'),
-                    'days_difference': best_days_diff,
+                    'system_date': _system_date(sys_tx),
+                    'days_difference': best_days,
                 })
                 matched_system_ids.add(sys_tx['id'])
             matched_csv_indices.add(csv_idx)
 
-    # Find unmatched
+    # One app row for several bank lines of the same shop.
+    for sys_tx in system_transactions:
+        if sys_tx['id'] in matched_system_ids or sys_tx.get('is_incoming_transfer'):
+            continue
+        key = _name_key(sys_tx.get('destinataire'))
+        if not key:
+            continue
+        candidates = [
+            i for i, c in enumerate(csv_transactions)
+            if i not in matched_csv_indices and _bank_name_key(c) == key
+            and (c['amount'] > 0) == (sys_tx['amount'] > 0)
+            and _within(c['date'], _system_date(sys_tx))
+        ]
+        found = None
+        for size in (2, 3):
+            for combo in combinations(candidates, size):
+                if abs(sum(csv_transactions[i]['amount'] for i in combo) - sys_tx['amount']) < AMOUNT_TOLERANCE:
+                    found = combo
+                    break
+            if found:
+                break
+        if not found:
+            continue
+        for csv_idx in found:
+            days = _days_apart(csv_transactions[csv_idx]['date'], _system_date(sys_tx))
+            matched.append({
+                'csv_index': csv_idx,
+                'system_id': sys_tx['id'],
+                'date_mismatch': days > 0,
+                'csv_date': csv_transactions[csv_idx]['date'],
+                'system_date': _system_date(sys_tx),
+                'days_difference': days,
+                'combined': True,
+            })
+            matched_csv_indices.add(csv_idx)
+        matched_system_ids.add(sys_tx['id'])
+
     missing_from_system = [i for i in range(len(csv_transactions)) if i not in matched_csv_indices]
     not_in_csv = [tx['id'] for tx in system_transactions if tx['id'] not in matched_system_ids]
-
-    # Count exact vs date-mismatched
-    exact_matches = sum(1 for m in matched if not m['date_mismatch'])
-    date_mismatch_matches = sum(1 for m in matched if m['date_mismatch'])
 
     return {
         'matched': matched,
         'missing_from_system': missing_from_system,
         'not_in_csv': not_in_csv,
-        'exact_matches': exact_matches,
-        'date_mismatch_matches': date_mismatch_matches
+        'exact_matches': sum(1 for m in matched if not m['date_mismatch']),
+        'date_mismatch_matches': sum(1 for m in matched if m['date_mismatch']),
     }
 
 
-@router.post("/upload")
-async def upload_csv(
-    account_id: int,
-    start_date: str,
-    end_date: str,
-    file: UploadFile = File(...),
-    # Optional: force a saved layout. Omitted, the matching profile is looked up
-    # from the file's own headers, then the two built-in layouts are tried.
-    profile_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user)
-):
+def explain_unmatched(csv_transactions: List[Dict], system_transactions: List[Dict],
+                      result: Dict) -> Dict[str, Dict]:
+    """Why a line is left over, when it can be told.
+
+    Bank lines: two lines that cancel each other out (money sent and sent back
+    within two days) need nothing in the app.
+    App rows: a row with the same amount, payee and dates as another row the
+    bank did show was probably entered twice; a row of the same shop as a bank
+    line left over, a few days apart, probably has its amount mistyped.
     """
-    Upload CSV file, parse it, and return comparison with system transactions.
+    by_id = {s['id']: s for s in system_transactions}
+    missing = result['missing_from_system']
+    extra = [i for i in result['not_in_csv'] if i in by_id]
+    matched_ids = {m['system_id'] for m in result['matched']}
+    bank_hints: Dict[int, Dict] = {}
+    app_hints: Dict[int, Dict] = {}
+
+    for a, b in combinations(missing, 2):
+        ca, cb = csv_transactions[a], csv_transactions[b]
+        if a in bank_hints or b in bank_hints:
+            continue
+        days = _days_apart(ca['date'], cb['date'])
+        if days is not None and days <= 2 and abs(ca['amount'] + cb['amount']) < AMOUNT_TOLERANCE:
+            bank_hints[a] = {'kind': 'cancels_out', 'with_index': b}
+            bank_hints[b] = {'kind': 'cancels_out', 'with_index': a}
+
+    for sys_id in extra:
+        row = by_id[sys_id]
+        if row.get('is_incoming_transfer'):
+            continue
+        key = (row.get('destinataire') or '').strip().lower()
+        twin = next((
+            other for other in system_transactions
+            if other['id'] != sys_id and other['id'] in matched_ids
+            and not other.get('is_incoming_transfer')
+            and abs(other['amount'] - row['amount']) < AMOUNT_TOLERANCE
+            and (other.get('destinataire') or '').strip().lower() == key
+            and _within(_system_date(other), _system_date(row))
+        ), None)
+        if twin:
+            app_hints[sys_id] = {'kind': 'duplicate', 'other_id': twin['id'],
+                                 'other_date': _system_date(twin)}
+            continue
+        name = _name_key(row.get('destinataire'))
+        for csv_idx in missing:
+            line = csv_transactions[csv_idx]
+            if csv_idx in bank_hints or not name or _bank_name_key(line) != name:
+                continue
+            if (line['amount'] > 0) != (row['amount'] > 0):
+                continue
+            days = _days_apart(line['date'], _system_date(row))
+            if days is None or days > DATE_TOLERANCE_DAYS:
+                continue
+            difference = round(line['amount'] - row['amount'], 2)
+            app_hints[sys_id] = {'kind': 'amount_differs', 'csv_index': csv_idx,
+                                 'bank_amount': line['amount'], 'difference': difference}
+            bank_hints[csv_idx] = {'kind': 'amount_differs', 'system_id': sys_id,
+                                   'difference': difference}
+            break
+    return {'bank': bank_hints, 'app': app_hints}
+
+
+def balance_check(account_id: int, csv_transactions: List[Dict], start_date: str,
+                  end_date: str) -> Optional[Dict[str, Any]]:
+    """The statement's balance against the app's, at both ends of the period,
+    and the last day they agreed when they no longer do.
+
+    Only when the statement gives a balance on each line. The lines are taken
+    in the statement's own order (oldest first), which is the order the
+    running balance follows.
     """
-    # Validate account exists
-    account = db.get_account(account_id)
-    if not account:
-        raise HTTPException(status_code=404, detail="Account not found")
+    lines = [t for t in csv_transactions if t.get('balance') is not None]
+    if not lines:
+        return None
+    if len(lines) > 1 and lines[0]['date'] > lines[-1]['date']:
+        lines = list(reversed(lines))   # a newest-first export
 
-    # Validate file type
-    if not file.filename.endswith('.csv'):
-        raise HTTPException(status_code=400, detail="File must be a CSV")
+    # The statement's balance at the end of each day, and on the day before
+    # the first line.
+    by_day: Dict[str, float] = {}
+    for line in lines:
+        by_day[line['date']] = line['balance']
+    first = lines[0]
+    day_before = (datetime.strptime(first['date'], '%Y-%m-%d') - timedelta(days=1)).date().isoformat()
+    opening = round(first['balance'] - first['amount'], 2)
 
-    file_content = _decode_csv(await file.read())
+    start_day = max(start_date, first['date'])
+    # The period's last day (the statement's own, at most), even with no line
+    # on it: the check, and the stamp taken from it, cover the whole statement.
+    end_day = end_date or lines[-1]['date']
+    before_start = (datetime.strptime(start_day, '%Y-%m-%d') - timedelta(days=1)).date().isoformat()
 
-    lines = file_content.strip().split('\n')
-    if len(lines) < 2:
+    def statement_on(day: str) -> float:
+        balance = opening if day < first['date'] else None
+        for d in sorted(by_day):
+            if d <= day:
+                balance = by_day[d]
+        return balance if balance is not None else opening
+
+    app_start = db.ledger_balance_on(account_id, before_start)
+    if app_start is None:
+        return None
+    changes = db.ledger_changes_by_day(account_id, before_start, end_day)
+
+    days = sorted(set(d for d in by_day if before_start < d <= end_day) | set(changes))
+    app_balance = app_start
+    stmt_balance = statement_on(before_start)
+    last_agreed = before_start if abs(app_balance - stmt_balance) < AMOUNT_TOLERANCE else None
+    for d in days:
+        app_balance = round(app_balance + changes.get(d, 0.0), 2)
+        stmt_balance = by_day.get(d, stmt_balance)
+        if abs(app_balance - stmt_balance) < AMOUNT_TOLERANCE:
+            last_agreed = d
+
+    statement_end = statement_on(end_day)
+    app_end = db.ledger_balance_on(account_id, end_day)
+    difference = round(app_end - statement_end, 2)
+    return {
+        'start': {
+            'date': before_start,
+            'statement': statement_on(before_start),
+            'app': app_start,
+            'difference': round(app_start - statement_on(before_start), 2),
+        },
+        'date': end_day,
+        'statement': statement_end,
+        'app': app_end,
+        'difference': difference,
+        'agrees': abs(difference) < AMOUNT_TOLERANCE,
+        'last_agreed': None if abs(difference) < AMOUNT_TOLERANCE else last_agreed,
+        'statement_day_before': day_before,
+    }
+
+
+def shares_check(account_id: int, csv_transactions: List[Dict]) -> List[Dict[str, Any]]:
+    """Shares bought and sold on the statement against the app's trades, per
+    security, for the investment accounts whose trades this account pays.
+
+    The statement names a security by its ISIN; a holding without one is
+    recognised by its name ("Bitcoin"). Each bank trade line gets the holding
+    it belongs to (`holding_id`, `investment_account_id`), so "Add" can open
+    the trade.
+    """
+    trades = [(i, t) for i, t in enumerate(csv_transactions)
+              if t.get('isin') and t.get('quantity') and t.get('kind') in ('buy', 'sell')]
+    if not trades:
+        return []
+    holdings = db.linked_investment_holdings(account_id)
+
+    def holding_for(isin: str, name: str) -> Optional[Dict]:
+        for h in holdings:
+            if (h.get('isin') or '').upper() == isin:
+                return h
+        # No ISIN in the app ("Bitcoin" kept as BTC): the same name, one
+        # containing the other. A shared word is not enough ("World Fund").
+        wanted = re.sub(r'[^a-z0-9]', '', (name or '').lower())
+        if len(wanted) < 4:
+            return None
+        for h in holdings:
+            own = re.sub(r'[^a-z0-9]', '', (h.get('name') or '').lower())
+            if len(own) >= 4 and (wanted in own or own in wanted):
+                return h
+        return None
+
+    by_isin: Dict[str, Dict[str, Any]] = {}
+    for idx, t in trades:
+        entry = by_isin.setdefault(t['isin'], {
+            'isin': t['isin'], 'name': t.get('security') or t['isin'],
+            'statement_shares': 0.0, 'statement_trades': 0, 'lines': [],
+        })
+        entry['statement_shares'] += t['quantity'] if t['kind'] == 'buy' else -t['quantity']
+        entry['statement_trades'] += 1
+        entry['lines'].append(idx)
+
+    dates = [t['date'] for _, t in trades]
+    start, end = min(dates), max(dates)
+    out = []
+    for isin, entry in by_isin.items():
+        holding = holding_for(isin, entry['name'])
+        app = {'shares': 0.0, 'trades': 0}
+        if holding:
+            app = db.shares_traded([holding['holding_id']], start, end).get(
+                holding['holding_id'], app)
+            entry['name'] = holding.get('name') or entry['name']
+            for idx in entry['lines']:
+                csv_transactions[idx]['holding_id'] = holding['holding_id']
+                csv_transactions[idx]['investment_account_id'] = holding['account_id']
+        out.append({
+            'isin': isin,
+            'name': entry['name'],
+            'holding_id': holding['holding_id'] if holding else None,
+            'account_name': holding['account_name'] if holding else None,
+            'statement_shares': round(entry['statement_shares'], 6),
+            'statement_trades': entry['statement_trades'],
+            'app_shares': round(app['shares'], 6),
+            'app_trades': app['trades'],
+            'difference': round(app['shares'] - entry['statement_shares'], 6),
+            'period_start': start,
+            'period_end': end,
+        })
+    return sorted(out, key=lambda e: e['name'].lower())
+
+
+def _read_upload(raw: bytes, filename: str, account: Dict, profile_id: Optional[int]):
+    """The statement's lines, from a CSV (saved layout or built-in) or a PDF.
+
+    Returns (lines, parse_errors, statement) where statement holds what a PDF
+    says about itself (bank, period, balances), else None.
+    """
+    if statement_readers.is_pdf(raw):
+        try:
+            statement = statement_readers.read_statement(raw)
+        except statement_readers.StatementError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        lines = statement.pop('lines')
+        return lines, [], statement
+
+    if not (filename or '').lower().endswith('.csv'):
+        raise HTTPException(status_code=400,
+                            detail="Choose your bank's CSV file, or Trade Republic's PDF statement")
+    file_content = _decode_csv(raw)
+    if len(file_content.strip().split('\n')) < 2:
         raise HTTPException(status_code=400, detail="CSV file appears to be empty")
 
-    # Which parser: an explicitly chosen profile, one saved for this layout, or
-    # the two built-in layouts. Any bank works once its columns are mapped.
     profile = None
     if profile_id:
         profile = db.get_import_profile(profile_id)
@@ -663,100 +871,162 @@ async def upload_csv(
         profile = db.find_import_profile_by_headers(reader.fieldnames or [])
 
     if profile:
-        all_transactions, parse_errors = parse_csv_with_profile(file_content, profile)
+        lines, errors = parse_csv_with_profile(file_content, profile)
     else:
-        all_transactions, parse_errors = parse_csv_rows(file_content, account.get('currency'))
-
-    if not all_transactions and not parse_errors:
+        lines, errors = parse_csv_rows(file_content, account.get('currency'))
+    if not lines and not errors:
         raise HTTPException(
             status_code=400,
             detail="No rows could be read. Use Inspect to map this bank's columns first.",
         )
+    return lines, errors, None
 
-    # The upload is parsed in memory now, so there is no temp file to clean up.
-    csv_transactions = [
-        tx for tx in all_transactions
-        if start_date <= tx['date'] <= end_date
-    ]
 
-    # Get system transactions for the same period
-    # This includes transactions directly on this account
+def _next_day(day: str) -> str:
+    return (datetime.strptime(day, '%Y-%m-%d') + timedelta(days=1)).date().isoformat()
+
+
+@router.get("/last-check/{account_id}")
+def last_check(account_id: int, current_user: User = Depends(get_current_user)):
+    """The last day the account was found right (a bank statement or a check by
+    hand), and so the first day the next import needs to compare."""
+    if not db.get_account(account_id):
+        raise HTTPException(status_code=404, detail="Account not found")
+    check = db.latest_matching_validation(account_id)
+    if not check:
+        return {"date": None, "balance": None, "next_start": None}
+    return {"date": check['validation_date'], "balance": check['actual_balance'],
+            "next_start": _next_day(check['validation_date'])}
+
+
+@router.post("/upload")
+def upload_csv(
+    account_id: int,
+    # Both optional: from the day after the last good check (else the
+    # statement's first day) to the statement's last day.
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    file: UploadFile = File(...),
+    # Optional: force a saved layout. Omitted, the matching profile is looked up
+    # from the file's own headers, then the two built-in layouts are tried.
+    profile_id: Optional[int] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Read a bank statement (CSV, or Trade Republic's PDF) and compare it with
+    the account's lines over a period.
+    """
+    account = db.get_account(account_id)
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    all_transactions, parse_errors, statement = _read_upload(
+        file.file.read(), file.filename, account, profile_id)
+
+    dates = sorted(t['date'] for t in all_transactions)
+    if not start_date:
+        check = db.latest_matching_validation(account_id)
+        start_date = (_next_day(check['validation_date']) if check
+                      else (statement or {}).get('period_start') or (dates[0] if dates else None))
+    first_day = (statement or {}).get('period_start') or (dates[0] if dates else None)
+    if first_day and start_date < first_day:
+        # Before the statement's first day the app's lines have nothing to be
+        # compared with; the balance on the day before is still checked.
+        start_date = first_day
+    last_day = (statement or {}).get('period_end') or (dates[-1] if dates else None)
+    if not end_date or (last_day and end_date > last_day):
+        # Past the statement's last day, every new line would look missing
+        # from the bank.
+        end_date = last_day
+    if not start_date or not end_date:
+        raise HTTPException(status_code=400, detail="No dated lines in this statement")
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Nothing to compare: the statement ends on {end_date}, "
+                   f"before the start date {start_date}.")
+
+    csv_transactions = [tx for tx in all_transactions if start_date <= tx['date'] <= end_date]
+
     system_transactions = db.get_transactions({
         'account_id': account_id,
         'start_date': start_date,
         'end_date': end_date
     })
 
-    # Also get incoming transfers (where transfer_account_id = this account)
-    # These are transfers FROM other accounts TO this account
-    # In the system, they're stored as negative on the source account
-    # but for reconciliation, they appear as positive on the destination account
-    incoming_transfers = db.get_transactions({
-        'transfer_account_id': account_id,
-        'start_date': start_date,
-        'end_date': end_date
-    })
-
-    # Add incoming transfers to system_transactions with inverted amounts
-    # Mark them so we can identify them later
-    for transfer in incoming_transfers:
-        # Create a virtual transaction representing the incoming side
-        virtual_tx = {
-            'id': transfer['id'],  # Same ID for reference
+    # Transfers from before transfers had two rows: one row on the sending
+    # account, none on this one. Show its receiving side here. A transfer with
+    # two rows already has its own row on this account (linked_transfer_id):
+    # adding it again counted every incoming transfer twice.
+    legacy_incoming = [
+        t for t in db.get_transactions({
+            'transfer_account_id': account_id,
+            'start_date': start_date,
+            'end_date': end_date
+        })
+        if not t.get('linked_transfer_id') and t.get('account_id') != account_id
+    ]
+    for transfer in legacy_incoming:
+        system_transactions.append({
+            'id': transfer['id'],
             'transaction_date': transfer.get('transaction_date') or transfer.get('date'),
-            'amount': -transfer['amount'],  # Invert: -2000 becomes +2000
+            'amount': -transfer['amount'],
             'type_name': 'Transfer',
             'subtype_name': 'Incoming Transfer',
             'destinataire': transfer.get('destinataire'),
             'description': f"Transfer from {transfer.get('account_name', 'another account')}",
             'tags': transfer.get('tags'),
-            'is_incoming_transfer': True,  # Mark as virtual incoming transfer
+            'is_incoming_transfer': True,
             'source_account_id': transfer.get('account_id'),
             'source_account_name': transfer.get('account_name'),
-        }
-        system_transactions.append(virtual_tx)
+        })
 
-    # Perform matching
     groups = db.get_linked_row_groups()
     for system_tx in system_transactions:
         system_tx['group_key'] = groups.get(system_tx['id'])
     match_result = match_transactions(csv_transactions, system_transactions)
+    hints = explain_unmatched(csv_transactions, system_transactions, match_result)
+    shares = shares_check(account_id, csv_transactions)
+    # An investment account is worth its holdings, not its lines.
+    balance = (None if account.get('account_type') == 'investment'
+               else balance_check(account_id, csv_transactions, start_date, end_date))
 
-    # Get CSV ending balance (from the last transaction by date)
-    csv_ending_balance = None
-    if csv_transactions:
-        # Sort by date and get the last one with a balance
-        sorted_txs = sorted(csv_transactions, key=lambda x: x['date'])
-        for tx in reversed(sorted_txs):
-            if tx['balance'] is not None:
-                csv_ending_balance = tx['balance']
-                break
+    csv_ending_balance = balance['statement'] if balance else None
 
-    # Build detailed match info for debugging
+    by_id = {t['id']: t for t in system_transactions}
     match_details = []
     for m in match_result['matched']:
         csv_tx = csv_transactions[m['csv_index']]
-        sys_tx = next((t for t in system_transactions if t['id'] == m['system_id']), None)
+        sys_tx = by_id.get(m['system_id'])
         match_details.append({
             'csv_index': m['csv_index'],
             'csv_date': csv_tx['date'],
             'csv_amount': csv_tx['amount'],
-            'csv_description': csv_tx.get('description', '')[:50],
+            'csv_description': (csv_tx.get('description') or '')[:50],
             'system_id': m['system_id'],
-            'system_date': sys_tx.get('transaction_date') or sys_tx.get('date') if sys_tx else None,
+            'system_date': (sys_tx.get('transaction_date') or sys_tx.get('date')) if sys_tx else None,
             'system_amount': sys_tx['amount'] if sys_tx else None,
-            'system_destinataire': sys_tx.get('destinataire', '')[:50] if sys_tx else None,
+            'system_destinataire': (sys_tx.get('destinataire') or '')[:50] if sys_tx else None,
             'date_mismatch': m['date_mismatch'],
-            'days_difference': m['days_difference']
+            'days_difference': m['days_difference'],
+            'combined': m.get('combined', False),
         })
 
     return {
+        'statement': statement,
+        'period': {'start': start_date, 'end': end_date},
         'csv_transactions': csv_transactions,
         'system_transactions': system_transactions,
         'matched': match_result['matched'],
-        'match_details': match_details,  # Added for debugging
+        'match_details': match_details,
         'missing_from_system': match_result['missing_from_system'],
         'not_in_csv': match_result['not_in_csv'],
+        'hints': {
+            'bank': {str(k): v for k, v in hints['bank'].items()},
+            'app': {str(k): v for k, v in hints['app'].items()},
+        },
+        'balance_check': balance,
+        'shares_check': shares,
         'csv_ending_balance': csv_ending_balance,
         'parse_errors': parse_errors,
         'summary': {
@@ -813,9 +1083,13 @@ def complete_reconciliation(
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    # Create validation record using existing API pattern
-    system_balance = account['balance']
-    notes = f"CSV Reconciliation: {data.matched_count} matched, {data.added_count} added, {data.flagged_count} flagged"
+    # The app's balance on the statement's day, not today's: lines entered
+    # since would otherwise make a good statement look wrong, and the stamp is
+    # where the next import starts.
+    system_balance = db.ledger_balance_on(data.account_id, data.validation_date)
+    if system_balance is None or account.get('account_type') == 'investment':
+        system_balance = account['balance']
+    notes = f"Bank statement: {data.matched_count} matched, {data.added_count} added, {data.flagged_count} flagged"
 
     validation_data = {
         'account_id': data.account_id,

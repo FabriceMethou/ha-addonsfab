@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.46.0
+
+**Import bank statement: Trade Republic's PDF, and a comparison you can trust**
+- **Trade Republic**: choose the account statement **PDF** from the Trade Republic app (*Account.pdf*). Every line is read, and the app checks that they add up to the statement's own balance before showing anything
+- **Fewer false alarms**. Before, a year of Trade Republic showed about a hundred lines "not on the statement" where there were five:
+  - money **coming in** was counted twice
+  - a payment could be paired with a refund of the same amount
+  - card payments the bank books **a few days later** (up to 5) were missed
+- **The balance on the statement's last day**: *The app is €12.50 below the statement on 5 Dec*, with the statement's balance and the app's **on that day** (lines added since no longer get in the way). When they differ, it says **the last day they agreed**, so you know where to start looking
+- **Each line left over says why**:
+  - **Cancelled out**: money sent and sent back the next day. Nothing to add
+  - **Probably entered twice**: the same amount and shop a few days apart. **Delete** removes the extra one, after asking
+  - **The amount is probably wrong**: the same shop, a different amount. **Correct** opens the line
+  - **One line for several**: two plane tickets entered as one expense now count as found
+- **Shares bought**: for each fund or share bought from this account, the number of shares on the statement next to the number in the app. A **savings plan purchase** missing from the app opens, with **Add**, as an investment trade with its shares and price
+- **Mark as checked** (was *Complete Reconciliation*) records that the account was right on the statement's last day. **The next import starts the day after**, so only the new lines are compared. If the balances still differ, it is saved as "not matching" and the next import starts again after your last good check
+- **From** and **To** are filled in for you: from the day after your last check to the end of the statement
+
 ## 2.45.0
 
 **Savings goals: keep going, invest each month, and 20 years ahead**

@@ -709,6 +709,8 @@ export const phoneAppAPI = {
 
 // Reconciliation API
 export const reconciliationAPI = {
+  /** Compare a statement (CSV, or Trade Republic's PDF) with an account.
+   * Empty dates: from the day after the last good check to the statement's end. */
   upload: (
     accountId: number,
     startDate: string,
@@ -718,13 +720,17 @@ export const reconciliationAPI = {
   ) => {
     const formData = new FormData();
     formData.append("file", file);
-    const profile = profileId ? `&profile_id=${profileId}` : "";
-    return api.post(
-      `/api/reconciliation/upload?account_id=${accountId}&start_date=${startDate}&end_date=${endDate}${profile}`,
-      formData,
-      { headers: { "Content-Type": "multipart/form-data" } },
-    );
+    const params = new URLSearchParams({ account_id: String(accountId) });
+    if (startDate) params.set("start_date", startDate);
+    if (endDate) params.set("end_date", endDate);
+    if (profileId) params.set("profile_id", String(profileId));
+    return api.post(`/api/reconciliation/upload?${params}`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
   },
+  /** The last day the account was found right, and the next day to compare. */
+  lastCheck: (accountId: number) =>
+    api.get(`/api/reconciliation/last-check/${accountId}`),
   /** Read a CSV's columns without importing, and find the profile that fits. */
   inspect: (file: File) => {
     const formData = new FormData();

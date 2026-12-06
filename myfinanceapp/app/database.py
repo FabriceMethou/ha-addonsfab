@@ -262,6 +262,14 @@ _LEDGER_BALANCE = """ROUND(COALESCE(a.opening_balance, 0)
            OR t.transaction_date >= a.opening_date)
 ), 0), 2)"""
 
+#: The ledger balance at the end of a day: both sums stop at that day, given
+#: twice as a parameter (bank statement checks).
+_LEDGER_BALANCE_ON = _LEDGER_BALANCE.replace("""           OR t.transaction_date >= a.opening_date)
+)""", """           OR t.transaction_date >= a.opening_date)
+      AND t.transaction_date <= ?
+)""")
+assert _LEDGER_BALANCE_ON.count("t.transaction_date <= ?") == 2
+
 #: The ledger balance as a rebuild leaves it: rows flagged historical do not count.
 _REBUILT_BALANCE = _LEDGER_BALANCE.replace("""    WHERE t.account_id = a.id
       AND t.confirmed = 1
@@ -2626,6 +2634,85 @@ class FinanceDatabase:
             rows = cursor.fetchall()
 
             return [dict(row) for row in rows]
+
+    def latest_matching_validation(self, account_id: int) -> Optional[Dict[str, Any]]:
+        """The last check where the app agreed with the bank: the stamp a bank
+        statement import starts after."""
+        with self.db_connection(commit=False) as conn:
+            row = conn.execute("""
+                SELECT * FROM balance_validations
+                 WHERE account_id = ? AND is_match = 1
+                 ORDER BY validation_date DESC, created_at DESC
+                 LIMIT 1
+            """, (account_id,)).fetchone()
+        return dict(row) if row else None
+
+    def ledger_balance_on(self, account_id: int, day: str) -> Optional[float]:
+        """The account's balance at the end of `day`, by the ledger's rules
+        (`_LEDGER_BALANCE`): opening balance plus the confirmed rows from the
+        opening date up to that day."""
+        with self.db_connection(commit=False) as conn:
+            row = conn.execute(f"SELECT {_LEDGER_BALANCE_ON} AS balance FROM accounts a WHERE a.id = ?",
+                               (day, day, account_id)).fetchone()
+        return row['balance'] if row else None
+
+    def ledger_changes_by_day(self, account_id: int, after: str, until: str) -> Dict[str, float]:
+        """What the ledger rows change on each day after `after` up to `until`,
+        by the same rules as ledger_balance_on."""
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT day, ROUND(SUM(amount), 2) AS amount FROM (
+                    SELECT t.transaction_date AS day, t.amount
+                      FROM transactions t JOIN accounts a ON a.id = t.account_id
+                     WHERE t.account_id = ? AND t.confirmed = 1
+                       AND (a.opening_date IS NULL OR t.transaction_date >= a.opening_date)
+                    UNION ALL
+                    SELECT t.transaction_date, ABS(t.amount)
+                      FROM transactions t JOIN accounts a ON a.id = t.transfer_account_id
+                     WHERE t.transfer_account_id = ? AND t.is_transfer = 1
+                       AND t.confirmed = 1 AND t.linked_transfer_id IS NULL
+                       AND COALESCE(t.is_historical, 0) = 0
+                       AND (a.opening_date IS NULL OR t.transaction_date >= a.opening_date)
+                )
+                 WHERE day > ? AND day <= ?
+                 GROUP BY day
+            """, (account_id, account_id, after, until)).fetchall()
+        return {r['day']: r['amount'] for r in rows}
+
+    def linked_investment_holdings(self, cash_account_id: int) -> List[Dict[str, Any]]:
+        """Holdings of the investment accounts whose trades are paid from this
+        account (`accounts.linked_account_id`), with their security's ISIN and name."""
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("""
+                SELECT h.id AS holding_id, h.account_id, a.name AS account_name,
+                       COALESCE(NULLIF(TRIM(h.isin), ''), s.isin) AS isin,
+                       s.name AS name, s.symbol AS symbol
+                  FROM investment_holdings h
+                  JOIN accounts a ON a.id = h.account_id
+                  LEFT JOIN securities s ON s.id = h.security_id
+                 WHERE a.linked_account_id = ?
+                 ORDER BY h.id
+            """, (cash_account_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def shares_traded(self, holding_ids: List[int], start: str, end: str) -> Dict[int, Dict[str, float]]:
+        """Shares bought (+) and sold (-) per holding between two dates, with the
+        number of trades."""
+        if not holding_ids:
+            return {}
+        marks = ','.join('?' * len(holding_ids))
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute(f"""
+                SELECT holding_id,
+                       SUM(CASE transaction_type WHEN 'buy' THEN shares
+                                                 WHEN 'sell' THEN -shares ELSE 0 END) AS shares,
+                       SUM(CASE WHEN transaction_type IN ('buy', 'sell') THEN 1 ELSE 0 END) AS trades
+                  FROM investment_transactions
+                 WHERE holding_id IN ({marks}) AND transaction_date BETWEEN ? AND ?
+                 GROUP BY holding_id
+            """, (*holding_ids, start, end)).fetchall()
+        return {r['holding_id']: {'shares': r['shares'] or 0.0, 'trades': r['trades'] or 0}
+                for r in rows}
 
     def get_latest_balance_validation(self, account_id: int) -> Optional[Dict[str, Any]]:
         """

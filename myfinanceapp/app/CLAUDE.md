@@ -132,8 +132,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `backend/deps.py` — **the one** `FinanceDatabase` (`lazy_db`) and
   `AuthManager`. Routers use `db = lazy_db`; never construct another.
 - `backend/api/*.py` — one router per area: `accounts`, `transactions`,
-  `categories`, `recipients`, `reconciliation` (bank CSV import with saved
-  column profiles), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
+  `categories`, `recipients`, `reconciliation` (bank statement import: CSV with saved
+  column profiles, or Trade Republic's PDF), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
   `backups`, `settings` (also the Data check), `currencies`, `work_profiles`,
   `alerts`, `auth`.
 - **Routes are `def`, not `async def`:** everything they call blocks, so they
@@ -228,6 +228,30 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `GoalProjection` (Review's chart colours), the kind choice in the goal
   window; the add window's goal pickers leave invest goals out.
   `test_release_2_45_0.py`, `e2e/goals.spec.ts`.
+- **Bank statement import** (2.46.0, `api/reconciliation.py`, page
+  `ReconcilePage`, `test_release_2_46_0.py`, `e2e/statement.spec.ts`). A CSV
+  (saved layouts or the built-in Trade Republic / Revolut ones) or a PDF:
+  `statement_readers.py` reads Trade Republic's "Relevé de compte" from word
+  positions (pypdf, pure Python): columns from the title row of each page, a
+  line starts at a day number in the date column; it refuses a file whose
+  lines do not add up to their running balance or to the summary. Lines carry
+  `kind` (card, transfer_in/out, buy/sell with `isin` + `quantity`,
+  dividend, interest, bonus, tax, direct_debit). `match_transactions`:
+  **signed** amounts, closest date first over the whole statement, within
+  `DATE_TOLERANCE_DAYS` = 5 (TR books cards up to 5 days late); then loan /
+  trade groups; then one app row = 2–3 bank lines of the same shop
+  (`combined`). Incoming transfers count once: only legacy single-row
+  transfers get a "virtual" receiving side (before, every two-row transfer
+  was counted twice). `explain_unmatched`: cancels_out / duplicate /
+  amount_differs. `balance_check`: statement vs `ledger_balance_on` at the
+  period's last day, `last_agreed`. `shares_check`: per ISIN, statement
+  shares vs `shares_traded` on the holdings of accounts whose
+  `linked_account_id` is this one (ISIN, else the same name). The stamp
+  (`/complete`, "Mark as checked") stores the app's balance **on its date**;
+  `/last-check` and a missing `start_date` start the day after the last
+  validation with `is_match`, never before the statement's first day; the
+  end is clamped to the statement's last day. First run on the real file:
+  882 lines, 834 matched, 48 missing, 4 extra, explained to the cent.
 - **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
   notification's text into a kind (card, wallet_card, confirm, transfer_out,
   transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or
@@ -315,7 +339,7 @@ are enforced (`PRAGMA foreign_keys=ON`).
   Notifications). Settings no longer repeats the password or backups; its
   Debug card is for administrators only.
 - Pages in `src/pages/` are self-contained. `ReconcilePage` matches a bank
-  CSV against the ledger.
+  statement (CSV or Trade Republic PDF) against the ledger.
 
 Mutations always show the server's message on error:
 

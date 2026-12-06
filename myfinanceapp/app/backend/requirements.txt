@@ -29,5 +29,8 @@ joblib==1.5.3
 # Cloud Storage (WebDAV backups)
 webdavclient3==3.14.7
 
+# Bank statements given as PDF (Trade Republic). Pure Python: no wheel to build.
+pypdf==7.2.0
+
 # MFA Support
 pyotp==2.12.2

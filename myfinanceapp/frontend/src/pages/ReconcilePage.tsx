@@ -12,6 +12,7 @@ import {
   accountsAPI,
   reconciliationAPI,
   settingsAPI,
+  transactionsAPI,
 } from '../services/api';
 import {
   Card,
@@ -52,6 +53,8 @@ import {
   ChevronDown,
   ChevronUp,
   Link2,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 import { useTransactionDialog } from '../components/TransactionDialog';
 
@@ -64,6 +67,52 @@ interface CSVTransaction {
   balance: number | null;
   description: string;
   suggested_recipient: string | null;
+  // Read from a PDF statement: what the line is, and for a trade its security.
+  kind?: string;
+  isin?: string | null;
+  quantity?: number | null;
+  security?: string | null;
+  holding_id?: number;
+  investment_account_id?: number;
+}
+
+/** Why a line is left over, when the server can tell. */
+interface BankHint {
+  kind: 'cancels_out' | 'amount_differs';
+  with_index?: number;
+  system_id?: number;
+  difference?: number;
+}
+
+interface AppHint {
+  kind: 'duplicate' | 'amount_differs';
+  other_id?: number;
+  other_date?: string;
+  csv_index?: number;
+  bank_amount?: number;
+  difference?: number;
+}
+
+interface BalanceCheck {
+  start: { date: string; statement: number; app: number; difference: number };
+  date: string;
+  statement: number;
+  app: number;
+  difference: number;
+  agrees: boolean;
+  last_agreed: string | null;
+}
+
+interface SharesLine {
+  isin: string;
+  name: string;
+  holding_id: number | null;
+  account_name: string | null;
+  statement_shares: number;
+  statement_trades: number;
+  app_shares: number;
+  app_trades: number;
+  difference: number;
 }
 
 interface SystemTransaction {
@@ -107,6 +156,11 @@ interface ReconciliationData {
   missing_from_system: number[];
   not_in_csv: number[];
   csv_ending_balance: number | null;
+  statement?: { bank: string; period_start: string; period_end: string } | null;
+  period?: { start: string; end: string };
+  hints?: { bank: Record<string, BankHint>; app: Record<string, AppHint> };
+  balance_check?: BalanceCheck | null;
+  shares_check?: SharesLine[];
   parse_errors: string[];
   summary: {
     total_csv: number;
@@ -138,7 +192,8 @@ export default function ReconcilePage() {
   // Setup state
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  // Empty: the statement's last day.
+  const [endDate, setEndDate] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   // Column mapping: only surfaces when a file's layout isn't recognised.
@@ -151,6 +206,8 @@ export default function ReconcilePage() {
   const [ignoredSystemIds, setIgnoredSystemIds] = useState<Set<number>>(new Set());
   const [addedCsvIndices, setAddedCsvIndices] = useState<Set<number>>(new Set());
   const [flaggedSystemIds, setFlaggedSystemIds] = useState<Set<number>>(new Set());
+  const [deletedSystemIds, setDeletedSystemIds] = useState<Set<number>>(new Set());
+  const [deleteCandidate, setDeleteCandidate] = useState<SystemTransaction | null>(null);
   // Manual links: csvIndex -> systemId. Session-only — declares that a CSV row
   // corresponds to an existing system transaction the auto-matcher missed.
   const [linkedPairs, setLinkedPairs] = useState<Map<number, number>>(new Map());
@@ -185,22 +242,21 @@ export default function ReconcilePage() {
     return formatCurrencyUtil(amount, currency);
   };
 
-  // When account is selected, fetch the latest validation date for start date suggestion
+  // The last day this account was found right: the next import starts the
+  // day after it.
+  const { data: lastCheck } = useQuery({
+    queryKey: ['reconcile-last-check', selectedAccountId],
+    queryFn: async () => {
+      const response = await reconciliationAPI.lastCheck(parseInt(selectedAccountId));
+      return response.data as { date: string | null; balance: number | null; next_start: string | null };
+    },
+    enabled: !!selectedAccountId,
+  });
   useEffect(() => {
-    if (selectedAccountId) {
-      accountsAPI.getLatestValidation(parseInt(selectedAccountId))
-        .then((response) => {
-          if (response.data && response.data.validation_date) {
-            setStartDate(response.data.validation_date);
-          }
-        })
-        .catch(() => {
-          // No validation exists, keep start date empty or set to account creation
-        });
-    }
-  }, [selectedAccountId]);
+    setStartDate(lastCheck?.next_start || '');
+  }, [lastCheck]);
 
-  const { openAdd } = useTransactionDialog();
+  const { openAdd, openEdit } = useTransactionDialog();
 
   /** Ask the server what this file looks like before importing it. */
   const inspectMutation = useMutation({
@@ -255,11 +311,12 @@ export default function ReconcilePage() {
       setIgnoredSystemIds(new Set());
       setAddedCsvIndices(new Set());
       setFlaggedSystemIds(new Set());
+      setDeletedSystemIds(new Set());
       setLinkedPairs(new Map());
 
       const summary = response.data.summary;
       toast.success(
-        `Processed ${summary.total_csv} CSV transactions. ${summary.matched} matched, ${summary.missing} missing, ${summary.extra} extra.`
+        `${summary.total_csv} statement lines read: ${summary.missing} not in the app, ${summary.extra} in the app but not on the statement.`
       );
 
       if (response.data.parse_errors && response.data.parse_errors.length > 0) {
@@ -292,20 +349,32 @@ export default function ReconcilePage() {
       }
       return reconciliationAPI.complete({
         account_id: parseInt(selectedAccountId),
-        validation_date: format(new Date(), 'yyyy-MM-dd'),
-        actual_balance: reconciliationData.csv_ending_balance || 0,
+        // The statement's last compared day, with its balance there.
+        validation_date:
+          reconciliationData.balance_check?.date ||
+          reconciliationData.period?.end ||
+          format(new Date(), 'yyyy-MM-dd'),
+        actual_balance:
+          reconciliationData.balance_check?.statement ??
+          reconciliationData.csv_ending_balance ??
+          0,
         matched_count: reconciliationData.summary.matched + linkedPairs.size,
         added_count: addedCsvIndices.size,
         flagged_count: flaggedSystemIds.size,
       });
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       setCompleteDialog(false);
-      toast.success('Reconciliation completed! Validation record created.');
+      toast.success(
+        response.data?.is_match
+          ? 'Checked: the next import starts the day after this statement.'
+          : 'Saved as "not matching": the next import starts after your last good check.'
+      );
       // Reset state
       setReconciliationData(null);
       setSelectedFile(null);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['reconcile-last-check'] });
     },
     onError: (error: any) => {
       toast.error(`Failed to complete: ${error.response?.data?.detail || error.message}`);
@@ -316,8 +385,9 @@ export default function ReconcilePage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (!file.name.endsWith('.csv')) {
-        toast.error('Please select a CSV file');
+      const name = file.name.toLowerCase();
+      if (!name.endsWith('.csv') && !name.endsWith('.pdf')) {
+        toast.error("Choose your bank's CSV file, or Trade Republic's PDF statement");
         return;
       }
       setSelectedFile(file);
@@ -325,10 +395,33 @@ export default function ReconcilePage() {
   };
 
   // Handle "Add" action: the app's transaction window, filled from the bank
-  // line, on the account being reconciled.
+  // line, on the account being reconciled. A savings-plan buy or a sale of a
+  // known security opens as the investment trade, with its shares and price.
   const handleAddTransaction = (csvIndex: number) => {
     if (!reconciliationData) return;
     const csvTx = reconciliationData.csv_transactions[csvIndex];
+    const onSaved = () => setAddedCsvIndices((prev) => new Set(prev).add(csvIndex));
+    if (
+      (csvTx.kind === 'buy' || csvTx.kind === 'sell') &&
+      csvTx.holding_id &&
+      csvTx.investment_account_id &&
+      csvTx.quantity
+    ) {
+      openAdd({
+        closeOnSave: true,
+        description: `From the statement: "${csvTx.description}"`,
+        onSaved,
+        trade: {
+          account_id: String(csvTx.investment_account_id),
+          holding_id: String(csvTx.holding_id),
+          transaction_type: csvTx.kind,
+          quantity: String(csvTx.quantity),
+          price: String(Math.round((Math.abs(csvTx.amount) / csvTx.quantity) * 1e6) / 1e6),
+          transaction_date: csvTx.date,
+        },
+      });
+      return;
+    }
     openAdd({
       preset: {
         account_id: selectedAccountId,
@@ -343,9 +436,36 @@ export default function ReconcilePage() {
       incoming: csvTx.amount > 0,
       bankAmount: csvTx.amount,
       description: 'Add the missing transaction to your system.',
-      onSaved: () => setAddedCsvIndices((prev) => new Set(prev).add(csvIndex)),
+      onSaved,
     });
   };
+
+  // A line entered twice: delete it here, after asking.
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => transactionsAPI.delete(id),
+    onSuccess: (_, id) => {
+      setDeletedSystemIds((prev) => new Set(prev).add(id));
+      setDeleteCandidate(null);
+      toast.success('Line deleted');
+      queryClient.invalidateQueries();
+    },
+    onError: (error: any) => {
+      toast.error(`Could not delete: ${error.response?.data?.detail || error.message}`);
+    },
+  });
+
+  const isPdf = (file: File | null) => !!file && file.name.toLowerCase().endsWith('.pdf');
+
+  // A PDF is read as it is; a CSV first shows its columns when its layout is new.
+  const compare = () => {
+    if (!selectedFile) return;
+    if (isPdf(selectedFile)) uploadMutation.mutate();
+    else inspectMutation.mutate(selectedFile);
+  };
+
+  const bankHint = (idx: number) => reconciliationData?.hints?.bank[String(idx)];
+  const appHint = (id: number) => reconciliationData?.hints?.app[String(id)];
+  const formatDay = (day: string) => format(new Date(`${day}T12:00:00`), 'd MMM yyyy');
 
   // Handle ignore actions
   const handleIgnoreCsv = (index: number) => {
@@ -390,9 +510,13 @@ export default function ReconcilePage() {
   const notInCsv = useMemo(() => {
     if (!reconciliationData) return [];
     return reconciliationData.not_in_csv.filter(
-      (id) => !ignoredSystemIds.has(id) && !flaggedSystemIds.has(id) && !linkedSystemIds.has(id)
+      (id) =>
+        !ignoredSystemIds.has(id) &&
+        !flaggedSystemIds.has(id) &&
+        !linkedSystemIds.has(id) &&
+        !deletedSystemIds.has(id)
     );
-  }, [reconciliationData, ignoredSystemIds, flaggedSystemIds, linkedSystemIds]);
+  }, [reconciliationData, ignoredSystemIds, flaggedSystemIds, linkedSystemIds, deletedSystemIds]);
 
   // CSV row currently being linked
   const linkCsvTx = useMemo(() => {
@@ -448,7 +572,7 @@ export default function ReconcilePage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Import bank statement</h1>
           <p className="text-sm text-foreground-muted mt-1">
-            Upload the CSV file from your bank: the app finds the lines already recorded and helps you add the missing ones
+            Upload your bank's statement: the app finds the lines already recorded, shows what is missing, and checks the balance
           </p>
         </div>
       </div>
@@ -476,37 +600,45 @@ export default function ReconcilePage() {
 
           {/* Start Date */}
           <div className="space-y-2">
-            <Label htmlFor="start-date">Start Date</Label>
+            <Label htmlFor="start-date">From</Label>
             <Input
               id="start-date"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              placeholder="From last validation"
             />
+            <p className="text-xs text-foreground-muted">
+              {lastCheck?.date
+                ? `The day after the last check that agreed (${formatDay(lastCheck.date)})`
+                : 'Empty: from the first day of the statement'}
+            </p>
           </div>
 
           {/* End Date */}
           <div className="space-y-2">
-            <Label htmlFor="end-date">End Date</Label>
+            <Label htmlFor="end-date">To</Label>
             <Input
               id="end-date"
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
             />
+            <p className="text-xs text-foreground-muted">Empty: to the last day of the statement</p>
           </div>
 
           {/* File Upload */}
           <div className="space-y-2">
-            <Label htmlFor="csv-file">CSV File</Label>
+            <Label htmlFor="csv-file">Statement file</Label>
             <Input
               id="csv-file"
               type="file"
-              accept=".csv"
+              accept=".csv,.pdf"
               onChange={handleFileChange}
               className="cursor-pointer"
             />
+            <p className="text-xs text-foreground-muted">
+              Your bank's CSV file, or the account statement PDF from Trade Republic
+            </p>
           </div>
         </div>
 
@@ -531,11 +663,10 @@ export default function ReconcilePage() {
 
         <div className="mt-4 flex justify-end">
           <Button
-            onClick={() => selectedFile && inspectMutation.mutate(selectedFile)}
+            onClick={compare}
             disabled={
               !selectedAccountId ||
               !selectedFile ||
-              !startDate ||
               uploadMutation.isPending ||
               inspectMutation.isPending
             }
@@ -560,54 +691,101 @@ export default function ReconcilePage() {
         <>
           {/* Summary */}
           <Card className="p-6">
-            <h2 className="text-lg font-semibold mb-4">Summary</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {(() => {
+              const check = reconciliationData.balance_check;
+              const period = reconciliationData.period;
+              return (
+                <>
+                  <h2 className="text-lg font-semibold">
+                    {check
+                      ? check.agrees
+                        ? `The app agrees with the statement on ${formatDay(check.date)}`
+                        : `The app is ${formatCurrency(Math.abs(check.difference))} ${check.difference < 0 ? 'below' : 'above'} the statement on ${formatDay(check.date)}`
+                      : 'Summary'}
+                  </h2>
+                  {period && (
+                    <p className="text-sm text-foreground-muted mt-1">
+                      {reconciliationData.statement?.bank ? `${reconciliationData.statement.bank} statement, ` : ''}
+                      lines from {formatDay(period.start)} to {formatDay(period.end)}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 mt-4">
               <div className="text-center p-3 bg-success/10 rounded-lg">
                 <div className="text-2xl font-bold text-success">{reconciliationData.summary.matched}</div>
-                <div className="text-sm text-foreground-muted">Matched</div>
+                <div className="text-sm text-foreground-muted">Found in the app</div>
               </div>
               <div className="text-center p-3 bg-info/10 rounded-lg">
                 <div className="text-2xl font-bold text-info">{linkedPairs.size}</div>
-                <div className="text-sm text-foreground-muted">Linked</div>
+                <div className="text-sm text-foreground-muted">Linked by you</div>
               </div>
               <div className="text-center p-3 bg-warning/10 rounded-lg">
                 <div className="text-2xl font-bold text-warning">{missingFromSystem.length}</div>
-                <div className="text-sm text-foreground-muted">Missing from System</div>
+                <div className="text-sm text-foreground-muted">Not in the app</div>
               </div>
               <div className="text-center p-3 bg-error/10 rounded-lg">
                 <div className="text-2xl font-bold text-error">{notInCsv.length}</div>
-                <div className="text-sm text-foreground-muted">Not in CSV</div>
+                <div className="text-sm text-foreground-muted">Not on the statement</div>
               </div>
               <div className="text-center p-3 bg-surface rounded-lg">
                 <div className="text-2xl font-bold">{reconciliationData.summary.total_csv} / {reconciliationData.summary.total_system}</div>
-                <div className="text-sm text-foreground-muted">CSV / System Total</div>
+                <div className="text-sm text-foreground-muted">Lines: statement / app</div>
               </div>
             </div>
 
-            {reconciliationData.csv_ending_balance !== null && selectedAccount && (
-              <div className="mt-4 p-4 bg-surface rounded-lg">
-                <div className="flex items-center justify-between">
+            {reconciliationData.balance_check ? (
+              <div className="mt-4 p-4 bg-surface rounded-lg space-y-3">
+                <div className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm text-foreground-muted">CSV Ending Balance</div>
-                    <div className="text-xl font-bold">{formatCurrency(reconciliationData.csv_ending_balance)}</div>
+                    <div className="text-sm text-foreground-muted">
+                      Statement balance on {formatDay(reconciliationData.balance_check.date)}
+                    </div>
+                    <div className="text-xl font-bold tabular-nums">{formatCurrency(reconciliationData.balance_check.statement)}</div>
                   </div>
                   <ArrowRight className="w-6 h-6 text-foreground-muted" />
                   <div>
-                    <div className="text-sm text-foreground-muted">System Balance</div>
-                    <div className="text-xl font-bold">{formatCurrency(selectedAccount.balance)}</div>
+                    <div className="text-sm text-foreground-muted">In the app that day</div>
+                    <div className="text-xl font-bold tabular-nums">{formatCurrency(reconciliationData.balance_check.app)}</div>
                   </div>
                   <ArrowRight className="w-6 h-6 text-foreground-muted" />
                   <div>
                     <div className="text-sm text-foreground-muted">Difference</div>
-                    <div className={`text-xl font-bold ${
-                      Math.abs(reconciliationData.csv_ending_balance - selectedAccount.balance) < 0.01
-                        ? 'text-success'
-                        : 'text-error'
-                    }`}>
-                      {formatCurrency(reconciliationData.csv_ending_balance - selectedAccount.balance)}
+                    <div className={`text-xl font-bold tabular-nums ${reconciliationData.balance_check.agrees ? 'text-success' : 'text-error'}`}>
+                      {formatCurrency(reconciliationData.balance_check.difference)}
                     </div>
                   </div>
                 </div>
+                {!reconciliationData.balance_check.agrees && (
+                  <p className="text-sm text-foreground-muted">
+                    {reconciliationData.balance_check.last_agreed
+                      ? `The balances last agreed at the end of ${formatDay(reconciliationData.balance_check.last_agreed)}: the lines below, from that day on, explain the difference.`
+                      : 'The balances did not agree at the start either: check the account\'s opening balance, or start from an earlier statement.'}
+                  </p>
+                )}
+              </div>
+            ) : reconciliationData.csv_ending_balance !== null && selectedAccount && (
+              <div className="mt-4 p-4 bg-surface rounded-lg">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-sm text-foreground-muted">Statement balance</div>
+                    <div className="text-xl font-bold">{formatCurrency(reconciliationData.csv_ending_balance)}</div>
+                  </div>
+                  <ArrowRight className="w-6 h-6 text-foreground-muted" />
+                  <div>
+                    <div className="text-sm text-foreground-muted">Balance in the app</div>
+                    <div className="text-xl font-bold">{formatCurrency(selectedAccount.balance)}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {reconciliationData.balance_check && (
+              <div className="mt-3 flex justify-end">
+                <Button variant="outline" size="sm" onClick={compare} disabled={uploadMutation.isPending}>
+                  Compare again
+                </Button>
               </div>
             )}
 
@@ -625,6 +803,61 @@ export default function ReconcilePage() {
               </div>
             )}
           </Card>
+
+          {/* Shares check: the statement's buys and sales against the app's trades */}
+          {reconciliationData.shares_check && reconciliationData.shares_check.length > 0 && (
+            <Card className="p-6">
+              <h2 className="text-lg font-semibold">
+                {reconciliationData.shares_check.every((l) => Math.abs(l.difference) < 1e-6)
+                  ? 'Shares bought: the app agrees with the statement'
+                  : (() => {
+                      const n = reconciliationData.shares_check.filter((l) => Math.abs(l.difference) >= 1e-6).length;
+                      return `Shares bought: ${n} ${n === 1 ? 'security differs' : 'securities differ'} from the statement`;
+                    })()}
+              </h2>
+              <p className="text-sm text-foreground-muted mt-1 mb-4">
+                The number of shares bought (minus sold) in this period, by security. A missing purchase is in the list below: "Add" opens it as a trade.
+              </p>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Security</TableHead>
+                      <TableHead className="text-right">On the statement</TableHead>
+                      <TableHead className="text-right">In the app</TableHead>
+                      <TableHead className="text-right">Difference</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reconciliationData.shares_check.map((line) => {
+                      const same = Math.abs(line.difference) < 1e-6;
+                      return (
+                        <TableRow key={line.isin}>
+                          <TableCell>
+                            <div>{line.name}</div>
+                            <div className="text-xs text-foreground-muted">
+                              {line.holding_id
+                                ? `${line.isin} · ${line.account_name}`
+                                : `${line.isin} · not in the app: add this security on the Holdings page`}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {line.statement_shares} <span className="text-xs text-foreground-muted">({line.statement_trades})</span>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {line.app_shares} <span className="text-xs text-foreground-muted">({line.app_trades})</span>
+                          </TableCell>
+                          <TableCell className={`text-right tabular-nums ${same ? 'text-success' : 'text-error'}`}>
+                            {same ? 'Same' : line.difference.toFixed(6).replace(/0+$/, '')}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          )}
 
           {/* All Matches (Debug) - Collapsible */}
           {reconciliationData.match_details && reconciliationData.match_details.length > 0 && (
@@ -735,10 +968,10 @@ export default function ReconcilePage() {
             <Card className="p-6">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-warning" />
-                Missing from System ({missingFromSystem.length})
+                On the statement, not in the app ({missingFromSystem.length})
               </h2>
               <p className="text-sm text-foreground-muted mb-4">
-                These transactions appear in the CSV but not in your system.
+                Add each one, or link it to a line you entered differently. Purchases of shares open as an investment trade.
               </p>
 
               <div className="overflow-x-auto">
@@ -766,6 +999,25 @@ export default function ReconcilePage() {
                           </TableCell>
                           <TableCell hiddenOnMobile title={tx.description}>
                             {tx.description}
+                            {(() => {
+                              const hint = bankHint(idx);
+                              if (hint?.kind === 'cancels_out' && hint.with_index !== undefined) {
+                                const other = reconciliationData.csv_transactions[hint.with_index];
+                                return (
+                                  <div className="text-xs text-foreground-muted mt-1">
+                                    Cancelled by the line of {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing, there is nothing to add.
+                                  </div>
+                                );
+                              }
+                              if (hint?.kind === 'amount_differs') {
+                                return (
+                                  <div className="text-xs text-warning mt-1">
+                                    Probably the line entered with a different amount (see "Not on the statement")
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-2 justify-center">
@@ -794,10 +1046,10 @@ export default function ReconcilePage() {
             <Card className="p-6">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <XCircle className="w-5 h-5 text-error" />
-                Not in Bank Statement ({notInCsv.length})
+                In the app, not on the statement ({notInCsv.length})
               </h2>
               <p className="text-sm text-foreground-muted mb-4">
-                These transactions are in your system but not in the CSV.
+                Lines the bank does not show in this period. Delete a line entered twice; correct a wrong amount; flag the others to look at later.
               </p>
 
               <div className="overflow-x-auto">
@@ -831,9 +1083,37 @@ export default function ReconcilePage() {
                           </TableCell>
                           <TableCell hiddenOnMobile title={tx.destinataire || tx.description || ''}>
                             {tx.destinataire || tx.description || '-'}
+                            {(() => {
+                              const hint = appHint(id);
+                              if (hint?.kind === 'duplicate' && hint.other_date) {
+                                return (
+                                  <div className="text-xs text-warning mt-1">
+                                    Probably entered twice: the same amount and payee on {formatDay(hint.other_date)} is on the statement
+                                  </div>
+                                );
+                              }
+                              if (hint?.kind === 'amount_differs' && hint.bank_amount !== undefined) {
+                                return (
+                                  <div className="text-xs text-warning mt-1">
+                                    The statement says {formatCurrency(hint.bank_amount)}: the amount entered is probably wrong
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-2 justify-center">
+                              {appHint(id)?.kind === 'duplicate' && (
+                                <Button size="sm" variant="destructive" onClick={() => setDeleteCandidate(tx)}>
+                                  <Trash2 className="w-4 h-4 mr-1" /> Delete
+                                </Button>
+                              )}
+                              {appHint(id)?.kind === 'amount_differs' && (
+                                <Button size="sm" onClick={() => openEdit(tx)}>
+                                  <Pencil className="w-4 h-4 mr-1" /> Correct
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="warning"
@@ -926,14 +1206,14 @@ export default function ReconcilePage() {
           <Card className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Ready to Complete?</h2>
+                <h2 className="text-lg font-semibold">Done with this statement?</h2>
                 <p className="text-sm text-foreground-muted">
-                  This will create a balance validation record with the reconciliation summary.
+                  Mark the account as checked on the statement's last day: the next import starts the day after.
                 </p>
               </div>
               <Button size="lg" onClick={() => setCompleteDialog(true)}>
                 <CheckCircle className="w-5 h-5 mr-2" />
-                Complete Reconciliation
+                Mark as checked
               </Button>
             </div>
           </Card>
@@ -1028,13 +1308,42 @@ export default function ReconcilePage() {
         </DialogContent>
       </Dialog>
 
+      {/* Delete a line entered twice */}
+      <Dialog open={deleteCandidate !== null} onOpenChange={(open) => { if (!open) setDeleteCandidate(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this line?</DialogTitle>
+            <DialogDescription>
+              {deleteCandidate &&
+                `${formatDay(deleteCandidate.transaction_date)} · ${deleteCandidate.destinataire || deleteCandidate.description || ''} · ${formatCurrency(deleteCandidate.amount)}. The same line stays in the app once. A transfer is deleted on both accounts.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteCandidate(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteCandidate && deleteMutation.mutate(deleteCandidate.id)}
+              disabled={deleteMutation.isPending}
+            >
+              <Trash2 className="w-4 h-4 mr-2" /> Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Complete Confirmation Dialog */}
       <Dialog open={completeDialog} onOpenChange={setCompleteDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Complete Reconciliation</DialogTitle>
+            <DialogTitle>Mark as checked</DialogTitle>
             <DialogDescription>
-              This will create a balance validation record.
+              {reconciliationData?.balance_check
+                ? reconciliationData.balance_check.agrees
+                  ? `The account is marked as right on ${formatDay(reconciliationData.balance_check.date)}. The next import starts the day after.`
+                  : `The balances still differ by ${formatCurrency(reconciliationData.balance_check.difference)} on ${formatDay(reconciliationData.balance_check.date)}. Saved as "not matching", the next import starts again after your last good check.`
+                : 'The statement and its result are recorded on the account.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -1064,7 +1373,7 @@ export default function ReconcilePage() {
 
             {reconciliationData?.csv_ending_balance !== null && (
               <div className="p-3 bg-surface rounded-lg">
-                <div className="text-sm text-foreground-muted mb-1">CSV Ending Balance</div>
+                <div className="text-sm text-foreground-muted mb-1">Statement balance</div>
                 <div className="text-lg font-bold">{formatCurrency(reconciliationData?.csv_ending_balance || 0)}</div>
               </div>
             )}
@@ -1077,11 +1386,11 @@ export default function ReconcilePage() {
             <Button onClick={() => completeMutation.mutate()} disabled={completeMutation.isPending}>
               {completeMutation.isPending ? (
                 <>
-                  <Spinner className="w-4 h-4 mr-2" /> Completing...
+                  <Spinner className="w-4 h-4 mr-2" /> Saving...
                 </>
               ) : (
                 <>
-                  <Check className="w-4 h-4 mr-2" /> Complete
+                  <Check className="w-4 h-4 mr-2" /> Mark as checked
                 </>
               )}
             </Button>

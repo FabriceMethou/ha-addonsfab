@@ -58,7 +58,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.45.0",
+    version="2.46.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
