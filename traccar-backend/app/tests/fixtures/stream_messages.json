@@ -50,6 +50,10 @@
     "text": "Charge your phone",
     "created_at": "2026-09-27T18:00:00+00:00"
   },
+  "meetups_changed": {
+    "type": "meetups_changed",
+    "id": 4
+  },
   "history_updated": {
     "type": "history_updated",
     "device_id": 7,

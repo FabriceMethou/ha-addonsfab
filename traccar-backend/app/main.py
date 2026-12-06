@@ -11,7 +11,7 @@ from app.database import init_db, prune_alerts, utcnow
 from app.versions import require_supported_app
 from app.routers import (
     admin, alerts, app_update, crash_events, crash_report, devices, driving, family, geocode, groups, places, positions,
-    notes, provision, route, stream, wifi_mappings,
+    meetups, notes, provision, route, stream, wifi_mappings,
 )
 from app.routers.stream import ws_reader_loop
 
@@ -83,7 +83,7 @@ app.middleware("http")(require_supported_app)
 
 for module in (
     provision, family, places, route, stream, groups, wifi_mappings, crash_report, crash_events, geocode,
-    positions, alerts, driving, devices, app_update, admin, notes,
+    positions, alerts, driving, devices, app_update, admin, notes, meetups,
 ):
     app.include_router(module.router)
 

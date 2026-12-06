@@ -14,6 +14,8 @@ from app.alerts import SEVERITY_CRITICAL, SEVERITY_INFO, SEVERITY_WARNING, displ
 from app.broadcast import bus
 from app.config import settings
 from app.database import (
+    list_open_meetups,
+    set_meetup_arrived,
     dump_status,
     get_device_state,
     get_presence,
@@ -191,6 +193,7 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
 
         await _places(device_id, pos, name, late)
         if not late:
+            await check_meetups(device_id, pos)
             await _battery(device_id, pos, state, name)
             await _flight(pos, state, name, device_id)
         await _driving(device_id, pos, state)
@@ -277,6 +280,36 @@ async def _places(device_id: int, pos: dict, name: str, late: bool) -> None:
             place_id=place.id, place_name=place.name, group_id=place.group_id,
             dedupe_minutes=PLACE_DEDUPE_MINUTES,
         )
+
+
+# P5: within this of the meeting point counts as arrived, from this long
+# before the time (passing by in the morning is not arriving for dinner).
+MEETUP_ARRIVED_M = 150.0
+MEETUP_COUNTS_BEFORE = timedelta(hours=2)
+MEETUP_SHOWN_AFTER = timedelta(hours=3)
+
+
+async def check_meetups(device_id: int, pos: dict, now: datetime | None = None) -> list[int]:
+    """Marks [device_id] arrived at its meet-ups it has reached; their ids."""
+    if (pos.get("accuracy") or 0.0) > ENTER_MAX_ACCURACY_M:
+        return []
+    now = now or utcnow()
+    reached = []
+    for meetup in await list_open_meetups(now - MEETUP_SHOWN_AFTER):
+        if device_id not in meetup["device_ids"] and device_id != meetup["creator_id"]:
+            continue
+        if device_id in meetup["arrived_ids"]:
+            continue
+        if now < parse_time(meetup["meet_at"]) - MEETUP_COUNTS_BEFORE:
+            continue
+        if haversine_m(pos["latitude"], pos["longitude"],
+                       meetup["latitude"], meetup["longitude"]) > MEETUP_ARRIVED_M:
+            continue
+        await set_meetup_arrived(meetup["id"], [*meetup["arrived_ids"], device_id])
+        await bus.publish_to({"type": "meetups_changed", "id": meetup["id"]},
+                             {meetup["creator_id"], *meetup["device_ids"]})
+        reached.append(meetup["id"])
+    return reached
 
 
 async def current_place_name(device_id: int) -> str | None:

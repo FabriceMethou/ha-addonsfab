@@ -37,6 +37,10 @@
 - Morning check-in: someone who turns it on (in the app's Settings) lets
   the family know at 10:00 each day whether their phone has moved this
   morning, or since when it hasn't.
+- Meet-ups: someone can ask chosen people in their circles to meet at a
+  point and time, with a note. Only those invited see it; the server marks
+  who has arrived (within 150 m, from two hours before the time). A meet-up
+  disappears three hours after its time, or when its organiser ends it.
 
 ## 1.2.10
 

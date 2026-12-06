@@ -201,6 +201,24 @@ CREATE TABLE IF NOT EXISTS drives (
 );
 """
 
+# Meet-ups (study idea P5): someone asks chosen people to meet at a point
+# and time; the server notices who has arrived.
+CREATE_MEETUPS = """
+CREATE TABLE IF NOT EXISTS meetups (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    creator_id  INTEGER NOT NULL,
+    name        TEXT NOT NULL,
+    latitude    REAL NOT NULL,
+    longitude   REAL NOT NULL,
+    meet_at     TEXT NOT NULL,
+    note        TEXT,
+    device_ids  TEXT NOT NULL,
+    arrived_ids TEXT NOT NULL DEFAULT '[]',
+    ended       INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+"""
+
 CREATE_DRIVING_EVENTS = """
 CREATE TABLE IF NOT EXISTS driving_events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,6 +323,7 @@ async def init_db() -> None:
             CREATE_ALERTS,
             CREATE_DRIVING_EVENTS,
             CREATE_DRIVES,
+            CREATE_MEETUPS,
             CREATE_TRACCAR_OUTBOX,
             CREATE_ENROLMENT_CODES,
             CREATE_CRASH_EVENTS,
@@ -884,6 +903,60 @@ async def list_drives(since: datetime) -> list[dict]:
             "SELECT * FROM drives WHERE ended_at >= ? ORDER BY started_at", (iso(since),)
         ) as cur:
             return [dict(row) async for row in cur]
+
+
+def _meetup(row) -> dict:
+    meetup = dict(row)
+    meetup["device_ids"] = json.loads(meetup["device_ids"])
+    meetup["arrived_ids"] = json.loads(meetup["arrived_ids"])
+    meetup["ended"] = bool(meetup["ended"])
+    return meetup
+
+
+async def create_meetup(meetup: dict) -> dict:
+    async with _connect() as db:
+        cur = await db.execute(
+            "INSERT INTO meetups (creator_id, name, latitude, longitude, meet_at, note, device_ids, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (meetup["creator_id"], meetup["name"], meetup["latitude"], meetup["longitude"],
+             meetup["meet_at"], meetup.get("note"), json.dumps(sorted(meetup["device_ids"])),
+             iso(utcnow())),
+        )
+        await db.commit()
+        meetup_id = cur.lastrowid
+    return await get_meetup(meetup_id)
+
+
+async def get_meetup(meetup_id: int) -> dict | None:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM meetups WHERE id = ?", (meetup_id,)) as cur:
+            row = await cur.fetchone()
+    return _meetup(row) if row else None
+
+
+async def list_open_meetups(meet_after: datetime) -> list[dict]:
+    """Meet-ups not ended whose time is after [meet_after], soonest first."""
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT * FROM meetups WHERE ended = 0 AND meet_at >= ? ORDER BY meet_at",
+            (iso(meet_after),),
+        ) as cur:
+            return [_meetup(row) async for row in cur]
+
+
+async def end_meetup(meetup_id: int) -> None:
+    async with _connect() as db:
+        await db.execute("UPDATE meetups SET ended = 1 WHERE id = ?", (meetup_id,))
+        await db.commit()
+
+
+async def set_meetup_arrived(meetup_id: int, arrived_ids: list[int]) -> None:
+    async with _connect() as db:
+        await db.execute("UPDATE meetups SET arrived_ids = ? WHERE id = ?",
+                         (json.dumps(sorted(arrived_ids)), meetup_id))
+        await db.commit()
 
 
 async def last_driving_event(device_id: int, kind: str) -> dict | None:
