@@ -18,7 +18,11 @@ interface CloseAccount {
   name: string;
   bank: string | null;
   owner: string | null;
+  /** Checked by hand ("I've checked it"), not with a bank statement. */
+  manual: boolean;
   last_check: string | null;
+  checked_by: string | null;
+  checked_at: string | null;
   checked: boolean;
 }
 
@@ -30,6 +34,8 @@ export interface MonthCloseState {
   label: string;
   month_end: string;
   reminders_from: string;
+  reminders: 'on' | 'paused' | 'off';
+  paused_until: string | null;
   accounts: CloseAccount[];
   people: ClosePerson[];
   me: string | null;
@@ -61,6 +67,17 @@ export default function MonthClose({ className = '' }: { className?: string }) {
   const { data } = useMonthClose();
   const toast = useToast();
   const queryClient = useQueryClient();
+
+  const checkAccount = useMutation({
+    mutationFn: ({ id, done }: { id: number; done: boolean }) => monthCloseAPI.checkAccount(data!.month, id, done),
+    onSuccess: (response) => {
+      queryClient.setQueryData(['month-close'], response.data);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      if (response.data.review_sent_at) toast.success(`${response.data.label} is closed. Its review is on its way.`);
+    },
+    onError: (error: any) =>
+      toast.error(`Could not save: ${error.response?.data?.detail || error.message}`),
+  });
 
   const tick = useMutation({
     mutationFn: (done: boolean) => monthCloseAPI.tick(data!.month, done),
@@ -99,14 +116,14 @@ export default function MonthClose({ className = '' }: { className?: string }) {
         </p>
       ) : (
         <p className="text-sm text-foreground-muted">
-          Check that every line of {state.label} is in, and stamp each account with its bank statement.
+          Check that every line of {state.label} is in, and that each account below agrees with the bank.
           When everything here is ticked, the month's review is sent on Signal.
         </p>
       )}
 
       {!closed && state.accounts.length > 0 && (
         <div>
-          <div className="text-xs font-semibold text-foreground-muted mb-1.5">Accounts checked with the bank up to {day(state.month_end)}</div>
+          <div className="text-xs font-semibold text-foreground-muted mb-1.5">Accounts checked up to {day(state.month_end)}</div>
           <ul className="flex flex-col gap-2">
             {state.accounts.map((account) => (
               <li key={account.id} className="flex items-center gap-3 text-sm">
@@ -117,10 +134,25 @@ export default function MonthClose({ className = '' }: { className?: string }) {
                   <div className="truncate text-foreground">{account.name}</div>
                   <div className="text-xs text-foreground-subtle truncate">
                     {[account.owner, account.bank].filter(Boolean).join(' · ')}
-                    {account.last_check ? ` · last checked ${day(account.last_check)}` : ' · never checked'}
+                    {account.manual
+                      ? (account.checked && account.checked_by
+                          ? ` · checked by ${nameOf(account.checked_by)}${account.checked_at ? ` on ${moment(account.checked_at)}` : ''}`
+                          : ' · checked by hand')
+                      : account.last_check ? ` · last checked ${day(account.last_check)}` : ' · never checked'}
                   </div>
                 </div>
-                {!account.checked && (
+                {account.manual && (
+                  <Button
+                    variant="outline"
+                    aria-pressed={account.checked}
+                    loading={checkAccount.isPending && checkAccount.variables?.id === account.id}
+                    onClick={() => checkAccount.mutate({ id: account.id, done: !account.checked })}
+                    className="flex-shrink-0 text-primary"
+                  >
+                    {account.checked ? 'Undo' : "I've checked it"}
+                  </Button>
+                )}
+                {!account.manual && !account.checked && (
                   <Link to={`/reconcile?account=${account.id}`}
                         className="flex-shrink-0 inline-flex items-center h-10 px-3 rounded-lg border border-border text-sm text-primary hover:bg-surface-hover">
                     Import statement
@@ -151,6 +183,15 @@ export default function MonthClose({ className = '' }: { className?: string }) {
             ))}
           </ul>
         </div>
+      )}
+
+      {!closed && state.reminders !== 'on' && (
+        <p className="text-xs text-foreground-subtle">
+          {state.reminders === 'paused' && state.paused_until
+            ? `Reminders are paused until ${day(state.paused_until)}.`
+            : 'Reminders are off.'}{' '}
+          <Link to="/notifications" className="text-primary hover:underline">Change</Link>
+        </p>
       )}
 
       {!closed && mine && (

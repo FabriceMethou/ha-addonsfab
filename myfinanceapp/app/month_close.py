@@ -2,18 +2,23 @@
 Month close (2.48.0): closing last month together, then its review on Signal.
 
 A month is closed when
-- every account that gets a bank statement (chosen in Notifications › Month
-  close; by default the current and savings accounts) has a check that agreed
-  with the bank ("Mark as checked" on Import bank statement: a
-  `balance_validations` row with `is_match`) dated on or after the month's
-  last day, and
+- every account on the list (chosen in Notifications › Month close; by
+  default the current and savings accounts) is checked for it:
+  - one checked with a bank statement has a check that agreed with the bank
+    ("Mark as checked" on Import bank statement: a `balance_validations` row
+    with `is_match`) dated on or after the month's last day;
+  - one checked by hand (`month_close_manual_accounts`: a credit card paid in
+    one go early the next month, whose statement ends mid-month) has its
+    "I've checked it" for that month (`month_close_account_checks`), and
 - each person on the list (by default every active sign-in) ticked "I've
   added all my lines" for that month (`month_close_ticks`).
 
 What runs by itself, from the hourly check (budget_alerts.run_forever), and
 right after a tick or a stamp:
-- from the 3rd of the month, and every 3 days until the month is closed, a
-  reminder under the bell (and on Signal) saying what is left;
+- from the reminders' first day (the 3rd unless changed), and every few days
+  (3 unless changed) until the month is closed, a reminder under the bell
+  (and on Signal) saying what is left. The household can stop them, or pause
+  them until a date, in the settings; the card and the review go on;
 - once it is closed, the month's review, once: a short text built from
   review.py (the same figures as Reports › Review) and a link to that page.
 
@@ -29,13 +34,21 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 KIND = 'month_close'
-FIRST_REMINDER_DAY = 3
+FIRST_REMINDER_DAY = 3     # unless changed in the settings
 REMIND_EVERY_DAYS = 3
+#: The reminders' first day stays in every month (February too).
+LAST_START_DAY = 28
+MAX_EVERY_DAYS = 14
 
 PREF_ENABLED = 'month_close_enabled'
 PREF_ACCOUNTS = 'month_close_accounts'   # JSON list of account ids; unset = the default
 PREF_PEOPLE = 'month_close_people'       # JSON list of usernames; unset = every active user
 PREF_APP_URL = 'app_url'                 # the address the app is opened at, for links in messages
+PREF_MANUAL = 'month_close_manual_accounts'      # JSON list of account ids checked by hand
+PREF_REMINDERS = 'month_close_reminders'         # 'true' / 'false': reminders on or stopped
+PREF_START_DAY = 'month_close_start_day'         # the reminders' first day of the month
+PREF_EVERY_DAYS = 'month_close_every_days'       # then one every this many days
+PREF_PAUSED_UNTIL = 'month_close_paused_until'   # YYYY-MM-DD: no reminder up to that day, included
 
 #: Account types with a bank statement, unless the household chose otherwise.
 DEFAULT_ACCOUNT_TYPES = ('checking', 'savings')
@@ -79,6 +92,13 @@ def active_usernames(db) -> List[str]:
     return [r['username'] for r in rows]
 
 
+def _int(db, key: str, default: int, low: int, high: int) -> int:
+    try:
+        return min(high, max(low, int(db.get_preference(key, '') or default)))
+    except ValueError:
+        return default
+
+
 def get_settings(db) -> Dict[str, Any]:
     accounts = _json_list(db, PREF_ACCOUNTS)
     people = _json_list(db, PREF_PEOPLE)
@@ -86,17 +106,30 @@ def get_settings(db) -> Dict[str, Any]:
         'enabled': db.get_preference(PREF_ENABLED, 'true') == 'true',
         # None: the default (current and savings accounts / every active user).
         'account_ids': [int(a) for a in accounts] if accounts is not None else None,
+        'manual_account_ids': [int(a) for a in (_json_list(db, PREF_MANUAL) or [])],
         'usernames': [str(p) for p in people] if people is not None else None,
         'app_url': db.get_preference(PREF_APP_URL, ''),
+        'reminders': db.get_preference(PREF_REMINDERS, 'true') == 'true',
+        'start_day': _int(db, PREF_START_DAY, FIRST_REMINDER_DAY, 1, LAST_START_DAY),
+        'every_days': _int(db, PREF_EVERY_DAYS, REMIND_EVERY_DAYS, 1, MAX_EVERY_DAYS),
+        'paused_until': db.get_preference(PREF_PAUSED_UNTIL, '') or None,
     }
 
 
-def save_settings(db, enabled: bool, account_ids: Optional[List[int]],
-                  usernames: Optional[List[str]], app_url: str) -> Dict[str, Any]:
+def save_settings(db, enabled: bool = True, account_ids: Optional[List[int]] = None,
+                  usernames: Optional[List[str]] = None, app_url: str = '',
+                  manual_account_ids: Optional[List[int]] = None, reminders: bool = True,
+                  start_day: int = FIRST_REMINDER_DAY, every_days: int = REMIND_EVERY_DAYS,
+                  paused_until: Optional[str] = None) -> Dict[str, Any]:
     db.set_preference(PREF_ENABLED, 'true' if enabled else 'false')
     db.set_preference(PREF_ACCOUNTS, '' if account_ids is None else json.dumps(account_ids))
+    db.set_preference(PREF_MANUAL, json.dumps(manual_account_ids or []))
     db.set_preference(PREF_PEOPLE, '' if usernames is None else json.dumps(usernames))
     db.set_preference(PREF_APP_URL, app_url.strip().rstrip('/'))
+    db.set_preference(PREF_REMINDERS, 'true' if reminders else 'false')
+    db.set_preference(PREF_START_DAY, str(start_day))
+    db.set_preference(PREF_EVERY_DAYS, str(every_days))
+    db.set_preference(PREF_PAUSED_UNTIL, paused_until or '')
     return get_settings(db)
 
 
@@ -153,6 +186,32 @@ def set_tick(db, month: str, username: str, done: bool) -> None:
                          (month, username))
 
 
+def _account_checks(db, month: str) -> Dict[int, Dict[str, Any]]:
+    with db.db_connection(commit=False) as conn:
+        rows = conn.execute("""SELECT account_id, username, checked_at FROM month_close_account_checks
+                                WHERE month = ?""", (month,)).fetchall()
+    return {r['account_id']: dict(r) for r in rows}
+
+
+def set_account_check(db, month: str, account_id: int, username: str, done: bool) -> None:
+    with db.db_connection(commit=True) as conn:
+        if done:
+            conn.execute("""INSERT OR IGNORE INTO month_close_account_checks (month, account_id, username)
+                            VALUES (?, ?, ?)""", (month, account_id, username))
+        else:
+            conn.execute("DELETE FROM month_close_account_checks WHERE month = ? AND account_id = ?",
+                         (month, account_id))
+
+
+def reminders_state(settings: Dict[str, Any], today: date) -> str:
+    """'on', 'paused' (until settings['paused_until'], included) or 'off'."""
+    if not settings['reminders']:
+        return 'off'
+    if settings['paused_until'] and today.isoformat() <= settings['paused_until']:
+        return 'paused'
+    return 'on'
+
+
 def _sent(db, key: str) -> Optional[str]:
     with db.db_connection(commit=False) as conn:
         row = conn.execute("SELECT created_at FROM notifications WHERE kind = ? AND period_key = ?",
@@ -167,15 +226,22 @@ def status(db, today: Optional[date] = None, username: Optional[str] = None) -> 
     month = month_to_close(today)
     end = month_end(month)
     accounts = []
+    by_hand = _account_checks(db, month)
     for account in _accounts(db, settings, month):
+        manual = account['id'] in settings['manual_account_ids']
         last = _last_stamp(db, account['id'])
+        hand = by_hand.get(account['id'])
         accounts.append({
             'id': account['id'],
             'name': account['name'],
             'bank': account.get('bank_name'),
             'owner': account.get('owner_name'),
+            # Checked by hand (a credit card): no bank statement needed.
+            'manual': manual,
             'last_check': last,
-            'checked': bool(last and last >= end),
+            'checked_by': hand['username'] if manual and hand else None,
+            'checked_at': hand['checked_at'] if manual and hand else None,
+            'checked': bool(hand) if manual else bool(last and last >= end),
         })
     ticks = _ticks(db, month)
     people = [{'username': u, 'done': u in ticks, 'at': ticks.get(u)} for u in _people(db, settings)]
@@ -186,7 +252,9 @@ def status(db, today: Optional[date] = None, username: Optional[str] = None) -> 
         'month': month,
         'label': month_label(month),
         'month_end': end,
-        'reminders_from': today.replace(day=FIRST_REMINDER_DAY).isoformat(),
+        'reminders_from': today.replace(day=settings['start_day']).isoformat(),
+        'reminders': reminders_state(settings, today),
+        'paused_until': settings['paused_until'],
         'accounts': accounts,
         'people': people,
         'me': username,
@@ -218,9 +286,12 @@ def _join(names: List[str]) -> str:
 
 def reminder_text(state: Dict[str, Any]) -> str:
     left = []
-    accounts = [a['name'] for a in state['accounts'] if not a['checked']]
+    accounts = [a['name'] for a in state['accounts'] if not a['checked'] and not a['manual']]
     if accounts:
         left.append(f"import the bank statement of {_join(accounts)} and mark it as checked")
+    by_hand = [a['name'] for a in state['accounts'] if not a['checked'] and a['manual']]
+    if by_hand:
+        left.append(f"check {_join(by_hand)} by hand, then tick \"I've checked it\" on the dashboard")
     people = [p['username'] for p in state['people'] if not p['done']]
     if people:
         left.append(f"{_join(people)}: add any missing lines, then tick "
@@ -286,10 +357,13 @@ def check(db, today: Optional[date] = None) -> Dict[str, int]:
                         review_text(db, month, settings['app_url'], today), '/reports'):
             done['review'] += 1
         return done
-    if today.day < FIRST_REMINDER_DAY:
+    start, every = settings['start_day'], settings['every_days']
+    if today.day < start or reminders_state(settings, today) != 'on':
         return done
-    window = (today.day - FIRST_REMINDER_DAY) // REMIND_EVERY_DAYS
-    if _notify_once(db, f"remind-{month}-{window}", f"Time to close {label}",
+    # One per window of `every` days from the first day, keyed by the
+    # window's first day of the month.
+    first = start + (today.day - start) // every * every
+    if _notify_once(db, f"remind-{month}-{first:02d}", f"Time to close {label}",
                     reminder_text(state), '/'):
         done['reminders'] += 1
     return done

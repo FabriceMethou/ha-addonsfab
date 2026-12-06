@@ -1648,6 +1648,17 @@ class FinanceDatabase:
                     PRIMARY KEY (month, username)
                 )
             """)
+            # An account checked by hand (a credit card paid in one go the
+            # next month): who said "I've checked it", for which month.
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS month_close_account_checks (
+                    month TEXT NOT NULL,
+                    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    username TEXT NOT NULL,
+                    checked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (month, account_id)
+                )
+            """)
 
             cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 

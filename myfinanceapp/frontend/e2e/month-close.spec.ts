@@ -27,19 +27,20 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await expect(card.getByText("1 of 2 done")).toBeVisible();
   await expect(card.getByRole("button", { name: /Undo/ })).toHaveAttribute("aria-pressed", "true");
 
-  // With no account to check, my tick was the last thing: the review goes.
-  const saved = await page.request.put("/api/month-close/settings", {
-    headers, data: { enabled: true, account_ids: [], usernames: ["admin"], app_url: "" },
-  });
-  expect(saved.ok()).toBeTruthy();
-  await page.goto("/transactions");
+  // In the settings: this account is checked by hand, and the reminders wait.
+  await page.goto("/notifications");
+  const settings = page.locator("div.glass", { has: page.getByRole("heading", { name: "Month close" }) });
+  await settings.getByLabel("How E2E Checking is checked").selectOption("hand");
+  await settings.getByLabel("Pause until").fill("2099-01-31");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Month close settings saved").first()).toBeVisible();
+
   await toDashboard();
+  await expect(card.getByText("Reminders are paused until 31 January.")).toBeVisible();
+  await expect(card.getByRole("link", { name: "Import statement" })).toHaveCount(0);
+  // Checking it by hand was the last thing: the review goes.
+  await card.getByRole("button", { name: "I've checked it" }).click();
   await expect(card.getByText(`${state.label} is closed`)).toBeVisible();
   await page.getByRole("button", { name: /^Notifications, \d+ unread$/ }).click();
   await expect(page.getByText(`${state.label}: the monthly review`)).toBeVisible();
-
-  // The settings, on the Notifications page.
-  await page.goto("/notifications");
-  await expect(page.getByRole("heading", { name: "Month close" })).toBeVisible();
-  await expect(page.getByLabel("Address of MyFinance")).toBeVisible();
 });

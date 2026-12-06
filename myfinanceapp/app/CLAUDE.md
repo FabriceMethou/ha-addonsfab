@@ -301,15 +301,21 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   Closed = each chosen account (`month_close_accounts`; unset = checking and
   savings, never one opened after the month) has a stamp with `is_match`
   dated ≥ the month's last day, AND each person (`month_close_people`; unset
-  = every active user in `users`) has a row in `month_close_ticks`. From the
-  3rd, every 3 days (key `remind-<month>-<window>`), a reminder of what is
+  = every active user in `users`) has a row in `month_close_ticks`. An
+  account in `month_close_manual_accounts` is checked by hand instead (the
+  user's Caisse d'Épargne credit card: paid in one go on the 4th of the next
+  month, checked by hand): a row in `month_close_account_checks` ("I've
+  checked it", anyone), stamps ignored. Reminders: from `start_day` (3),
+  every `every_days` (3), key `remind-<month>-<first day of the window>`,
+  none while `month_close_reminders` is off or up to `paused_until`
+  (included); the card and the review go on regardless. A reminder of what is
   left; once closed, the review once (`review-<month>`, text from
   `review.review()`, link `app_url` + `/reports`, where Review opens on last
   month). Runs from the hourly `budget_alerts.run_forever`, and straight
   after a tick or `/reconciliation/complete` (`check_and_send`). The user
   chose Signal only: no e-mail, no PDF. A statement whose period ends before
-  the month's last day (Caisse d'Épargne: 15th to 14th) does not count for
-  that month yet.
+  the month's last day does not count for that month yet: such an account is
+  better checked by hand.
 - **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
   notification's text into a kind (card, wallet_card, confirm, transfer_out,
   transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or

@@ -44,6 +44,7 @@ INCLUDED: Dict[str, str] = {
     'category_rules': 'Your rules: which shop goes to which subcategory',
     'balance_validations': 'Balance checks you recorded',
     'month_close_ticks': 'Who said "I\'ve added all my lines" for which month',
+    'month_close_account_checks': 'Accounts checked by hand, by whom, for which month',
 }
 
 #: Tables never exported, and why.

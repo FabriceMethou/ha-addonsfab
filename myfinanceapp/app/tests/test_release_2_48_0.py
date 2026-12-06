@@ -223,3 +223,79 @@ def test_the_review_text_has_the_figures_of_reports_review(api, household):
 def test_the_ticks_are_in_the_data_export():
     import data_export
     assert 'month_close_ticks' in data_export.INCLUDED
+
+
+# ── accounts checked by hand (a credit card paid early the next month) ───────
+
+def test_an_account_checked_by_hand_needs_no_statement(api, household):
+    sign_in(api, 'fab', admin=True)
+    api.put("/api/month-close/settings", json={
+        'account_ids': [household['current'], household['savings']],
+        'manual_account_ids': [household['savings']]})
+    state = api.get("/api/month-close/").json()
+    card = next(a for a in state['accounts'] if a['id'] == household['savings'])
+    assert card['manual'] is True and card['checked'] is False
+    # A statement stamp does not do it: the tick does.
+    stamp(api.db, household['savings'], END)
+    assert not next(a for a in api.get("/api/month-close/").json()['accounts']
+                    if a['id'] == household['savings'])['checked']
+    sign_in(api, 'anna')
+    state = api.post("/api/month-close/account-check",
+                     json={'month': MONTH, 'account_id': household['savings']}).json()
+    card = next(a for a in state['accounts'] if a['id'] == household['savings'])
+    assert card['checked'] is True and card['checked_by'] == 'anna'
+    state = api.post("/api/month-close/account-check",
+                     json={'month': MONTH, 'account_id': household['savings'], 'done': False}).json()
+    assert not next(a for a in state['accounts'] if a['id'] == household['savings'])['checked']
+
+
+def test_a_statement_account_cannot_be_ticked_by_hand(api, household):
+    sign_in(api, 'anna')
+    response = api.post("/api/month-close/account-check",
+                        json={'month': MONTH, 'account_id': household['current']})
+    assert response.status_code == 400 and "bank statement" in response.json()['detail']
+
+
+def test_the_reminder_asks_to_check_a_hand_account_by_hand(api, household):
+    month_close.save_settings(api.db, manual_account_ids=[household['savings']])
+    month_close.check(api.db, date(2026, 12, 3))
+    [note] = notes(api.db, 'remind-2026-11')
+    assert "bank statement of Compte courant and mark" in note['message']
+    assert "check Livret A by hand" in note['message']
+
+
+# ── the reminders: start, repeat, pause, stop ────────────────────────────────
+
+def test_the_reminders_start_and_repeat_as_chosen(api, household):
+    # Saved directly: through the API, saving runs a check for the real today.
+    month_close.save_settings(api.db, start_day=10, every_days=7)
+    db = api.db
+    assert month_close.check(db, date(2026, 12, 9))['reminders'] == 0
+    assert month_close.check(db, date(2026, 12, 10))['reminders'] == 1
+    assert month_close.check(db, date(2026, 12, 16))['reminders'] == 0
+    assert month_close.check(db, date(2026, 12, 17))['reminders'] == 1
+    assert [n['period_key'] for n in notes(db, 'remind-2026-11')] == ['remind-2026-11-10', 'remind-2026-11-17']
+
+
+def test_paused_reminders_wait_until_the_day_after(api, household):
+    month_close.save_settings(api.db, paused_until='2026-12-08')
+    assert month_close.check(api.db, date(2026, 12, 3))['reminders'] == 0
+    assert month_close.check(api.db, date(2026, 12, 8))['reminders'] == 0
+    assert month_close.check(api.db, date(2026, 12, 9))['reminders'] == 1
+
+
+def test_stopped_reminders_leave_the_card_and_the_review(api, household):
+    sign_in(api, 'fab', admin=True)
+    api.put("/api/month-close/settings", json={'reminders': False, 'account_ids': [], 'usernames': ['fab']})
+    assert month_close.check(api.db, date(2026, 12, 3))['reminders'] == 0
+    state = api.get("/api/month-close/").json()
+    assert state['reminders'] == 'off' and state['has_work']
+    state = api.post("/api/month-close/tick", json={'month': MONTH}).json()
+    assert state['review_sent_at']
+
+
+def test_reminder_settings_are_checked(api, household):
+    sign_in(api, 'fab', admin=True)
+    for bad in ({'start_day': 0}, {'start_day': 29}, {'every_days': 15},
+                {'paused_until': 'next week'}, {'manual_account_ids': [999]}):
+        assert api.put("/api/month-close/settings", json=bad).status_code == 400, bad

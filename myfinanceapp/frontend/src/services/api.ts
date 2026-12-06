@@ -680,6 +680,9 @@ export const monthCloseAPI = {
   status: () => api.get("/api/month-close/"),
   tick: (month: string, done: boolean) =>
     api.post("/api/month-close/tick", { month, done }),
+  // An account checked by hand (a credit card): "I've checked it".
+  checkAccount: (month: string, account_id: number, done: boolean) =>
+    api.post("/api/month-close/account-check", { month, account_id, done }),
   getSettings: () => api.get("/api/month-close/settings"),
   saveSettings: (data: Record<string, unknown>) =>
     api.put("/api/month-close/settings", data),
