@@ -133,7 +133,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `AuthManager`. Routers use `db = lazy_db`; never construct another.
 - `backend/api/*.py` — one router per area: `accounts`, `transactions`,
   `categories`, `recipients`, `reconciliation` (bank statement import: CSV with saved
-  column profiles, or Trade Republic's PDF), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
+  column profiles, or the PDF of Trade Republic or Caisse d'Épargne), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
   `backups`, `settings` (also the Data check), `currencies`, `work_profiles`,
   `alerts`, `auth`.
 - **Routes are `def`, not `async def`:** everything they call blocks, so they
@@ -262,6 +262,38 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   validation with `is_match`, never before the statement's first day; the
   end is clamped to the statement's last day. First run on the real file:
   882 lines, 834 matched, 48 missing, 4 extra, explained to the cent.
+- **Caisse d'Épargne statement** (2.47.0, `test_release_2_47_0.py`, second
+  test of `e2e/statement.spec.ts`). `read_caisse_epargne`: the monthly
+  "Relevé de comptes" covers every account. The summary ("Solde au", sign
+  apart from the amount) gives `accounts` [{number, label, date, balance}].
+  The detail gives `sections`, one per account that moved, each from "SOLDE
+  CREDITEUR AU" to the next one: a line is a dd/mm/yyyy at x < 70 with a
+  signed amount at x > 500, and the rows at x 150–500 below it are its
+  message. A row ≥ 54 characters was cut by the bank and joins the next one.
+  "-Réf" rows are dropped, and the page footer sits at x < 150. Lines have no
+  running balance: it is added up from the opening balance, and a section
+  that misses its closing balance is refused. `_lines_for_account` takes the
+  section of the chosen account: the number saved for it (preference
+  `statement_accounts`, number → account id, POST
+  /reconciliation/statement-accounts), else the one `_guess_account`
+  recognises (LIV.A → "livret a", L.E.L → "lel", PEA…, only when exactly one
+  non-investment account of the same owner, at the same bank when set,
+  fits), else the first section that is no other account. Then none: the
+  account did not move. `accounts_check` compares each summary balance with
+  `ledger_balance_on` that day; the page's "Agrees: mark as checked" posts
+  /complete with `from_summary`. **One payment for several purchases**: after
+  the group pass, a bank line matches the trade cash rows of one investment
+  account, of one type, on one day (2+ rows, `trades_of_rows` sets
+  `investment_account_id` on them), when the total is within
+  `PURCHASE_ROUNDING_EUROS` (1 €) and 1 % of the line. The real case is the
+  Suravenir life insurance: 210 €/month, 8 funds, 209.92–210.04 in the app.
+  **Dates from the file**: POST /reconciliation/preview (the same
+  `_read_upload` + `_resolve_period` as /upload) gives the bank, the first
+  and last day and the days compared, shown as soon as the file is chosen.
+  The From/To fields stay hidden behind "Change the dates". Real statement
+  (Nov 2026): 8 lines, 7 matched; the 8th is the Suravenir payment, whose
+  November purchases were not entered yet. Livret A and LEL agree, and PEA
+  Numéraire is 8 € short.
 - **Phone payments** (2.44.0, schema 16): `phone_reader.read()` turns a
   notification's text into a kind (card, wallet_card, confirm, transfer_out,
   transfer_in, savings_plan, saveback, dividend, unknown) with amount, shop or
@@ -349,7 +381,7 @@ are enforced (`PRAGMA foreign_keys=ON`).
   Notifications). Settings no longer repeats the password or backups; its
   Debug card is for administrators only.
 - Pages in `src/pages/` are self-contained. `ReconcilePage` matches a bank
-  statement (CSV or Trade Republic PDF) against the ledger.
+  statement (CSV, or the PDF of Trade Republic or Caisse d'Épargne) against the ledger.
 
 Mutations always show the server's message on error:
 

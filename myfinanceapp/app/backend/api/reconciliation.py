@@ -10,6 +10,7 @@ import os
 import tempfile
 import csv
 import re
+import json
 from io import StringIO
 from datetime import datetime, timedelta
 from itertools import combinations
@@ -50,9 +51,11 @@ class ReconciliationComplete(BaseModel):
     account_id: int
     validation_date: str
     actual_balance: float
-    matched_count: int
-    added_count: int
-    flagged_count: int
+    matched_count: int = 0
+    added_count: int = 0
+    flagged_count: int = 0
+    # Checked from the statement's summary of all accounts, not its lines.
+    from_summary: bool = False
 
 
 def parse_french_date(date_str: str) -> str:
@@ -526,6 +529,30 @@ def _ipo_subscription(csv_transactions: List[Dict], refund_idx: int, taken) -> O
     return found
 
 
+# Purchases of fractional units are worth units × price, rounded per fund: the
+# rows of one payment can add up to a few cents more or less than it (210.04
+# for 210.00). Up to this much, and 1 % of the payment, is that rounding.
+PURCHASE_ROUNDING_EUROS = 1.00
+PURCHASE_ROUNDING_SHARE = 0.01
+
+
+def _rounding_only(total: float, payment: float) -> bool:
+    gap = abs(total - payment)
+    return gap <= PURCHASE_ROUNDING_EUROS and gap <= abs(payment) * PURCHASE_ROUNDING_SHARE
+
+
+def _purchase_groups(system_transactions: List[Dict], taken: set) -> Dict[tuple, List[Dict]]:
+    """App rows of purchases (or sales) made the same day in the same
+    investment account, two or more: together, one payment at the bank."""
+    groups: Dict[tuple, List[Dict]] = {}
+    for sys_tx in system_transactions:
+        if sys_tx['id'] in taken or not sys_tx.get('investment_account_id'):
+            continue
+        key = (sys_tx['investment_account_id'], sys_tx.get('trade_type'), _system_date(sys_tx))
+        groups.setdefault(key, []).append(sys_tx)
+    return {k: rows for k, rows in groups.items() if len(rows) >= 2}
+
+
 def match_transactions(csv_transactions: List[Dict], system_transactions: List[Dict]) -> Dict:
     """
     Pair the bank's lines with the app's rows.
@@ -536,6 +563,10 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
       whole statement, so one line never takes another's partner.
     - Then one bank line against all the rows of a group (`group_key`), such
       as the interest and capital of one loan payment.
+    - Then one bank line against the purchases made the same day in one
+      investment account (`investment_account_id`, set for trade rows), whose
+      total differs from it by rounding only: one payment into a life
+      insurance spread over several funds.
     - Then one app row against two or three bank lines of the same shop that
       add up to it (two tickets of one flight entered as one expense).
 
@@ -601,6 +632,37 @@ def match_transactions(csv_transactions: List[Dict], system_transactions: List[D
                 })
                 matched_system_ids.add(sys_tx['id'])
             matched_csv_indices.add(csv_idx)
+
+    # One payment for several purchases: the monthly payment into a life
+    # insurance (one "PRLV SURAVENIR −210" at the bank) is spread over several
+    # funds, each entered as its own purchase paid from this account.
+    for csv_idx, csv_tx in enumerate(csv_transactions):
+        if csv_idx in matched_csv_indices:
+            continue
+        best_rows, best_days = None, DATE_TOLERANCE_DAYS + 1
+        for rows in _purchase_groups(system_transactions, matched_system_ids).values():
+            total = sum(r['amount'] for r in rows)
+            if (total > 0) != (csv_tx['amount'] > 0) or not _rounding_only(total, csv_tx['amount']):
+                continue
+            days = _days_apart(csv_tx['date'], _system_date(rows[0]))
+            if days is not None and days < best_days:
+                best_rows, best_days = rows, days
+        if not best_rows:
+            continue
+        for sys_tx in best_rows:
+            matched.append({
+                'csv_index': csv_idx,
+                'system_id': sys_tx['id'],
+                'date_mismatch': best_days > 0,
+                'csv_date': csv_tx['date'],
+                'system_date': _system_date(sys_tx),
+                'days_difference': best_days,
+                'purchases': len(best_rows),
+                'purchases_account': sys_tx.get('investment_account_name'),
+                'purchases_total': round(sum(r['amount'] for r in best_rows), 2),
+            })
+            matched_system_ids.add(sys_tx['id'])
+        matched_csv_indices.add(csv_idx)
 
     # Shares of a new listing (IPO): the subscription and the later refund of
     # what was not allotted are, together, one purchase in the app (the trade's
@@ -986,7 +1048,7 @@ def _read_upload(raw: bytes, filename: str, account: Dict, profile_id: Optional[
 
     if not (filename or '').lower().endswith('.csv'):
         raise HTTPException(status_code=400,
-                            detail="Choose your bank's CSV file, or Trade Republic's PDF statement")
+                            detail="Choose your bank's CSV file, or the PDF statement of Trade Republic or Caisse d'Épargne")
     file_content = _decode_csv(raw)
     if len(file_content.strip().split('\n')) < 2:
         raise HTTPException(status_code=400, detail="CSV file appears to be empty")
@@ -1016,6 +1078,172 @@ def _next_day(day: str) -> str:
     return (datetime.strptime(day, '%Y-%m-%d') + timedelta(days=1)).date().isoformat()
 
 
+def _resolve_period(account_id: int, statement: Optional[Dict], lines: List[Dict],
+                    start_date: Optional[str], end_date: Optional[str]) -> tuple:
+    """The days to compare. Without dates: from the day after the last check
+    that agreed (else the statement's first day) to the statement's last day.
+    Never outside the statement: before its first day the app's lines have
+    nothing to be compared with, and past its last day every new line would
+    look missing from the bank."""
+    dates = sorted(t['date'] for t in lines)
+    first_day = (statement or {}).get('period_start') or (dates[0] if dates else None)
+    last_day = (statement or {}).get('period_end') or (dates[-1] if dates else None)
+    if not start_date:
+        check = db.latest_matching_validation(account_id)
+        start_date = _next_day(check['validation_date']) if check else first_day
+    if first_day and start_date and start_date < first_day:
+        start_date = first_day
+    if not end_date or (last_day and end_date > last_day):
+        end_date = last_day
+    if not start_date or not end_date:
+        raise HTTPException(status_code=400, detail="No dated lines in this statement")
+    if start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Nothing to compare: the statement ends on {end_date}, "
+                   f"before the start date {start_date}.")
+    return start_date, end_date
+
+
+# ── A statement that covers several accounts (Caisse d'Épargne) ──────────────
+# The bank names each account by its number. Which app account it is, is
+# remembered once chosen (preference STATEMENT_ACCOUNTS_KEY: number → account
+# id); before that, it is guessed from the bank's name for it.
+STATEMENT_ACCOUNTS_KEY = 'statement_accounts'
+
+# The bank's name for a kind of account, and the words an app account of that
+# kind has in its name.
+_ACCOUNT_KINDS = [
+    (r'\bLIV(RET)?\.?\s*A\b', ('livret a', 'liv a')),
+    (r'\bL\.?\s*E\.?\s*L\b', ('lel', 'epargne logement')),
+    (r'\bP\.?\s*E\.?\s*L\b', ('pel', 'plan epargne logement')),
+    (r'\bL\.?\s*D\.?\s*D\.?\s*S?\b', ('ldd', 'ldds')),
+    (r'\bL\.?\s*E\.?\s*P\b', ('lep',)),
+    (r'\bPEA\b', ('pea',)),
+]
+
+
+def _plain(text: Optional[str]) -> str:
+    import unicodedata
+    text = unicodedata.normalize('NFKD', text or '')
+    text = ''.join(c for c in text if not unicodedata.combining(c)).lower()
+    return ' '.join(re.findall(r'[a-z0-9]+', text))
+
+
+def _saved_statement_accounts() -> Dict[str, int]:
+    try:
+        saved = json.loads(db.get_preference(STATEMENT_ACCOUNTS_KEY, '') or '{}')
+        return {str(k): int(v) for k, v in saved.items() if v}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _save_statement_account(number: str, account_id: Optional[int]) -> None:
+    saved = _saved_statement_accounts()
+    # One app account per bank account: a new choice replaces an older one.
+    saved = {n: a for n, a in saved.items() if n != number and a != account_id}
+    if account_id:
+        saved[number] = account_id
+    db.set_preference(STATEMENT_ACCOUNTS_KEY, json.dumps(saved))
+
+
+def _guess_account(label: str, account: Dict, accounts: List[Dict]) -> Optional[Dict]:
+    """The app account the bank's name stands for ("LIV.A EN CPTE" → "Livret
+    A"), among the accounts of the same person at the same bank; only when
+    exactly one fits."""
+    words = next((w for pattern, w in _ACCOUNT_KINDS if re.search(pattern, label.upper())), None)
+    if not words:
+        return None
+    pool = [a for a in accounts
+            if a.get('owner_id') == account.get('owner_id') and a.get('account_type') != 'investment']
+    same_bank = [a for a in pool if account.get('bank_id') and a.get('bank_id') == account.get('bank_id')]
+    pool = same_bank or pool
+    fits = [a for a in pool
+            if any(re.search(rf'\b{re.escape(w)}\b', _plain(a.get('name'))) for w in words)]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _statement_accounts(account: Dict, statement: Optional[Dict]) -> List[Dict[str, Any]]:
+    """Each account of the statement, with the app account it is (saved,
+    guessed, or the account being compared for the lines taken from it)."""
+    if not statement or not statement.get('accounts'):
+        return []
+    saved = _saved_statement_accounts()
+    accounts = db.get_accounts()
+    by_id = {a['id']: a for a in accounts}
+    out = []
+    for entry in statement['accounts']:
+        number = entry['number']
+        app = by_id.get(saved.get(number))
+        how = 'saved' if app else None
+        if not app and number == statement.get('account_number'):
+            app, how = account, 'compared'
+        if not app:
+            app = _guess_account(entry['label'], account, accounts)
+            how = 'guessed' if app else None
+        out.append({**entry, 'app_account_id': app['id'] if app else None,
+                    'app_account_name': app['name'] if app else None, 'how': how})
+    return out
+
+
+def _lines_for_account(account: Dict, statement: Optional[Dict], lines: List[Dict]) -> List[Dict]:
+    """The lines of the account being compared, in a statement that covers
+    several: the section of the bank account saved for it or recognised by its
+    name ("LIV.A" for "Livret A"), else the first section that is no other app
+    account. None when the account did not move that month. Sets the statement's own
+    `account_number`, balances and `sections` (without their lines)."""
+    if not statement or not statement.get('sections'):
+        return lines
+    sections = statement['sections']
+    saved = _saved_statement_accounts()
+    accounts = db.get_accounts()
+
+    def owner_of(number: str, label: str) -> Optional[int]:
+        if number in saved:
+            return saved[number]
+        guessed = _guess_account(label or '', account, accounts)
+        return guessed['id'] if guessed else None
+
+    # The bank account that is this one, saved or recognised by its name.
+    mine = next((e['number'] for e in statement.get('accounts', [])
+                 if owner_of(e['number'], e['label']) == account['id']), None)
+    mine = mine or next((s['number'] for s in sections
+                         if owner_of(s['number'], s.get('label')) == account['id']), None)
+    if mine:
+        chosen = next((s for s in sections if s['number'] == mine), None)
+    else:
+        # Else the first account of the statement that is no other one.
+        chosen = next((s for s in sections if owner_of(s['number'], s.get('label')) is None), None)
+    statement['sections'] = [{k: v for k, v in s.items() if k != 'lines'} for s in sections]
+    if chosen is None:
+        # The account did not move this month: no lines, its balance is in the summary.
+        statement.update(account_number=mine, opening_balance=None, closing_balance=None)
+        return []
+    statement.update(account_number=chosen['number'], opening_balance=chosen['opening_balance'],
+                     closing_balance=chosen['closing_balance'])
+    return chosen['lines']
+
+
+def accounts_check(account: Dict, statement: Optional[Dict]) -> List[Dict[str, Any]]:
+    """The statement's summary (each account's balance on its last day)
+    against the app's balance of the account it is, on that day."""
+    out = []
+    for entry in _statement_accounts(account, statement):
+        app_balance = (db.ledger_balance_on(entry['app_account_id'], entry['date'])
+                       if entry['app_account_id'] and entry.get('date') else None)
+        difference = None if app_balance is None else round(app_balance - entry['balance'], 2)
+        check = (db.latest_matching_validation(entry['app_account_id'])
+                 if entry['app_account_id'] else None)
+        out.append({
+            **entry,
+            'app_balance': app_balance,
+            'difference': difference,
+            'agrees': difference is not None and abs(difference) < AMOUNT_TOLERANCE,
+            'checked_on': check['validation_date'] if check else None,
+        })
+    return out
+
+
 @router.get("/last-check/{account_id}")
 def last_check(account_id: int, current_user: User = Depends(get_current_user)):
     """The last day the account was found right (a bank statement or a check by
@@ -1043,8 +1271,8 @@ def upload_csv(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Read a bank statement (CSV, or Trade Republic's PDF) and compare it with
-    the account's lines over a period.
+    Read a bank statement (CSV, or the PDF of Trade Republic or Caisse
+    d'Épargne) and compare it with the account's lines over a period.
     """
     account = db.get_account(account_id)
     if not account:
@@ -1053,28 +1281,9 @@ def upload_csv(
     all_transactions, parse_errors, statement = _read_upload(
         file.file.read(), file.filename, account, profile_id)
 
-    dates = sorted(t['date'] for t in all_transactions)
-    if not start_date:
-        check = db.latest_matching_validation(account_id)
-        start_date = (_next_day(check['validation_date']) if check
-                      else (statement or {}).get('period_start') or (dates[0] if dates else None))
-    first_day = (statement or {}).get('period_start') or (dates[0] if dates else None)
-    if first_day and start_date < first_day:
-        # Before the statement's first day the app's lines have nothing to be
-        # compared with; the balance on the day before is still checked.
-        start_date = first_day
-    last_day = (statement or {}).get('period_end') or (dates[-1] if dates else None)
-    if not end_date or (last_day and end_date > last_day):
-        # Past the statement's last day, every new line would look missing
-        # from the bank.
-        end_date = last_day
-    if not start_date or not end_date:
-        raise HTTPException(status_code=400, detail="No dated lines in this statement")
-    if start_date > end_date:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Nothing to compare: the statement ends on {end_date}, "
-                   f"before the start date {start_date}.")
+    all_transactions = _lines_for_account(account, statement, all_transactions)
+    start_date, end_date = _resolve_period(account_id, statement, all_transactions,
+                                           start_date, end_date)
 
     csv_transactions = [tx for tx in all_transactions if start_date <= tx['date'] <= end_date]
 
@@ -1112,8 +1321,14 @@ def upload_csv(
         })
 
     groups = db.get_linked_row_groups()
+    trades = db.trades_of_rows([t['id'] for t in system_transactions if t.get('trade_id')])
     for system_tx in system_transactions:
         system_tx['group_key'] = groups.get(system_tx['id'])
+        trade = trades.get(system_tx['id'])
+        if trade and not system_tx.get('is_incoming_transfer'):
+            system_tx['investment_account_id'] = trade['investment_account_id']
+            system_tx['investment_account_name'] = trade['investment_account_name']
+            system_tx['trade_type'] = trade['trade_type']
     match_result = match_transactions(csv_transactions, system_transactions)
     hints = explain_unmatched(csv_transactions, system_transactions, match_result)
     shares = shares_check(account_id, csv_transactions)
@@ -1122,6 +1337,7 @@ def upload_csv(
                else balance_check(account_id, csv_transactions, start_date, end_date))
 
     csv_ending_balance = balance['statement'] if balance else None
+    summary_accounts = accounts_check(account, statement)
 
     by_id = {t['id']: t for t in system_transactions}
     match_details = []
@@ -1140,6 +1356,9 @@ def upload_csv(
             'date_mismatch': m['date_mismatch'],
             'days_difference': m['days_difference'],
             'combined': m.get('combined', False),
+            'purchases': m.get('purchases'),
+            'purchases_account': m.get('purchases_account'),
+            'purchases_total': m.get('purchases_total'),
         })
 
     return {
@@ -1157,6 +1376,7 @@ def upload_csv(
         },
         'balance_check': balance,
         'shares_check': shares,
+        'accounts_check': summary_accounts,
         'csv_ending_balance': csv_ending_balance,
         'parse_errors': parse_errors,
         'summary': {
@@ -1170,6 +1390,53 @@ def upload_csv(
             'parse_errors': len(parse_errors)
         }
     }
+
+
+@router.post("/preview")
+def preview_statement(
+    account_id: int,
+    file: UploadFile = File(...),
+    profile_id: Optional[int] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """What a statement covers, read as soon as the file is chosen: the bank,
+    its first and last day, and the days the comparison will take."""
+    account = db.get_account(account_id)
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+    lines, parse_errors, statement = _read_upload(file.file.read(), file.filename, account, profile_id)
+    lines = _lines_for_account(account, statement, lines)
+    dates = sorted(t['date'] for t in lines)
+    start, end = _resolve_period(account_id, statement, lines, None, None)
+    check = db.latest_matching_validation(account_id)
+    return {
+        'bank': (statement or {}).get('bank'),
+        'first_day': (statement or {}).get('period_start') or (dates[0] if dates else None),
+        'last_day': (statement or {}).get('period_end') or (dates[-1] if dates else None),
+        'lines': len(lines),
+        'start': start,
+        'end': end,
+        'last_check': check['validation_date'] if check else None,
+        'other_accounts': len((statement or {}).get('accounts') or []),
+    }
+
+
+class StatementAccountIn(BaseModel):
+    number: str
+    # None: forget the choice.
+    account_id: Optional[int] = None
+
+
+@router.post("/statement-accounts")
+def save_statement_account(data: StatementAccountIn,
+                           current_user: User = Depends(get_current_user)):
+    """Remember which app account a bank account number is."""
+    if not re.fullmatch(r'\d{5,34}', data.number):
+        raise HTTPException(status_code=400, detail="Not an account number")
+    if data.account_id is not None and not db.get_account(data.account_id):
+        raise HTTPException(status_code=404, detail="Account not found")
+    _save_statement_account(data.number, data.account_id)
+    return {'number': data.number, 'account_id': data.account_id}
 
 
 class TradeCostIn(BaseModel):
@@ -1254,7 +1521,9 @@ def complete_reconciliation(
     system_balance = db.ledger_balance_on(data.account_id, data.validation_date)
     if system_balance is None or account.get('account_type') == 'investment':
         system_balance = account['balance']
-    notes = f"Bank statement: {data.matched_count} matched, {data.added_count} added, {data.flagged_count} flagged"
+    notes = ("Bank statement: balance in the summary of all accounts" if data.from_summary
+             else f"Bank statement: {data.matched_count} matched, {data.added_count} added, "
+                  f"{data.flagged_count} flagged")
 
     validation_data = {
         'account_id': data.account_id,

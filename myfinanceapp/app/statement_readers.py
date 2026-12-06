@@ -1,5 +1,6 @@
 """
-Bank statements that are not CSV files.
+Bank statements that are not CSV files: Trade Republic's and Caisse
+d'Épargne's PDF statements.
 
 Trade Republic gives its account statement ("Relevé de compte") only as a PDF.
 Its text comes out of the PDF in pieces with their position on the page, so a
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import io
 import re
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 MONTHS = {
@@ -281,8 +283,213 @@ def read_trade_republic(pages) -> Dict[str, Any]:
     }
 
 
+# ── Caisse d'Épargne ─────────────────────────────────────────────────────────
+# The monthly "Relevé de comptes" covers every account of the customer:
+# - "SYNTHESE DE VOS COMPTES": each account's name, number and balance on the
+#   statement's day, the sign apart from the amount ("+ 316,03");
+# - "DETAIL DE VOS OPERATIONS": for each account that moved, a section that
+#   opens with "SOLDE CREDITEUR AU 14/10/2026 + 52,86", lists its lines (date
+#   of the operation, value date, description over one or more lines, a signed
+#   amount) and closes with the balance on the statement's day.
+# The lines have no running balance: the reader adds them up from the
+# section's opening balance, and refuses a section whose lines do not reach
+# its closing balance.
+
+_CE_ACCOUNT_NUMBER = re.compile(r'N°.*?(\d{11})\b')
+_CE_DATE = re.compile(r'^\d\d/\d\d/\d{4}$')
+_CE_AMOUNT_PART = re.compile(r'^([+-]|[\d ]*\d,\d{2}|\d{1,3})$')
+# Where the columns start, in points from the left of the page.
+_CE_DATE_MAX_X = 70       # DATE D'OPERATION
+_CE_TEXT_X = (150, 500)   # DETAIL
+_CE_AMOUNT_X = 500        # MONTANT, with its sign
+# A message row this long was cut by the bank and goes on on the next row.
+_CE_FULL_ROW = 54
+
+
+def _is_caisse_epargne(pages) -> bool:
+    first = ' '.join(t for _, _, t in pages[0]).upper() if pages else ''
+    return "CAISSE D'EPARGNE" in first and 'RELEVÉ DE COMPTES' in first.replace('RELEVE', 'RELEVÉ')
+
+
+def _ce_rows(words) -> List[Tuple[float, List[Tuple[float, str]]]]:
+    rows: Dict[float, List[Tuple[float, str]]] = {}
+    for y, x, t in words:
+        rows.setdefault(y, []).append((x, t))
+    return [(y, sorted(rows[y])) for y in sorted(rows)]
+
+
+def _ce_signed(parts: List[str]) -> Optional[float]:
+    """"+", "1 200,00" → 1200.0; None when there is no sign and amount."""
+    if len(parts) < 2 or parts[0] not in '+-':
+        return None
+    try:
+        return float((parts[0] + ''.join(parts[1:])).replace(' ', '').replace(',', '.'))
+    except ValueError:
+        return None
+
+
+def _ce_day(text: str) -> Optional[str]:
+    """The first dd/mm/yyyy in a row, even cut into pieces ("14 / 11 / 20 26")."""
+    m = re.search(r'(\d\d)/(\d\d)/(\d{4})', text.replace(' ', ''))
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+
+def _ce_describe(main: str, more: List[str]) -> Dict[str, Any]:
+    """Kind and payee of a line, from its first line ("VIR SEPA MME X",
+    "PRLV SURAVENIR", "CB SHOP 12/10", "* COTIS …") and the lines below it."""
+    text = re.sub(r'\s+', ' ', main).strip()
+    # The bank cuts a long message at a fixed width, even inside a word
+    # ("… - PATRI" / "MOINE VIE PLUS"): a full row continues on the next one.
+    notes: List[str] = []
+    for m in more:
+        if m.startswith('-Réf'):
+            continue
+        if notes and len(notes[-1]) >= _CE_FULL_ROW and not m.startswith('-'):
+            notes[-1] += m
+        else:
+            notes.append(m)
+    origin = next((m.split(':', 1)[1].strip() for m in more if m.startswith('-Provenance')), None)
+    out = {'kind': 'other', 'suggested_recipient': text,
+           'description': ' · '.join([text] + [m for m in notes if not m.startswith('-')])}
+    if text.startswith('*'):
+        out.update(kind='bank_fee', suggested_recipient="Caisse d'Epargne")
+    elif m := re.match(r'^VIR(?:EMENT)?\s+(?:SEPA|INST|INSTANTANE|PERMANENT)?\s*(?:RECU|EMIS)?\s*(.*)$', text):
+        name = origin or re.sub(r'^(MME OU MR|MR OU MME|MME|MR|M)\s+', '', m.group(1)).strip()
+        out.update(kind='transfer', suggested_recipient=name or text)
+    elif m := re.match(r'^PRLV\s+(?:SEPA\s+)?(.+)$', text):
+        out.update(kind='direct_debit', suggested_recipient=m.group(1).strip())
+    elif m := re.match(r'^(?:CB|PAIEMENT CB|CARTE)\s+(.+?)(?:\s+FACT\s+\d+|\s+\d\d/\d\d)?$', text):
+        out.update(kind='card', suggested_recipient=m.group(1).strip())
+    elif re.match(r'^(RETRAIT|RET DAB)', text):
+        out.update(kind='cash_withdrawal', suggested_recipient='Cash')
+    elif re.match(r'^(INTERETS|INTERET)', text):
+        out.update(kind='interest', suggested_recipient="Caisse d'Epargne")
+    return out
+
+
+def read_caisse_epargne(pages) -> Dict[str, Any]:
+    statement_day = None
+    accounts: List[Dict[str, Any]] = []
+    sections: List[Dict[str, Any]] = []
+    number, label = None, None       # the account whose detail follows
+    section, line = None, None
+
+    for words in pages:
+        for _, row in _ce_rows(words):
+            text = ' '.join(t for _, t in row)
+            if statement_day is None and text.startswith('Votre relevé de comptes'):
+                statement_day = _ce_day(text)
+                continue
+            # Summary: "LIV.A EN CPTE N° 12135 00300 00578978347 Solde au 14/11/2026 + 0,00"
+            if 'Solde au' in text and _CE_ACCOUNT_NUMBER.search(text):
+                parts = [t for x, t in row if x > _CE_AMOUNT_X and _CE_AMOUNT_PART.match(t)]
+                balance = _ce_signed(parts)
+                if balance is not None:
+                    accounts.append({
+                        'number': _CE_ACCOUNT_NUMBER.search(text).group(1),
+                        'label': re.sub(r'\s+', ' ', text.split('N°')[0]).strip(),
+                        'date': _ce_day(text.split('Solde au')[1]),
+                        'balance': balance,
+                    })
+                continue
+            # A section's heading: "COMPTE DE DEPOT - N° 04199849618"
+            found = _CE_ACCOUNT_NUMBER.search(text)
+            if found and row[-1][0] < _CE_AMOUNT_X:
+                number = found.group(1)
+                label = re.sub(r'\s+', ' ', re.split(r'-?\s*N°', text)[0]).strip()
+                line = None
+                continue
+            # "SOLDE CREDITEUR AU 14/10/2026 + 52,86": opens, then closes, a section.
+            if re.match(r'^SOLDE (CREDITEUR|DEBITEUR) AU', text):
+                balance = _ce_signed([t for x, t in row if x > _CE_AMOUNT_X and _CE_AMOUNT_PART.match(t)])
+                if balance is None:
+                    raise StatementError(f"A balance could not be read: \"{text[:60]}\"")
+                if section is None:
+                    section = {'number': number, 'label': label, 'opening_date': _ce_day(text),
+                               'opening_balance': balance, 'lines': []}
+                else:
+                    section.update(closing_date=_ce_day(text), closing_balance=balance)
+                    sections.append(section)
+                    section = None
+                line = None
+                continue
+            if section is None:
+                continue
+            first_x, first = row[0]
+            amount = _ce_signed([t for x, t in row if x > _CE_AMOUNT_X and _CE_AMOUNT_PART.match(t)])
+            if first_x < _CE_DATE_MAX_X and _CE_DATE.match(first) and amount is not None:
+                value = next((t for x, t in row[1:] if x < _CE_TEXT_X[0] and _CE_DATE.match(t)), first)
+                line = {'date': _ce_day(first), 'value_date': _ce_day(value), 'amount': amount,
+                        'main': ' '.join(t for x, t in row if _CE_TEXT_X[0] <= x < _CE_TEXT_X[1]),
+                        'more': []}
+                section['lines'].append(line)
+            elif (line is not None and _CE_TEXT_X[0] <= first_x < _CE_TEXT_X[1]
+                  and row[-1][0] < _CE_AMOUNT_X):
+                if text.startswith(('DETAIL DES OPERATIONS', 'FRAIS BANCAIRES')):
+                    line = None
+                else:
+                    line['more'].append(text)
+            # Anything else (the page's footer, at the left) is not part of a
+            # line; it can sit between two rows of one line's description.
+
+    if section is not None:
+        raise StatementError(
+            f"The detail of account {section['number']} has no closing balance: "
+            "the file could not be read reliably")
+    if not accounts and not sections:
+        raise StatementError("No account was found in this Caisse d'Épargne statement")
+
+    for sec in sections:
+        running = sec['opening_balance']
+        out_lines = []
+        for raw in sec['lines']:
+            running = round(running + raw['amount'], 2)
+            out_lines.append({
+                'date': raw['date'],
+                'original_date': raw['date'],
+                'value_date': raw['value_date'],
+                'type': '',
+                'amount': raw['amount'],
+                # Not printed by the bank: added up from the opening balance,
+                # and checked against the closing one below.
+                'balance': running,
+                'isin': None, 'quantity': None, 'security': None,
+                **_ce_describe(raw['main'], raw['more']),
+            })
+        if abs(running - sec['closing_balance']) > 0.005:
+            raise StatementError(
+                f"The lines of account {sec['number']} do not add up to its closing balance "
+                f"({sec['closing_balance']:.2f} €): the file could not be read reliably")
+        sec['lines'] = out_lines
+
+    end = statement_day or (sections[0]['closing_date'] if sections else accounts[0]['date'])
+    if sections and sections[0]['opening_date']:
+        start = (datetime.strptime(sections[0]['opening_date'], '%Y-%m-%d')
+                 + timedelta(days=1)).date().isoformat()
+    else:
+        start = min((l['date'] for s in sections for l in s['lines']), default=end)
+    main = sections[0] if sections else None
+    return {
+        'bank': "Caisse d'Épargne",
+        'period_start': start,
+        'period_end': end,
+        'opening_balance': main['opening_balance'] if main else None,
+        'closing_balance': main['closing_balance'] if main else None,
+        'account_number': main['number'] if main else None,
+        'sections': sections,
+        'accounts': accounts,
+        'lines': main['lines'] if main else [],
+    }
+
+
 def read_statement(raw: bytes) -> Dict[str, Any]:
-    """Read a PDF statement. Raises StatementError for anything it cannot read."""
+    """Read a PDF statement. Raises StatementError for anything it cannot read.
+
+    Every reader returns bank, period_start, period_end, opening_balance,
+    closing_balance and lines. Caisse d'Épargne's also returns `sections` (the
+    lines of each account that moved) and `accounts` (each account's balance on
+    the statement's day, from its summary).
+    """
     if not is_pdf(raw):
         raise StatementError("This is not a PDF file")
     pages = _pages(raw)
@@ -290,9 +497,11 @@ def read_statement(raw: bytes) -> Dict[str, Any]:
         raise StatementError("The PDF has no pages")
     if _is_trade_republic(pages):
         return read_trade_republic(pages)
+    if _is_caisse_epargne(pages):
+        return read_caisse_epargne(pages)
     raise StatementError(
-        "Only Trade Republic's account statement can be read from a PDF. "
-        "For other banks, download the CSV file.")
+        "Only the statements of Trade Republic and Caisse d'Épargne can be read "
+        "from a PDF. For other banks, download the CSV file.")
 
 
 def lines_balance_on(lines: List[Dict[str, Any]], day: str) -> Optional[float]:

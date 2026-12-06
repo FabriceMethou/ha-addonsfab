@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { AccountOptions } from "../components/AccountOptions";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -29,6 +29,7 @@ import {
   DialogFooter,
   Select,
   SelectContent,
+  SelectItem,
   SelectTrigger,
   SelectValue,
   Table,
@@ -153,6 +154,37 @@ interface MatchDetail {
   system_destinataire: string | null;
   date_mismatch: boolean;
   days_difference: number;
+  // One bank payment for several purchases in an investment account.
+  purchases?: number | null;
+  purchases_account?: string | null;
+  purchases_total?: number | null;
+}
+
+/** An account of the statement's summary (Caisse d'Épargne lists them all). */
+interface StatementAccount {
+  number: string;
+  label: string;
+  date: string;
+  balance: number;
+  app_account_id: number | null;
+  app_account_name: string | null;
+  how: 'saved' | 'guessed' | 'compared' | null;
+  app_balance: number | null;
+  difference: number | null;
+  agrees: boolean;
+  checked_on: string | null;
+}
+
+/** What the chosen file covers, before comparing. */
+interface StatementPreview {
+  bank: string | null;
+  first_day: string | null;
+  last_day: string | null;
+  lines: number;
+  start: string;
+  end: string;
+  last_check: string | null;
+  other_accounts: number;
 }
 
 interface ReconciliationData {
@@ -163,11 +195,12 @@ interface ReconciliationData {
   missing_from_system: number[];
   not_in_csv: number[];
   csv_ending_balance: number | null;
-  statement?: { bank: string; period_start: string; period_end: string } | null;
+  statement?: { bank: string; period_start: string; period_end: string; account_number?: string | null } | null;
   period?: { start: string; end: string };
   hints?: { bank: Record<string, BankHint>; app: Record<string, AppHint> };
   balance_check?: BalanceCheck | null;
   shares_check?: SharesLine[];
+  accounts_check?: StatementAccount[];
   parse_errors: string[];
   summary: {
     total_csv: number;
@@ -198,9 +231,11 @@ export default function ReconcilePage() {
 
   // Setup state
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  // Both empty (the usual): read from the file. From the day after the last
+  // check that agreed, or the statement's first day, to its last day.
   const [startDate, setStartDate] = useState('');
-  // Empty: the statement's last day.
   const [endDate, setEndDate] = useState('');
+  const [showDates, setShowDates] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   // Column mapping: only surfaces when a file's layout isn't recognised.
@@ -249,19 +284,23 @@ export default function ReconcilePage() {
     return formatCurrencyUtil(amount, currency);
   };
 
-  // The last day this account was found right: the next import starts the
-  // day after it.
-  const { data: lastCheck } = useQuery({
-    queryKey: ['reconcile-last-check', selectedAccountId],
+  // What the file covers, read as soon as it is chosen: the dates to compare
+  // come from it. A CSV whose layout is new has nothing to show yet.
+  const { data: preview, isFetching: previewLoading } = useQuery({
+    queryKey: [
+      'reconcile-preview',
+      selectedAccountId,
+      selectedFile?.name,
+      selectedFile?.size,
+      selectedFile?.lastModified,
+    ],
     queryFn: async () => {
-      const response = await reconciliationAPI.lastCheck(parseInt(selectedAccountId));
-      return response.data as { date: string | null; balance: number | null; next_start: string | null };
+      const response = await reconciliationAPI.preview(parseInt(selectedAccountId), selectedFile!);
+      return response.data as StatementPreview;
     },
-    enabled: !!selectedAccountId,
+    enabled: !!selectedAccountId && !!selectedFile,
+    retry: false,
   });
-  useEffect(() => {
-    setStartDate(lastCheck?.next_start || '');
-  }, [lastCheck]);
 
   const { openAdd, openEdit } = useTransactionDialog();
 
@@ -273,7 +312,7 @@ export default function ReconcilePage() {
       setInspection(data);
       if (data.matched_profile) {
         // Layout already known — nothing to ask, go straight to comparing.
-        uploadMutation.mutate();
+        uploadMutation.mutate(undefined);
       } else {
         setMappingOpen(true);
       }
@@ -290,7 +329,7 @@ export default function ReconcilePage() {
     onSuccess: () => {
       setMappingOpen(false);
       toast.success('Layout saved — future imports from this bank skip this step');
-      uploadMutation.mutate();
+      uploadMutation.mutate(undefined);
     },
     onError: (error: any) => {
       const detail = error.response?.data?.detail || error.message;
@@ -300,14 +339,15 @@ export default function ReconcilePage() {
 
   // Upload mutation
   const uploadMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedFile || !selectedAccountId) {
+    // Another account of the same statement, chosen from its summary.
+    mutationFn: (otherAccountId?: number) => {
+      if (!selectedFile || !(otherAccountId || selectedAccountId)) {
         throw new Error('Missing file or account');
       }
       return reconciliationAPI.upload(
-        parseInt(selectedAccountId),
-        startDate,
-        endDate,
+        otherAccountId || parseInt(selectedAccountId),
+        otherAccountId ? '' : startDate,
+        otherAccountId ? '' : endDate,
         selectedFile
       );
     },
@@ -372,6 +412,11 @@ export default function ReconcilePage() {
     },
     onSuccess: (response) => {
       setCompleteDialog(false);
+      // Next time, this statement's account is known to be this one.
+      const number = reconciliationData?.statement?.account_number;
+      if (number && selectedAccountId) {
+        reconciliationAPI.saveStatementAccount(number, parseInt(selectedAccountId)).catch(() => {});
+      }
       toast.success(
         response.data?.is_match
           ? 'Checked: the next import starts the day after this statement.'
@@ -381,7 +426,7 @@ export default function ReconcilePage() {
       setReconciliationData(null);
       setSelectedFile(null);
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
-      queryClient.invalidateQueries({ queryKey: ['reconcile-last-check'] });
+      queryClient.invalidateQueries({ queryKey: ['reconcile-preview'] });
     },
     onError: (error: any) => {
       toast.error(`Failed to complete: ${error.response?.data?.detail || error.message}`);
@@ -394,7 +439,7 @@ export default function ReconcilePage() {
     if (file) {
       const name = file.name.toLowerCase();
       if (!name.endsWith('.csv') && !name.endsWith('.pdf')) {
-        toast.error("Choose your bank's CSV file, or Trade Republic's PDF statement");
+        toast.error("Choose your bank's CSV file, or the PDF statement of Trade Republic or Caisse d'Épargne");
         return;
       }
       setSelectedFile(file);
@@ -499,14 +544,55 @@ export default function ReconcilePage() {
     },
   });
 
+  // Another account of the statement: which app account it is, remembered.
+  const statementAccountMutation = useMutation({
+    mutationFn: ({ number, accountId }: { number: string; accountId: number | null }) =>
+      reconciliationAPI.saveStatementAccount(number, accountId),
+    onSuccess: () => compare(),
+    onError: (error: any) => {
+      toast.error(`Could not save: ${error.response?.data?.detail || error.message}`);
+    },
+  });
+
+  // Another account whose balance agrees on the statement's day: checked.
+  const summaryCheckMutation = useMutation({
+    mutationFn: (entry: StatementAccount) =>
+      reconciliationAPI.complete({
+        account_id: entry.app_account_id!,
+        validation_date: entry.date,
+        actual_balance: entry.balance,
+        from_summary: true,
+      }),
+    onSuccess: (_, entry) => {
+      toast.success(`${entry.app_account_name}: checked on ${formatDay(entry.date)}`);
+      queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      compare();
+    },
+    onError: (error: any) => {
+      toast.error(`Could not save: ${error.response?.data?.detail || error.message}`);
+    },
+  });
+
+  // Compare another account of the statement, with the same file.
+  const compareOther = (accountId: number) => {
+    setSelectedAccountId(String(accountId));
+    setStartDate('');
+    setEndDate('');
+    uploadMutation.mutate(accountId);
+  };
+
   const isPdf = (file: File | null) => !!file && file.name.toLowerCase().endsWith('.pdf');
 
   // A PDF is read as it is; a CSV first shows its columns when its layout is new.
   const compare = () => {
     if (!selectedFile) return;
-    if (isPdf(selectedFile)) uploadMutation.mutate();
+    if (isPdf(selectedFile)) uploadMutation.mutate(undefined);
     else inspectMutation.mutate(selectedFile);
   };
+
+  // One bank payment found as several purchases (a life insurance's funds).
+  const purchasesNote = (detail: MatchDetail) =>
+    `One payment for ${detail.purchases} purchases in ${detail.purchases_account || 'an investment account'}, ${formatCurrency(detail.purchases_total || 0)} together`;
 
   const bankHint = (idx: number) => reconciliationData?.hints?.bank[String(idx)];
   const appHint = (id: number) => reconciliationData?.hints?.app[String(id)];
@@ -629,7 +715,7 @@ export default function ReconcilePage() {
           Setup
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Account Selection */}
           <div className="space-y-2">
             <Label htmlFor="account">Account</Label>
@@ -643,34 +729,6 @@ export default function ReconcilePage() {
             </Select>
           </div>
 
-          {/* Start Date */}
-          <div className="space-y-2">
-            <Label htmlFor="start-date">From</Label>
-            <Input
-              id="start-date"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-            <p className="text-xs text-foreground-muted">
-              {lastCheck?.date
-                ? `The day after the last check that agreed (${formatDay(lastCheck.date)})`
-                : 'Empty: from the first day of the statement'}
-            </p>
-          </div>
-
-          {/* End Date */}
-          <div className="space-y-2">
-            <Label htmlFor="end-date">To</Label>
-            <Input
-              id="end-date"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-            <p className="text-xs text-foreground-muted">Empty: to the last day of the statement</p>
-          </div>
-
           {/* File Upload */}
           <div className="space-y-2">
             <Label htmlFor="csv-file">Statement file</Label>
@@ -682,10 +740,97 @@ export default function ReconcilePage() {
               className="cursor-pointer"
             />
             <p className="text-xs text-foreground-muted">
-              Your bank's CSV file, or the account statement PDF from Trade Republic
+              Your bank's CSV file, or the PDF statement of Trade Republic or Caisse d'Épargne
             </p>
           </div>
         </div>
+
+        {/* The dates come from the file; changing them is the exception. */}
+        {selectedAccountId && selectedFile && (
+          <div className="mt-4 text-sm" data-testid="statement-preview">
+            {previewLoading ? (
+              <span className="text-foreground-muted">Reading the dates of the statement…</span>
+            ) : preview ? (
+              <>
+                <p>
+                  {preview.bank ? `${preview.bank} statement` : 'Statement'}
+                  {preview.first_day && preview.last_day
+                    ? ` from ${formatDay(preview.first_day)} to ${formatDay(preview.last_day)}`
+                    : ''}
+                  {preview.lines > 0
+                    ? `, ${preview.lines} ${preview.lines === 1 ? 'line' : 'lines'} for this account.`
+                    : preview.other_accounts > 0
+                      ? '. No lines for this account this time: its balance is checked from the statement\'s summary.'
+                      : '.'}
+                </p>
+                {!showDates && (
+                  <p className="text-foreground-muted">
+                    {preview.first_day && preview.start > preview.first_day
+                      ? `Compares from ${formatDay(preview.start)}, the day after your last check that agreed, to ${formatDay(preview.end)}.`
+                      : `Compares the whole statement${preview.last_check ? ` (your last check that agreed: ${formatDay(preview.last_check)})` : ''}.`}{' '}
+                    <button
+                      type="button"
+                      className="text-primary underline underline-offset-2"
+                      onClick={() => {
+                        setStartDate(preview.start);
+                        setEndDate(preview.end);
+                        setShowDates(true);
+                      }}
+                    >
+                      Change the dates
+                    </button>
+                  </p>
+                )}
+              </>
+            ) : (
+              !showDates && (
+                <p className="text-foreground-muted">
+                  The dates are read from the file when you compare.{' '}
+                  <button
+                    type="button"
+                    className="text-primary underline underline-offset-2"
+                    onClick={() => setShowDates(true)}
+                  >
+                    Choose the dates
+                  </button>
+                </p>
+              )
+            )}
+          </div>
+        )}
+
+        {showDates && (
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div className="space-y-2">
+              <Label htmlFor="start-date">From</Label>
+              <Input
+                id="start-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="end-date">To</Label>
+              <Input
+                id="end-date"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setStartDate('');
+                setEndDate('');
+                setShowDates(false);
+              }}
+            >
+              Use the dates of the statement
+            </Button>
+          </div>
+        )}
 
         {selectedFile && (
           <div className="mt-4 p-3 bg-surface rounded-lg flex items-center justify-between">
@@ -849,6 +994,114 @@ export default function ReconcilePage() {
             )}
           </Card>
 
+          {/* Every account of the statement (Caisse d'Épargne): its balance on the
+              statement's day, from the summary, against the app's. */}
+          {reconciliationData.accounts_check && reconciliationData.accounts_check.length > 1 && (() => {
+            const entries = reconciliationData.accounts_check;
+            const differ = entries.filter((e) => e.app_account_id && !e.agrees).length;
+            return (
+              <Card className="p-6">
+                <div data-testid="statement-accounts">
+                <h2 className="text-lg font-semibold">
+                  {differ === 0
+                    ? 'All accounts on this statement agree with the app'
+                    : `Accounts on this statement: ${differ} ${differ === 1 ? 'differs' : 'differ'} from the app`}
+                </h2>
+                <p className="text-sm text-foreground-muted mt-1 mb-4">
+                  The balance of each account on {formatDay(entries[0].date)}, from the statement's summary, and the app's that day. Choose the app account once: it is remembered.
+                </p>
+                <div className="space-y-3">
+                  {entries.map((entry) => {
+                    const compared = String(entry.app_account_id) === selectedAccountId;
+                    const checked = !!entry.checked_on && entry.checked_on >= entry.date;
+                    return (
+                      <div
+                        key={entry.number}
+                        className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr_7rem_7rem_1.2fr] gap-3 items-center p-3 bg-surface rounded-lg"
+                      >
+                        <div>
+                          <div className="font-medium">{entry.label}</div>
+                          <div className="text-xs text-foreground-muted">No. …{entry.number.slice(-4)}</div>
+                        </div>
+                        <div>
+                          <Select
+                            value={entry.app_account_id ? String(entry.app_account_id) : 'none'}
+                            onValueChange={(value) =>
+                              statementAccountMutation.mutate({
+                                number: entry.number,
+                                accountId: value === 'none' ? null : parseInt(value),
+                              })
+                            }
+                            disabled={statementAccountMutation.isPending || uploadMutation.isPending}
+                          >
+                            <SelectTrigger aria-label={`App account for ${entry.label}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Not in the app</SelectItem>
+                              <AccountOptions accounts={accountsData} />
+                            </SelectContent>
+                          </Select>
+                          {entry.how === 'guessed' && (
+                            <div className="text-xs text-foreground-muted mt-1">Recognised by its name: change it if it is not this one</div>
+                          )}
+                        </div>
+                        <div className="md:text-right">
+                          <div className="text-xs text-foreground-muted">Statement</div>
+                          <div className="font-medium tabular-nums">{formatCurrency(entry.balance)}</div>
+                        </div>
+                        <div className="md:text-right">
+                          <div className="text-xs text-foreground-muted">In the app</div>
+                          <div className="font-medium tabular-nums">
+                            {entry.app_balance !== null ? formatCurrency(entry.app_balance) : '—'}
+                          </div>
+                        </div>
+                        <div className="md:text-right text-sm">
+                          {!entry.app_account_id ? (
+                            <span className="text-foreground-muted">Not compared</span>
+                          ) : entry.agrees ? (
+                            compared ? (
+                              <span className="text-success">Agrees: this is the account compared above</span>
+                            ) : checked ? (
+                              <span className="text-success">Agrees, checked</span>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => summaryCheckMutation.mutate(entry)}
+                                disabled={summaryCheckMutation.isPending}
+                              >
+                                <Check className="w-4 h-4 mr-1" />
+                                Agrees: mark as checked
+                              </Button>
+                            )
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="text-error">
+                                The app is {formatCurrency(Math.abs(entry.difference || 0))} {(entry.difference || 0) < 0 ? 'below' : 'above'}
+                              </div>
+                              {!compared && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => compareOther(entry.app_account_id!)}
+                                  disabled={uploadMutation.isPending}
+                                >
+                                  Compare its lines
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                </div>
+              </Card>
+            );
+          })()}
+
           {/* Shares check: the statement's buys and sales against the app's trades */}
           {reconciliationData.shares_check && reconciliationData.shares_check.length > 0 && (
             <Card className="p-6">
@@ -950,6 +1203,9 @@ export default function ReconcilePage() {
                                 <div>
                                   <div className="text-xs text-foreground-muted">System Recipient</div>
                                   <div className="text-sm">{detail.system_destinataire || '-'}</div>
+                                  {detail.purchases ? (
+                                    <div className="text-xs text-foreground-muted">{purchasesNote(detail)}</div>
+                                  ) : null}
                                 </div>
                                 {detail.date_mismatch && (
                                   <div className="flex items-center gap-2 text-warning">
@@ -996,6 +1252,9 @@ export default function ReconcilePage() {
                               </TableCell>
                               <TableCell className="truncate" title={detail.system_destinataire || ''}>
                                 {detail.system_destinataire || '-'}
+                                {detail.purchases ? (
+                                  <div className="text-xs text-foreground-muted">{purchasesNote(detail)}</div>
+                                ) : null}
                               </TableCell>
                             </TableRow>
                           ))}

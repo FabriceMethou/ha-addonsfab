@@ -2695,6 +2695,24 @@ class FinanceDatabase:
             """, (cash_account_id,)).fetchall()
         return [dict(r) for r in rows]
 
+    def trades_of_rows(self, row_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+        """For the cash rows of trades among `row_ids`: the trade, its type and
+        date, and the investment account it is in."""
+        if not row_ids:
+            return {}
+        marks = ','.join('?' * len(row_ids))
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute(f"""
+                SELECT it.linked_transaction_id AS row_id, it.id AS trade_id,
+                       it.transaction_type AS trade_type, it.transaction_date AS trade_date,
+                       h.account_id AS investment_account_id, a.name AS investment_account_name
+                  FROM investment_transactions it
+                  JOIN investment_holdings h ON h.id = it.holding_id
+                  JOIN accounts a ON a.id = h.account_id
+                 WHERE it.linked_transaction_id IN ({marks})
+            """, tuple(row_ids)).fetchall()
+        return {r['row_id']: dict(r) for r in rows}
+
     def shares_traded(self, holding_ids: List[int], start: str, end: str) -> Dict[int, Dict[str, float]]:
         """Shares bought (+) and sold (-) per holding between two dates, with the
         number of trades."""

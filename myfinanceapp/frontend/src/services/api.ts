@@ -709,7 +709,7 @@ export const phoneAppAPI = {
 
 // Reconciliation API
 export const reconciliationAPI = {
-  /** Compare a statement (CSV, or Trade Republic's PDF) with an account.
+  /** Compare a statement (CSV, or the PDF of Trade Republic or Caisse d'Épargne) with an account.
    * Empty dates: from the day after the last good check to the statement's end. */
   upload: (
     accountId: number,
@@ -761,8 +761,22 @@ export const reconciliationAPI = {
     account_id: number;
     validation_date: string;
     actual_balance: number;
-    matched_count: number;
-    added_count: number;
-    flagged_count: number;
+    matched_count?: number;
+    added_count?: number;
+    flagged_count?: number;
+    /** Checked from the balance in the statement's summary of all accounts. */
+    from_summary?: boolean;
   }) => api.post("/api/reconciliation/complete", data),
+  /** What a statement covers (bank, first and last day, days compared),
+   * read as soon as the file is chosen. */
+  preview: (accountId: number, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api.post(`/api/reconciliation/preview?account_id=${accountId}`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  /** Remember which app account a bank account number is (null: forget it). */
+  saveStatementAccount: (number: string, accountId: number | null) =>
+    api.post("/api/reconciliation/statement-accounts", { number, account_id: accountId }),
 };

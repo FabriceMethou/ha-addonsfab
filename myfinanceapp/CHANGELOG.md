@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.47.0
+
+**Import bank statement: Caisse d'Épargne's PDF, and the dates come from the file**
+- **Caisse d'Épargne**: choose the monthly statement **PDF** (*RELEVES_….pdf*). Every line is read, with its full message (*JOYEUX ANNIVERSAIRE…*), and the app checks that the lines add up to the statement's balance before showing anything
+- **All your accounts in one go**: the statement lists the balance of every account (current account, Livret A, LEL, PEA cash). The page shows each one next to its balance in the app on the statement's day:
+  - the app recognises *LIV.A* as your **Livret A**, *L.E.L.* as your **LEL** and so on. If it guesses wrong, or can't tell, choose the account once and it is remembered
+  - an account that agrees: **Agrees: mark as checked**, one click
+  - an account that differs: **Compare its lines** compares that account with the same file
+- **One payment for several purchases**: the life insurance's monthly payment (*PRLV SURAVENIR −210*) is one line at the bank, but several fund purchases in the app. They now count as found, as long as they come within a few cents of the payment (the funds' rounding). The match says *One payment for 8 purchases in Patrimoine Vie Plus*
+- **The dates come from the file**: as soon as you choose the file, the page says what it covers (*Caisse d'Épargne statement from 15 Oct to 14 Nov 2026*) and which days it will compare. **Change the dates** is there for the rare times you want a shorter period
+
 ## 2.46.0
 
 **Import bank statement: Trade Republic's PDF, and a comparison you can trust**

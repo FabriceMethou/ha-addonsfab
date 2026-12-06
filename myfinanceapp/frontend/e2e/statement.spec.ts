@@ -46,6 +46,9 @@ test("A Trade Republic statement shows what is missing and opens a savings-plan 
   await signIn(page, "/reconcile");
   await pick(page.locator("body"), "Account", "E2E Checking");
   await page.locator("#csv-file").setInputFiles({ name: "Account.pdf", mimeType: "application/pdf", buffer: statement() });
+  // 2.47.0: the dates come from the file, before comparing.
+  await expect(page.getByTestId("statement-preview")).toContainText("Trade Republic statement from");
+  await expect(page.getByRole("button", { name: "Change the dates" })).toBeVisible();
   await page.getByRole("button", { name: "Upload & Compare" }).click();
 
   await expect(page.getByText(/Trade Republic statement, lines from/)).toBeVisible();
@@ -58,4 +61,48 @@ test("A Trade Republic statement shows what is missing and opens a savings-plan 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/From the statement/)).toBeVisible();
   await expect(dialog.locator('input[value="0.5"]')).toHaveCount(1);
+});
+
+// 2.47.0: a Caisse d'Épargne statement (invented, laid out as the real one):
+// the dates read from the file, the line found in the app, and the summary's
+// other account, not in the app yet.
+const dmy = (d: Date) =>
+  `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+
+function caisseEpargne() {
+  const top = (words: [number, number, string][]) =>
+    words.map(([x, y, t]) => [x, 841 - y, t] as [number, number, string]);
+  const summary = (y: number, label: string, number: string, amount: string) =>
+    [[43, y, label], [241, y, "N°"], [252, y, "12135"], [276, y, "00300"], [301, y, number],
+     [379, y, "Solde au"], [413, y, dmy(daysAgo(2))], [526, y, "+"], [533, y, amount]] as [number, number, string][];
+  const balance = (y: number, day: Date, amount: string) =>
+    [[51, y, "SOLDE"], [81, y, "CREDITEUR"], [130, y, "AU"], [143, y, dmy(day)],
+     [524, y, "+"], [531, y, amount]] as [number, number, string][];
+  return makePdf([top([
+    [43, 285, `Votre relevé de comptes N° 7 au ${dmy(daysAgo(2))}`],
+    [44, 314, "LA CAISSE D'EPARGNE VOUS INFORME"],
+    ...summary(394, "COMPTE DE DEPOT", "11111111111", "4 820,00"),
+    ...summary(412, "LIV.A EN CPTE", "22222222222", "50,00"),
+    [43, 480, "COMPTE DE DEPOT"], [130, 480, "- N°"], [150, 480, "11111111111"],
+    ...balance(495, daysAgo(13), "4 900,00"),
+    [54, 510, dmy(daysAgo(10))], [122, 510, dmy(daysAgo(10))], [184, 510, "CB E2E MARKET"],
+    [517, 510, "-"], [528, 510, "80,00"],
+    ...balance(525, daysAgo(2), "4 820,00"),
+  ])]);
+}
+
+test("A Caisse d'Épargne statement reads its dates and shows every account of its summary", async ({ page }) => {
+  await signIn(page, "/reconcile");
+  await pick(page.locator("body"), "Account", "E2E Checking");
+  await page.locator("#csv-file").setInputFiles({ name: "RELEVES.pdf", mimeType: "application/pdf", buffer: caisseEpargne() });
+
+  await expect(page.getByTestId("statement-preview")).toContainText("Caisse d'Épargne statement from");
+  await expect(page.getByTestId("statement-preview")).toContainText("1 line for this account");
+  await page.getByRole("button", { name: "Upload & Compare" }).click();
+
+  const accounts = page.getByTestId("statement-accounts");
+  await expect(accounts).toBeVisible();
+  await expect(accounts.getByText("LIV.A EN CPTE")).toBeVisible();
+  await expect(accounts.getByText("Not compared")).toBeVisible();
+  await expect(page.getByText("Found in the app")).toBeVisible();
 });
