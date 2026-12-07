@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.12
+
+- Ships MyLife360 app 1.2.5: phones offer it on their next start.
+
 ## 1.2.11
 
 - The family now sees why someone's dot may be late, not only when they
