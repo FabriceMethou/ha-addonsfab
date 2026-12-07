@@ -210,6 +210,19 @@ CREATE TABLE IF NOT EXISTS bubbles (
 );
 """
 
+# Share links (P6): someone outside the family follows one person for a while.
+# Only the token's hash is kept, like session tokens.
+CREATE_SHARE_LINKS = """
+CREATE TABLE IF NOT EXISTS share_links (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id  INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    label      TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+"""
+
 # Meet-ups (study idea P5): someone asks chosen people to meet at a point
 # and time; the server notices who has arrived.
 CREATE_MEETUPS = """
@@ -334,6 +347,7 @@ async def init_db() -> None:
             CREATE_DRIVES,
             CREATE_MEETUPS,
             CREATE_BUBBLES,
+            CREATE_SHARE_LINKS,
             CREATE_TRACCAR_OUTBOX,
             CREATE_ENROLMENT_CODES,
             CREATE_CRASH_EVENTS,

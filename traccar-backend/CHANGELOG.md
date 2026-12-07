@@ -8,6 +8,12 @@
   from the bubble's start, stay hidden while it lasts. Their own phone still
   sees everything. An SOS or a crash ends the bubble at once. Needs
   MyLife360 1.2.6 to start one.
+- Share by link: someone can send a link (1 to 24 hours, at most five at a
+  time) to a person outside the family, a friend picking them up. The page
+  shows their first name and where they are on a map, nothing else, and
+  updates by itself; it ends when the time is up or when they stop it.
+  The link cannot be guessed and the server keeps no copy of it; the page
+  is never cached or indexed. A bubble applies to it too.
 
 ## 1.2.12
 
