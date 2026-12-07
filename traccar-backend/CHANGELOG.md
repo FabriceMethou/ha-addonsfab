@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.14
+
+- Ships MyLife360 app 1.2.6: phones offer it on their next start.
+
 ## 1.2.13
 
 - Bubbles: someone can show their family only the area they are in (about
