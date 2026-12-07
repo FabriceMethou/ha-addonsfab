@@ -14,6 +14,12 @@
   updates by itself; it ends when the time is up or when they stop it.
   The link cannot be guessed and the server keeps no copy of it; the page
   is never cached or indexed. A bubble applies to it too.
+- Speeding now follows the road's own limit, from OpenStreetMap: 70 in a
+  town limited to 50 counts, 200 on an unlimited Autobahn does not (more
+  than 10 km/h or 10 % over, whichever is more). Where the limit is not
+  known, the old rule (over 130 km/h) still applies. The server asks
+  OpenStreetMap's Overpass service about the road while someone drives,
+  with the point only (no name), at most every 30 seconds per car.
 
 ## 1.2.12
 

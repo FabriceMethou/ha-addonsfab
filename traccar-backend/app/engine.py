@@ -8,7 +8,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from app import airports, bubbles
+from app import airports, bubbles, speed_limits
 from app import alerts as alerts_mod
 from app.alerts import SEVERITY_CRITICAL, SEVERITY_INFO, SEVERITY_WARNING, display_name
 from app.broadcast import bus
@@ -390,6 +390,9 @@ async def _flight(pos: dict, state: dict, name: str, device_id: int) -> None:
 
 
 async def _driving(device_id: int, pos: dict, state: dict) -> None:
+    # D1: the road's limit, known for the next fixes (in the background).
+    road = speed_limits.current_limit(device_id, pos["latitude"], pos["longitude"])
+    speed_limits.look_up_soon(device_id, pos["latitude"], pos["longitude"], pos.get("speed_kmh") or 0.0)
     prev_speed = state["last_speed_kmh"]
     prev_time = parse_time(state["last_fix_time"])
     if prev_speed is None or prev_time is None:
@@ -406,8 +409,13 @@ async def _driving(device_id: int, pos: dict, state: dict) -> None:
         "longitude": pos["longitude"],
     }
 
-    limit = settings.speeding_limit_kmh
-    if speed > limit and prev_speed > limit and gap <= SPEEDING_MAX_GAP_S:
+    # D1: the road's own limit when known, else the flat one.
+    if road is not None:
+        over = speed_limits.is_speeding(speed, road) and speed_limits.is_speeding(prev_speed, road)
+    else:
+        limit = settings.speeding_limit_kmh
+        over = speed > limit and prev_speed > limit
+    if over and gap <= SPEEDING_MAX_GAP_S:
         last = await last_driving_event(device_id, "speeding")
         last_time = parse_time(last["event_time"]) if last else None
         if last_time is None or pos["fix_time"] - last_time > SPEEDING_REPEAT:

@@ -35,6 +35,9 @@ class Settings:
     enrolment_code: str = os.environ.get("ENROLMENT_CODE", "")
     log_level: str = os.environ.get("LOG_LEVEL", "INFO").lower()
     speeding_limit_kmh: int = _env_int("SPEEDING_LIMIT_KMH", 130)
+    # D1: the road's own limit, from OpenStreetMap through Overpass. Empty
+    # turns it off (the flat limit above is then used everywhere).
+    overpass_url: str = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
     low_battery_percent: int = _env_int("LOW_BATTERY_PERCENT", 15)
     # Where the add-on reads app updates from (the HA "share" folder).
     apk_dir: str = os.environ.get("APK_DIR", "/share/mylife360")

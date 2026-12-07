@@ -69,6 +69,11 @@ async def _fresh_db():
     status_requests.clear()
     from app.routers import notes
     notes.clear()
+    # D1: never ask the real Overpass from tests; its own tests set a fake one.
+    from app import speed_limits
+    from app.config import settings
+    speed_limits.clear()
+    settings.overpass_url = ""
     geocode_router.geocode_limiter.reset()
     geocode_router.clear_cache()
 
