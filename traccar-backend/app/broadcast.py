@@ -52,12 +52,16 @@ class BroadcastBus:
         async with self._lock:
             self._subs = [s for s in self._subs if s is not sub]
 
-    async def publish_update(self, message: dict, subject_device_id: int) -> None:
+    async def publish_update(self, message: dict, subject_device_id: int,
+                             own: dict | None = None) -> None:
+        """``own``, when given, goes to the subject's own phone instead (a
+        bubble, P1: the family gets a blurred position, the phone its own)."""
         payload = json.dumps(message)
+        own_payload = json.dumps(own) if own is not None else payload
         async with self._lock:
             for sub in self._subs:
                 if sub.visible is None or subject_device_id in sub.visible:
-                    _offer(sub.queue, payload)
+                    _offer(sub.queue, own_payload if sub.device_id == subject_device_id else payload)
 
     async def publish_to(self, message: dict, recipients: set[int] | None = None) -> int:
         """Returns how many live connections received it."""

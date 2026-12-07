@@ -8,7 +8,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from app import airports
+from app import airports, bubbles
 from app import alerts as alerts_mod
 from app.alerts import SEVERITY_CRITICAL, SEVERITY_INFO, SEVERITY_WARNING, display_name
 from app.broadcast import bus
@@ -181,8 +181,13 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
             logger.info("Device %s: ignoring a vague fix far from the last one", device_id)
             return False
 
+        bubble = await bubbles.get(device_id)
         if publish:
-            await bus.publish_update(live_message(device_id, pos), device_id)
+            live = live_message(device_id, pos)
+            if bubble:
+                await bus.publish_update(bubbles.blur_entry(live), device_id, own=live)
+            else:
+                await bus.publish_update(live, device_id)
 
         late = utcnow() - fix_time > LATE_AFTER
         name = await display_name(device_id)
@@ -191,8 +196,9 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
         if alarm and not skip_alarm:
             await raise_emergency(device_id, alarm, pos, name)
 
-        await _places(device_id, pos, name, late)
-        if not late:
+        # In a bubble (P1), arriving somewhere is recorded but not told.
+        await _places(device_id, pos, name, late or bubble is not None)
+        if not late and not bubble:
             await check_meetups(device_id, pos)
             await _battery(device_id, pos, state, name)
             await _flight(pos, state, name, device_id)
@@ -224,6 +230,9 @@ async def raise_emergency(device_id: int, kind: str, pos: dict, name: str | None
                           dedupe: bool = True, *, silent: bool = False,
                           request_id: str | None = None) -> dict | None:
     name = name or await display_name(device_id)
+    # S3: help needs the exact place; the bubble bursts.
+    if await bubbles.end(device_id):
+        await announce_bubble(device_id, None)
     severity = SEVERITY_CRITICAL
     if kind == "crash":
         title, body = f"Possible crash — {name}", f"{name} did not answer the crash check."
@@ -656,20 +665,34 @@ async def process_status(device_id: int, status: dict) -> str:
     if after != before:
         await _announce_sharing(device_id, after, state, status.get("app_version"), previous=before)
     else:
-        await bus.publish_update(_member_status(device_id, after, state, status.get("app_version")), device_id)
+        await bus.publish_update(_member_status(device_id, after, state, status.get("app_version"),
+                                                await _bubble_until(device_id)), device_id)
     return after
 
 
-def _member_status(device_id: int, sharing: str, state: dict, app_version: str | None = None) -> dict:
+async def announce_bubble(device_id: int, until: str | None) -> None:
+    """Tells the circle (and the phone itself) that a bubble started or ended."""
+    state = await get_device_state(device_id) or _default_state(device_id)
+    await bus.publish_update(_member_status(device_id, state["sharing"], state, bubble_until=until), device_id)
+
+
+def _member_status(device_id: int, sharing: str, state: dict, app_version: str | None = None,
+                   bubble_until: str | None = None) -> dict:
     saved = load_status(state.get("status_json"))
     return {"type": "member_status", "device_id": device_id, "sharing": sharing,
             "app_version": app_version or saved.get("app_version"),
-            "issues": device_issues(saved)}
+            "issues": device_issues(saved), "bubble_until": bubble_until}
+
+
+async def _bubble_until(device_id: int) -> str | None:
+    bubble = await bubbles.get(device_id)
+    return bubble["until"] if bubble else None
 
 
 async def _announce_sharing(device_id: int, sharing: str, state: dict,
                             app_version: str | None = None, previous: str | None = None) -> None:
-    await bus.publish_update(_member_status(device_id, sharing, state, app_version), device_id)
+    await bus.publish_update(_member_status(device_id, sharing, state, app_version,
+                                            await _bubble_until(device_id)), device_id)
     name = await display_name(device_id)
     text, severity = _SHARING_ALERTS[sharing]
     if sharing == "active" and previous == "no_signal":

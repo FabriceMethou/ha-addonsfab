@@ -353,9 +353,11 @@ async def test_the_weekly_summary_goes_out_once_on_sunday_evening(family):
     _mock_places()
     for fix in _drive_fixes(0, minutes=10):
         await engine.process(1, fix)
-    # The coming Sunday, 19:00: the drive above is within its week.
+    # The latest Sunday, 19:00 (today if Sunday): the drive above is within
+    # its week, and the alert it sends (stamped now) within the "once" check.
+    # The coming Sunday failed on Mondays: six and a half days ahead.
     today = datetime.now(timezone.utc)
-    sunday = (today + timedelta(days=(6 - today.weekday()) % 7)).replace(hour=19)
+    sunday = (today - timedelta(days=(today.weekday() + 1) % 7)).replace(hour=19)
     assert await engine.send_weekly_driving(sunday - timedelta(days=1)) == []    # Saturday
     assert await engine.send_weekly_driving(sunday - timedelta(hours=3)) == []   # 16:00
     assert await engine.send_weekly_driving(sunday) == [1]

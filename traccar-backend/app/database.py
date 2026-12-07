@@ -201,6 +201,15 @@ CREATE TABLE IF NOT EXISTS drives (
 );
 """
 
+# Bubbles (P1): who shows only a rough area, until when (app/bubbles.py).
+CREATE_BUBBLES = """
+CREATE TABLE IF NOT EXISTS bubbles (
+    device_id  INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    until      TEXT NOT NULL
+);
+"""
+
 # Meet-ups (study idea P5): someone asks chosen people to meet at a point
 # and time; the server notices who has arrived.
 CREATE_MEETUPS = """
@@ -324,6 +333,7 @@ async def init_db() -> None:
             CREATE_DRIVING_EVENTS,
             CREATE_DRIVES,
             CREATE_MEETUPS,
+            CREATE_BUBBLES,
             CREATE_TRACCAR_OUTBOX,
             CREATE_ENROLMENT_CODES,
             CREATE_CRASH_EVENTS,

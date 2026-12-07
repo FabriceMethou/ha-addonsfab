@@ -3,8 +3,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
+from app import bubbles
 from app.auth import require_session
 from app.authz import require_visible_device
+from app.engine import parse_time
 from app.errors import http_error_from_traccar
 from app.traccar import TraccarError, traccar
 
@@ -30,6 +32,12 @@ async def get_route(
             await client.aclose()
     except TraccarError as exc:
         http_error_from_traccar(exc)
+
+    # P1: the family sees nothing from the bubble's start while it lasts.
+    bubble = None if device_id == session["traccar_device_id"] else await bubbles.get(device_id)
+    if bubble:
+        start = parse_time(bubble["started_at"])
+        positions = [p for p in positions if (parse_time(p.get("fixTime")) or start) < start]
 
     raw = []
     for pos in positions:

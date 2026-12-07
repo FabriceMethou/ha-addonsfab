@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app import engine
+from app import bubbles, engine
 from app.auth import require_session
 from app.authz import visible_device_ids
 from app.database import get_presence, list_device_states, list_sessions, load_status
@@ -30,6 +30,7 @@ async def get_family(session: dict = Depends(require_session)) -> list[dict[str,
     pos_by_device: dict[int, dict] = {p["deviceId"]: p for p in positions}
     states = await list_device_states()
     sessions = {s["traccar_device_id"]: s for s in await list_sessions()}
+    in_bubbles = await bubbles.active(allowed)
 
     result = []
     for device in devices:
@@ -65,6 +66,10 @@ async def get_family(session: dict = Depends(require_session)) -> list[dict[str,
             "fix_time": pos.get("fixTime") if pos else None,
             "activity": _attr(pos, "activity") if pos else None,
         }
+        bubble = in_bubbles.get(did)
+        entry["bubble_until"] = bubble["until"] if bubble else None
+        if bubble and not entry["is_me"]:
+            entry = bubbles.blur_entry(entry)  # P1: a rough area only
         result.append(entry)
 
     return result

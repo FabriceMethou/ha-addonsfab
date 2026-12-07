@@ -6,6 +6,7 @@ keeps open, and catch up on anything missed through GET /alerts.
 import logging
 from datetime import timedelta
 
+from app import bubbles
 from app.authz import audience_for_device
 from app.broadcast import bus
 from app.database import (
@@ -45,6 +46,8 @@ async def raise_alert(
 ) -> dict | None:
     """Store an alert and push it to its audience. None when de-duplicated."""
     now = utcnow()
+    if latitude is not None and longitude is not None and await bubbles.get(device_id, now):
+        latitude, longitude = bubbles.blur(latitude, longitude)  # P1
     if dedupe_minutes and await recent_alert_exists(
         device_id, kind, place_id, now - timedelta(minutes=dedupe_minutes)
     ):

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.13
+
+- Bubbles: someone can show their family only the area they are in (about
+  2 km) for 1 to 24 hours. Their dot stays still within that area, with no
+  speed or address; their arrivals at places and meet-ups, and their trips
+  from the bubble's start, stay hidden while it lasts. Their own phone still
+  sees everything. An SOS or a crash ends the bubble at once. Needs
+  MyLife360 1.2.6 to start one.
+
 ## 1.2.12
 
 - Ships MyLife360 app 1.2.5: phones offer it on their next start.

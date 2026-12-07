@@ -6,6 +6,7 @@ from datetime import timedelta
 import httpx
 from fastapi import APIRouter, Depends, Query
 
+from app import bubbles
 from app.auth import require_session
 from app.authz import require_visible_device
 from app.config import settings
@@ -74,6 +75,13 @@ async def get_driving(
                        else "Traccar could not compute the trips right now")
 
     events = await list_driving_events(device_id, since)
+    # P1: while someone is in a bubble, the family sees no trip or event
+    # from its start (a trip's ends and events carry exact places).
+    bubble = None if device_id == session["traccar_device_id"] else await bubbles.get(device_id)
+    if bubble:
+        start = parse_time(bubble["started_at"])
+        raw_trips = [t for t in raw_trips if (parse_time(t.get("endTime")) or start) < start]
+        events = [e for e in events if (parse_time(e["event_time"]) or start) < start]
     trips = []
     for t in raw_trips:
         if (t.get("distance") or 0) < MIN_TRIP_METRES:

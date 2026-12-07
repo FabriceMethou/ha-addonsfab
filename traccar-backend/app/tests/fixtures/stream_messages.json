@@ -35,7 +35,8 @@
     "device_id": 7,
     "sharing": "paused",
     "app_version": "1.2.0",
-    "issues": ["power_save", "battery_optimized"]
+    "issues": ["power_save", "battery_optimized"],
+    "bubble_until": null
   },
   "device": {
     "type": "device",

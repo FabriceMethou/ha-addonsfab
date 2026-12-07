@@ -171,7 +171,7 @@ async def test_status_is_stored_and_shown_to_the_circle(client, tokens):
     assert resp.json() == {"sharing": "paused"}
     messages = _drain(bob)
     assert {"type": "member_status", "device_id": 1, "sharing": "paused",
-            "app_version": "1.2.0", "issues": []} in messages
+            "app_version": "1.2.0", "issues": [], "bubble_until": None} in messages
     assert [m["title"] for m in messages if m["type"] == "alert"] == ["Alice paused location sharing"]
 
 
