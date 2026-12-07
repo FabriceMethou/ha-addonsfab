@@ -12,6 +12,9 @@ if [ -z "${TRACCAR_URL:-}" ]; then
         export TRACCAR_OSMAND_LAN_URL=$(bashio::config 'traccar_osmand_lan_url')
     fi
     export LOG_LEVEL=$(bashio::config 'log_level' 'info')
+    if bashio::config.has_value 'meteogate_api_key'; then
+        export METEOGATE_API_KEY=$(bashio::config 'meteogate_api_key')
+    fi
 fi
 
 # Host only — the full OsmAnd URL is a position-injection capability, so it does

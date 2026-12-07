@@ -33,6 +33,7 @@ schema:
   traccar_admin_token: password
   enrolment_code: password
   traccar_osmand_lan_url: str?
+  meteogate_api_key: password?
   speeding_limit_kmh: "int(40,250)"
   low_battery_percent: "int(5,50)"
   log_level: "list(debug|info|warning|error)"

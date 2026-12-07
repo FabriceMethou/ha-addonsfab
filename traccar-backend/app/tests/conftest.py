@@ -74,6 +74,9 @@ async def _fresh_db():
     from app.config import settings
     speed_limits.clear()
     settings.overpass_url = ""
+    from app import weather
+    weather.clear()
+    settings.meteogate_url = ""
     geocode_router.geocode_limiter.reset()
     geocode_router.clear_cache()
 

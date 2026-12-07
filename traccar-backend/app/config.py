@@ -38,6 +38,10 @@ class Settings:
     # D1: the road's own limit, from OpenStreetMap through Overpass. Empty
     # turns it off (the flat limit above is then used everywhere).
     overpass_url: str = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
+    # A6: official weather warnings (MeteoAlarm, through MeteoGate). Empty turns them off.
+    meteogate_url: str = os.environ.get(
+        "METEOGATE_URL", "https://api.meteogate.eu/warnings/collections/warnings/locations")
+    meteogate_api_key: str = os.environ.get("METEOGATE_API_KEY", "")
     low_battery_percent: int = _env_int("LOW_BATTERY_PERCENT", 15)
     # Where the add-on reads app updates from (the HA "share" folder).
     apk_dir: str = os.environ.get("APK_DIR", "/share/mylife360")

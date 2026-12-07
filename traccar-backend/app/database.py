@@ -223,6 +223,16 @@ CREATE TABLE IF NOT EXISTS share_links (
 );
 """
 
+# Weather warnings already told, per person (A6): one alert per warning.
+CREATE_WEATHER_TOLD = """
+CREATE TABLE IF NOT EXISTS weather_told (
+    device_id INTEGER NOT NULL,
+    alert_id  TEXT NOT NULL,
+    expires   TEXT NOT NULL,
+    PRIMARY KEY (device_id, alert_id)
+);
+"""
+
 # Meet-ups (study idea P5): someone asks chosen people to meet at a point
 # and time; the server notices who has arrived.
 CREATE_MEETUPS = """
@@ -348,6 +358,7 @@ async def init_db() -> None:
             CREATE_MEETUPS,
             CREATE_BUBBLES,
             CREATE_SHARE_LINKS,
+            CREATE_WEATHER_TOLD,
             CREATE_TRACCAR_OUTBOX,
             CREATE_ENROLMENT_CODES,
             CREATE_CRASH_EVENTS,

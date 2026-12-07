@@ -19,6 +19,7 @@ phone ──HTTPS, device token──▶ this add-on ──LAN──▶ Traccar 
 | `traccar_url` | Traccar's address **on your LAN**, e.g. `http://192.168.2.243:30206`. |
 | `traccar_admin_token` | A Traccar API token (see *Traccar account* below). |
 | `enrolment_code` | The code a new phone must type to join. **Required**: without it nobody can enrol. |
+| `meteogate_api_key` | Optional. A free key from https://devportal.meteogate.eu for the weather warnings (MeteoAlarm). They work without one, with lower usage limits. |
 | `traccar_osmand_lan_url` | Optional. Where Traccar's OsmAnd listener is on the LAN. Defaults to the host of `traccar_url` on port 5055. |
 | `speeding_limit_kmh` | Speed counted as speeding in driving reports. Default 130. |
 | `low_battery_percent` | Battery level that raises a "battery is low" alert. Default 15. |

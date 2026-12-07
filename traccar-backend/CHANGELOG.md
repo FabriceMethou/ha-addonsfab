@@ -20,6 +20,12 @@
   known, the old rule (over 130 km/h) still applies. The server asks
   OpenStreetMap's Overpass service about the road while someone drives,
   with the point only (no name), at most every 30 seconds per car.
+- Weather warnings: when someone is in an area under an orange or red
+  official warning (MeteoAlarm, Europe's weather services together), the
+  family hears it once: "Orange warning for snow and ice where Alice is".
+  Checked every 15 minutes; only a country code is sent, never a position.
+  Works as is; a free MeteoGate key (new optional setting
+  `meteogate_api_key`) gives higher usage limits.
 
 ## 1.2.12
 

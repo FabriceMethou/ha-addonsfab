@@ -6,7 +6,7 @@ from datetime import timedelta
 from fastapi import FastAPI
 
 from app.config import settings
-from app import engine, forwarder
+from app import engine, forwarder, weather
 from app.database import init_db, prune_alerts, utcnow
 from app.versions import require_supported_app
 from app.routers import (
@@ -66,6 +66,10 @@ async def _watch_silent_phones() -> None:
             await engine.send_morning_checkins()
         except Exception:  # noqa: BLE001
             logger.exception("Ending drives or the weekly summary failed")
+        try:
+            await weather.check()  # A6; every 15 minutes, by its own clock
+        except Exception:  # noqa: BLE001
+            logger.exception("Checking weather warnings failed")
 
 
 async def _housekeeping() -> None:
