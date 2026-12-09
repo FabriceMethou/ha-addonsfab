@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.51.0
+
+**The new-look dashboard now shows everything the classic one did**
+- **Who spent what**: for each of you, the money that came in and what was spent this month
+- **Under Saved**, where the savings went: invested, kept in cash, or taken from money you already had
+- **Accounts**: each account's balance, with **See accounts** to open the page
+- **Where the money came from**: this month's money in, by category
+- **In and out, last 6 months**: a chart of money in (green) and money out (red), with the totals
+- **Budgets**: every budget this month, how much is used, and how many are over
+- **Spending forecast**: what this month will likely end at, the bills and loan payments still to come, each budget's forecast, next month's forecast and what it is made of, and how close the forecast usually gets. On a past month, it shows the forecast against what was really spent
+- **Savings goals**: each goal still running, how far along it is and how many days are left
+- Each new block can be hidden or moved with **Edit dashboard**, like the others. If you already arranged your dashboard, the new blocks appear at the bottom
+- **Fixed**: on a past month that went over its budgets, the bar at the top is now red instead of blue
+
 ## 2.50.0
 
 **A calmer dashboard in the new look**
