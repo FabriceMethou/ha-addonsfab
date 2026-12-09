@@ -1,5 +1,4 @@
-// The charts of Reports › Review (2.40.0). Colours are chosen per look and
-// theme (a hex in a class would stay the classic colour in the new look), and
+// The charts of Reports › Review (2.40.0). Colours are chosen per theme, and
 // the money-in / money-out pair passed the dataviz palette validator on each
 // background: lightness band, chroma, colour-blind separation, contrast.
 import { format, parseISO } from "date-fns";
@@ -32,18 +31,7 @@ type Colors = {
   idle: string;
 };
 
-const COLORS: Record<"classic" | "light" | "dark", Colors> = {
-  classic: {
-    in: "#4f8ef7",
-    out: "#ea7a2a",
-    compared: "#7c8597",
-    ink: "#e2e8f0",
-    muted: "#94a3b8",
-    grid: "rgba(255, 255, 255, 0.08)",
-    good: "#10b981",
-    bad: "#ef4444",
-    idle: "rgba(148, 163, 184, 0.25)",
-  },
+const COLORS: Record<"light" | "dark", Colors> = {
   light: {
     in: "#3a5fc0",
     out: "#c4621c",
@@ -69,8 +57,7 @@ const COLORS: Record<"classic" | "light" | "dark", Colors> = {
 };
 
 export function useChartColors(): Colors {
-  const { isNew, resolvedTheme } = useAppearance();
-  return COLORS[isNew ? resolvedTheme : "classic"];
+  return COLORS[useAppearance().resolvedTheme];
 }
 
 /** "Jan", or "Jan 26" for January and the first month shown. */

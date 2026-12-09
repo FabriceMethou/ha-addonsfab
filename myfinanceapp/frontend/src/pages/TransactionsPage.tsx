@@ -65,7 +65,6 @@ import {
   type RefundPart,
 } from "../components/Refunds";
 import { useTransactionDialog } from "../components/TransactionDialog";
-import { useAppearance } from "../contexts/AppearanceContext";
 
 // KPI Card Component
 // Rows written by a loan payment change only from their own page: the server
@@ -247,8 +246,6 @@ export default function TransactionsPage() {
   const [turningIntoLoan, setTurningIntoLoan] = useState<any>(null);
   // Lines ticked for "Change category".
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  // The new look groups the lines by day (Settings › Appearance).
-  const { isNew } = useAppearance();
   const [showFilters, setShowFilters] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   // The expense whose "Record refund" dialog is open.
@@ -1109,11 +1106,11 @@ export default function TransactionsPage() {
       />
 
       {/* Transactions List */}
-      <div className={isNew ? "tx-list" : "space-y-2"}>
+      <div className="tx-list">
         {paginatedTransactions.map((transaction: any, index: number) => {
-          // New look: a header above the first line of each day.
+          // A header above the first line of each day.
           const dayHeader =
-            isNew && (index === 0 || paginatedTransactions[index - 1].date !== transaction.date)
+            index === 0 || paginatedTransactions[index - 1].date !== transaction.date
               ? dayLabel(transaction.date)
               : null;
           const isTransfer = transaction.category === "transfer";
@@ -1124,18 +1121,9 @@ export default function TransactionsPage() {
             transaction.account_currency || "EUR",
           );
 
-          // Determine amount color and sign
-          // For transfers: positive = money arriving (green), negative = money leaving (red)
-          let amountColor = isIncome ? "text-success" : "text-error";
-          let amountSign = isIncome ? "+" : "-";
-          if (isTransfer) {
-            amountColor = isIncome ? "text-blue-400" : "text-orange-400";
-            amountSign = isIncome ? "+" : "-";
-          }
-          // New look: ordinary spending stays plain; only money in is green.
-          if (isNew) {
-            amountColor = isTransfer ? "text-foreground-muted" : isIncome ? "text-success" : "text-foreground";
-          }
+          // Ordinary spending stays plain; only money in is green.
+          const amountColor = isTransfer ? "text-foreground-muted" : isIncome ? "text-success" : "text-foreground";
+          const amountSign = isIncome ? "+" : "-";
 
           // Build transfer direction label
           const transferLabel =
@@ -1149,7 +1137,7 @@ export default function TransactionsPage() {
             <Fragment key={transaction.id}>
             {dayHeader && <div className="tx-day">{dayHeader}</div>}
             <Card
-              className={`${isNew ? "tx-row" : "rounded-xl"} overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
+              className={`tx-row overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
             >
               {/* Collapsed View - Click to Expand */}
               <div
@@ -1176,11 +1164,6 @@ export default function TransactionsPage() {
                       setSelected(next);
                     }}
                   />
-                  {!isNew && (
-                    <div className="text-sm text-foreground-muted w-24 flex-shrink-0">
-                      {formatTransactionDate(transaction.date)}
-                    </div>
-                  )}
                   <Badge variant="outline" size="sm" className="flex-shrink-0">
                     {transaction.type_name}
                   </Badge>

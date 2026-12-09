@@ -401,13 +401,11 @@ are enforced (`PRAGMA foreign_keys=ON`).
 - `src/contexts/` — `AuthContext` (session, `applySession`), `ToastContext`.
 - `src/components/shadcn/` — the UI kit (Radix + Tailwind). Material-UI is
   gone; do not bring it back.
-- **Two looks** (2.32.0), chosen per person in Settings › Appearance:
-  Classic (default) and New (light/dark). Read `../DESIGN.md` before any
-  visual change: colours by name only (a hex breaks the new look), and the
-  classic path must render exactly as before. `AppearanceContext` (`isNew`),
-  `styles/new-look.css` + `tailwind.new.cjs`, `ByLook` in `App.tsx`,
-  `DashboardNewPage`. Keep Classic until the user says the review with their
-  wife is done.
+- **One look** (new look 2.32.0; classic removed in 2.52.0), light or dark
+  per person in Settings › Appearance. Read `../DESIGN.md` before any visual
+  change: colours by name only (a hex breaks the light theme).
+  `AppearanceContext` (`resolvedTheme`), `styles/new-look.css` +
+  `tailwind.new.cjs` over the base `index.css` + `tailwind.config.cjs`.
 - `src/components/TransactionDialog.tsx` — **the one** transaction window
   (create, edit, transfer, refund, loan payment, investment trade), opened
   through `TransactionDialogProvider` in `Layout.tsx`; it invalidates every

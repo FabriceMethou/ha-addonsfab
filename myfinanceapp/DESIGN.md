@@ -1,38 +1,35 @@
 # MyFinance design
 
-Two looks live side by side. Each person picks one in **Settings › Appearance**
-(saved with their account, `users.ui_look` / `ui_theme`); Classic is the
-default, and stays until the household has reviewed the new look.
+One look (2.32.0, the only one since 2.52.0): calm glass, light or dark (or
+the device's). Each person picks the theme in **Settings › Appearance** (saved
+with their account, `users.ui_theme`; `ui_look` is no longer read).
+Approved mockup: https://claude.ai/artifact/4a4WjKgaCohs9ZSjZCWDVQ
 
-- **Classic**: the original dark "glass" look. `src/index.css` and
-  `tailwind.config.cjs`. Do not restyle it; fix bugs only.
-- **New look** (2.32.0): calm glass, light or dark (or the device's).
-  Approved mockup: https://claude.ai/artifact/4a4WjKgaCohs9ZSjZCWDVQ
+The classic dark look was removed in 2.52.0. Its base styles are still the
+foundation: spacing, sizes and the rest come from `src/index.css` and
+`tailwind.config.cjs`, and the new look redraws only the colours on top.
 
 ## How the new look is built
 
-- `AppearanceContext` sets `<html data-look="new" data-theme="light|dark">`;
-  `public/appearance-boot.js` does it before the first paint from the last
-  choice on this browser.
+- `index.html` fixes `<html data-look="new">`; `AppearanceContext` sets
+  `data-theme="light|dark"`, and `public/appearance-boot.js` does it before
+  the first paint from the last choice on this browser.
 - `src/styles/new-look.css` holds the two themes as `--n-…` variables
   ("R G B" triplets, plus `-a` alphas for see-through surfaces), the glass,
   and corrections. Its colour utilities come from `tailwind.new.cjs`: every
   named colour (`bg-card`, `text-foreground-muted`, `text-emerald-500`…) is
   regenerated from the variables under `html[data-look="new"]`, so a page
   written with the shared colour names follows the new look with no change.
-- A page whose *layout* changes has a second component, picked by `ByLook` in
-  `App.tsx` (the dashboard: `DashboardNewPage`), or an `isNew` branch inside
-  the page when the logic is shared (`TransactionsPage`'s day grouping, the
-  most-used categories in `TransactionDialog`). Classic must render exactly as
-  before: no wrapper elements, no changed classes on the classic path.
+- Merging the two Tailwind configs (and dropping the `html[data-look="new"]`
+  prefix) is planned as its own release.
 
 ## Rules for new work
 
 - **Colours by name only**: `bg-card`, `border-border`, `text-foreground`,
   `text-foreground-muted`, `text-success` / `-error` / `-warning`,
-  `bg-primary`. No hex in classes or styles: a hex stays the classic colour in
-  the new look (and breaks the light theme). Charts that need a literal colour
-  take it per theme (see `CHART_ACCENT` in `DashboardNewPage`).
+  `bg-primary`. No hex in classes or styles: a hex does not follow the
+  theme (and breaks the light theme). Charts that need a literal colour
+  take it per theme (see `CHART_ACCENT` in `DashboardPage`).
 - **Money colour, the household's rule** (2.41.0): green is good money
   (money in, saved, a gain), red is money going out or lost (money out, a
   negative balance, over budget), grey is nothing (an amount of 0). Headline
@@ -52,4 +49,4 @@ default, and stays until the household has reviewed the new look.
   no internal terms; an empty block says why and where to go.
 - **Accessibility**: real buttons and labels, `aria-label` on icon buttons,
   `aria-pressed` on toggles, 40 px targets, text contrast AA in both themes.
-- **Check both looks** before shipping a visual change (light, dark, classic).
+- **Check both themes** before shipping a visual change (light and dark).

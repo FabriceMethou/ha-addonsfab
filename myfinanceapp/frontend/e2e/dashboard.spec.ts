@@ -1,11 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-// 2.51.0: everything the classic dashboard showed is on the new-look one too.
-test("the new-look dashboard has the classic dashboard's blocks", async ({ page }) => {
-  const headers = await signIn(page, "/transactions");
-  await page.request.put("/api/auth/appearance", { headers, data: { look: "new", theme: "light" } });
-  await page.reload();
+// 2.51.0: everything the classic dashboard showed is on the new one too.
+test("the dashboard has the classic dashboard's blocks", async ({ page }) => {
+  await signIn(page, "/transactions");
   await page.getByText("Dashboard", { exact: true }).first().click();
 
   await expect(page.getByRole("heading", { name: /^Who spent what in / })).toBeVisible();
@@ -20,5 +18,4 @@ test("the new-look dashboard has the classic dashboard's blocks", async ({ page 
                        "Budgets", "Spending forecast", "Savings goals"]) {
     await expect(page.getByRole("button", { name: `Hide ${label}`, exact: true })).toBeVisible();
   }
-  await page.request.put("/api/auth/appearance", { headers, data: { look: "classic", theme: "light" } });
 });

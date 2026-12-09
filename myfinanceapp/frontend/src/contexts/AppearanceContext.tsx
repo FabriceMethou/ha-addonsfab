@@ -1,23 +1,20 @@
 /**
- * Each person's look (2.32.0): Classic (the default, unchanged) or New, and for
- * the new look a theme: same as the device, light or dark.
+ * Each person's theme: same as the device, light or dark. (Until 2.52.0 there
+ * was also a classic look; the server still stores `look`, always 'new' now.)
  *
  * Saved with the account (GET/PUT /api/auth/appearance), remembered on this
- * browser so the next visit starts in the right look (public/appearance-boot.js),
- * and applied as <html data-look="new" data-theme="light|dark">, which is all
- * src/styles/new-look.css needs. Pages that have a new layout ask `isNew`.
+ * browser so the next visit starts in the right theme (public/appearance-boot.js),
+ * and applied as <html data-theme="light|dark"> (data-look="new" is fixed in
+ * index.html), which is all src/styles/new-look.css needs.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authAPI } from '../services/api';
 import { useAuth } from './AuthContext';
 
-export type Look = 'classic' | 'new';
 export type Theme = 'device' | 'light' | 'dark';
-interface Appearance { look: Look; theme: Theme }
+interface Appearance { theme: Theme }
 
 interface AppearanceContextValue extends Appearance {
-  /** True when the new look is on: pages with a new layout use it. */
-  isNew: boolean;
   /** The theme actually shown: the device's when the theme is 'device'. */
   resolvedTheme: 'light' | 'dark';
   /** Saves the choice to the account; the page changes at once. */
@@ -25,14 +22,13 @@ interface AppearanceContextValue extends Appearance {
 }
 
 const STORAGE_KEY = 'appearance';
-const DEFAULT: Appearance = { look: 'classic', theme: 'device' };
+const DEFAULT: Appearance = { theme: 'device' };
 
 function readSaved(): Appearance {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (saved && (saved.look === 'classic' || saved.look === 'new')
-        && ['device', 'light', 'dark'].includes(saved.theme)) {
-      return saved;
+    if (saved && ['device', 'light', 'dark'].includes(saved.theme)) {
+      return { theme: saved.theme };
     }
   } catch {
     // fall through to the default
@@ -76,7 +72,7 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
     authAPI.getAppearance()
       .then((response) => {
         if (cancelled) return;
-        const next = response.data as Appearance;
+        const next: Appearance = { theme: response.data.theme };
         setLocal(next);
         remember(next);
       })
@@ -88,25 +84,17 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 
   const resolvedTheme: 'light' | 'dark' =
     appearance.theme === 'dark' || (appearance.theme === 'device' && systemDark) ? 'dark' : 'light';
-  const isNew = appearance.look === 'new';
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (isNew) {
-      root.setAttribute('data-look', 'new');
-      root.setAttribute('data-theme', resolvedTheme);
-    } else {
-      root.removeAttribute('data-look');
-      root.removeAttribute('data-theme');
-    }
-  }, [isNew, resolvedTheme]);
+    document.documentElement.setAttribute('data-theme', resolvedTheme);
+  }, [resolvedTheme]);
 
   const setAppearance = useCallback(async (next: Appearance) => {
     const previous = appearance;
     setLocal(next);
     remember(next);
     try {
-      await authAPI.setAppearance(next);
+      await authAPI.setAppearance({ look: 'new', theme: next.theme });
     } catch (error) {
       setLocal(previous);
       remember(previous);
@@ -115,8 +103,8 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   }, [appearance]);
 
   const value = useMemo(
-    () => ({ ...appearance, isNew, resolvedTheme, setAppearance }),
-    [appearance, isNew, resolvedTheme, setAppearance],
+    () => ({ ...appearance, resolvedTheme, setAppearance }),
+    [appearance, resolvedTheme, setAppearance],
   );
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;
 }

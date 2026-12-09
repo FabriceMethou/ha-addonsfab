@@ -1,11 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-// 2.50.0: in the new look the close is one line on the dashboard until it is opened.
-test("in the new look, closing the month starts from one line", async ({ page }) => {
+// 2.50.0: the close is one line on the dashboard until it is opened.
+test("closing the month starts from one line", async ({ page }) => {
   const headers = await signIn(page, "/transactions");
-  await page.request.put("/api/auth/appearance", { headers, data: { look: "new", theme: "light" } });
-  await page.reload();
   await page.getByText("Dashboard", { exact: true }).first().click();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
@@ -16,8 +14,6 @@ test("in the new look, closing the month starts from one line", async ({ page })
   await expect(tick).toBeVisible();
   await card.getByRole("button", { name: "Hide" }).click();
   await expect(tick).toHaveCount(0);
-  // Back to the classic look for the next test (same account, same server).
-  await page.request.put("/api/auth/appearance", { headers, data: { look: "classic", theme: "light" } });
 });
 
 // 2.48.0: closing last month from the dashboard, then its review.
@@ -28,7 +24,10 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await toDashboard();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
+  // The close opens from one line (2.50.0); it is folded again on each visit.
+  const open = () => card.getByRole("button", { name: /^(Start|Continue)$/ }).click();
   await expect(card).toBeVisible();
+  await open();
 
   // The account still to check opens the statement page on it.
   await expect(card.getByText("E2E Checking")).toBeVisible();
@@ -40,6 +39,7 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await card.getByRole("link", { name: "Import statement" }).click();
   await expect(page.getByRole("combobox").filter({ hasText: "E2E Checking" }).first()).toBeVisible();
   await toDashboard();
+  await open();
 
   // My tick.
   await card.getByRole("button", { name: `I've added all my lines for ${state.label}` }).click();
@@ -55,6 +55,7 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await expect(page.getByText("Month close settings saved").first()).toBeVisible();
 
   await toDashboard();
+  await open();
   await expect(card.getByText("Reminders are paused until 31 January.")).toBeVisible();
   await expect(card.getByRole("link", { name: "Import statement" })).toHaveCount(0);
   // Checking it by hand was the last thing: the review goes.

@@ -1,10 +1,10 @@
 /**
- * The spending forecast in the new look (2.51.0): the classic dashboard's
+ * The spending forecast (2.51.0): the classic dashboard's
  * "Spending Prediction", every figure kept, written to DESIGN.md.
  *
  * The month in progress: what it will likely end at, then next month's
  * forecast and what it is made of. A past month: its forecast against what
- * was really spent. Same query and cache key as the classic dashboard.
+ * was really spent.
  */
 import { useQuery } from "@tanstack/react-query";
 import { format, isSameMonth } from "date-fns";

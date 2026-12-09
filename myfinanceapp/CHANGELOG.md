@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.52.0
+
+**The new look is now the only look**
+- Everyone now sees the new look. If you were still on **Classic**, MyFinance switches you over on your next visit, and your data stays exactly as it was
+- **Settings › Appearance** now offers only the theme: **Same as my device**, **Light** or **Dark**
+- **Transactions**: the list is grouped by day for everyone, and spending is shown in plain text while money in stays green
+
 ## 2.51.0
 
 **The new-look dashboard now shows everything the classic one did**
