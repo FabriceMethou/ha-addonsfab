@@ -770,7 +770,6 @@ export default function AccountsPage() {
       <PageHeader
         title="Accounts"
         description="Your bank accounts and balances"
-        accentColor="border-l-blue-500"
       />
 
       {/* KPI Summary Cards */}

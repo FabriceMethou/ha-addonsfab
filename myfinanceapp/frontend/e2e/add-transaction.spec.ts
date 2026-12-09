@@ -68,7 +68,7 @@ test("a loan payment: writes interest and capital and moves the loan", async ({ 
   await pick(dialog, "Category", "Loan payment");
   await pick(dialog, "Loan", "E2E Loan");
   await amountField(dialog).fill("100");
-  await dialog.getByRole("button", { name: /Add Transaction|Record/ }).click();
+  await dialog.getByRole("button", { name: /Add transaction|Record/i }).click();
 
   await expect
     .poll(async () => {
@@ -76,4 +76,18 @@ test("a loan payment: writes interest and capital and moves the loan", async ({ 
       return debts.debts?.[0]?.current_balance ?? debts[0]?.current_balance;
     })
     .toBeLessThan(910);
+});
+
+// 2.53.0: an ordinary line starts with the amount and the shop; owner, due
+// date, description and tags wait under "More".
+test("the add window keeps the rarely used fields under More", async ({ page }) => {
+  await signIn(page, "/transactions");
+  const dialog = await openAddWindow(page);
+  await expect(amountField(dialog)).toBeVisible();
+  await expect(dialog.getByPlaceholder("Shop, person or employer")).toBeVisible();
+  await expect(dialog.getByText("Choose the account")).toBeVisible();
+  await expect(dialog.locator("#transaction-description")).toHaveCount(0);
+  await dialog.getByRole("button", { name: /^More/ }).click();
+  await expect(dialog.locator("#transaction-description")).toBeVisible();
+  await expect(selectOf(dialog, "Owner")).toBeVisible();
 });

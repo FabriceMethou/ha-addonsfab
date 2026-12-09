@@ -35,7 +35,6 @@ export default function InvestmentsPage() {
       <PageHeader
         title="Holdings & securities"
         description="What you own and its prices. Trades are recorded on the Transactions page; performance is in Reports."
-        accentColor="border-l-amber-500"
       />
       <ActionBar inv={inv} />
 

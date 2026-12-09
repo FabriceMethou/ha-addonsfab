@@ -1017,7 +1017,6 @@ export default function ReportsPage() {
       <PageHeader
         title="Reports"
         description="Financial analytics and trends"
-        accentColor="border-l-cyan-500"
       />
 
       <Tabs

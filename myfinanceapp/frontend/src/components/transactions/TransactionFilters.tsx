@@ -1,6 +1,6 @@
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Input, Label, Autocomplete, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
-import { Filter, X } from "lucide-react";
+import { X } from "lucide-react";
 
 /** The filters panel above the list. The page keeps the filters: these are
  * the ones being edited, applied with Apply. */
@@ -8,22 +8,24 @@ export default function TransactionFilters(props: any) {
   const {
     fromReports, tradesOf, pendingFilters, setPendingFilters, accountsData,
     categoriesData, ownersData, recipientsData, tagsData, hasActiveFilters,
-    hasUnappliedChanges, applyFilters, clearFilters, totalTransactions,
+    hasUnappliedChanges, applyFilters, clearFilters,
   } = props;
   return (
     <Card className="relative z-10 p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
       {fromReports && (
-        <div className="flex items-center gap-2 mb-4 px-3 py-2 rounded-lg bg-primary/10 border border-primary/20">
-          <span className="text-xs text-primary font-medium">
+        <div className="flex items-center gap-2 mb-4 pl-3 rounded-lg bg-surface-hover">
+          <span className="text-sm text-foreground-muted">
             Filtered from Reports
           </span>
           <button
-            className="ml-auto text-primary/60 hover:text-primary transition-colors"
+            type="button"
+            aria-label="Clear the filters from Reports"
+            className="ml-auto w-10 h-10 flex items-center justify-center text-foreground-muted hover:text-foreground transition-colors"
             onClick={() => {
               clearFilters();
             }}
           >
-            <X className="w-3 h-3" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -37,10 +39,10 @@ export default function TransactionFilters(props: any) {
             }
           >
             <SelectTrigger id="filter-account">
-              <SelectValue placeholder="All Accounts" />
+              <SelectValue placeholder="All accounts" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Accounts</SelectItem>
+              <SelectItem value="">All accounts</SelectItem>
               <AccountOptions accounts={accountsData} />
             </SelectContent>
           </Select>
@@ -54,10 +56,10 @@ export default function TransactionFilters(props: any) {
             }
           >
             <SelectTrigger id="filter-owner">
-              <SelectValue placeholder="All Owners" />
+              <SelectValue placeholder="All owners" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Owners</SelectItem>
+              <SelectItem value="">All owners</SelectItem>
               {ownersData?.map((owner: any) => (
                 <SelectItem key={owner.id} value={owner.id.toString()}>
                   {owner.name}
@@ -103,10 +105,10 @@ export default function TransactionFilters(props: any) {
             }
           >
             <SelectTrigger id="filter-category">
-              <SelectValue placeholder="All Categories" />
+              <SelectValue placeholder="All categories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Categories</SelectItem>
+              <SelectItem value="">All categories</SelectItem>
               {categoriesData?.map((category: any) => (
                 <SelectItem
                   key={category.id}
@@ -131,10 +133,10 @@ export default function TransactionFilters(props: any) {
             disabled={!pendingFilters.category_id}
           >
             <SelectTrigger id="filter-subcategory">
-              <SelectValue placeholder="All Subcategories" />
+              <SelectValue placeholder="All subcategories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Subcategories</SelectItem>
+              <SelectItem value="">All subcategories</SelectItem>
               {categoriesData
                 ?.find(
                   (c: any) =>
@@ -160,12 +162,12 @@ export default function TransactionFilters(props: any) {
             onChange={(value) =>
               setPendingFilters({ ...pendingFilters, recipient: value })
             }
-            placeholder="Search recipient..."
+            placeholder="Any recipient"
             freeSolo
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="filter-start-date">Start Date</Label>
+          <Label htmlFor="filter-start-date">From</Label>
           <Input
             id="filter-start-date"
             type="date"
@@ -179,7 +181,7 @@ export default function TransactionFilters(props: any) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="filter-end-date">End Date</Label>
+          <Label htmlFor="filter-end-date">To</Label>
           <Input
             id="filter-end-date"
             type="date"
@@ -201,39 +203,28 @@ export default function TransactionFilters(props: any) {
             onChange={(value) =>
               setPendingFilters({ ...pendingFilters, tags: value })
             }
-            placeholder="Filter by tag..."
+            placeholder="Any tag"
             freeSolo
           />
         </div>
       </div>
-      <div className="flex justify-between items-center mt-4">
+      <div className="flex flex-wrap justify-between items-center gap-3 mt-4">
         <p className="text-sm text-foreground-muted">
-          Found {totalTransactions} transaction
-          {totalTransactions !== 1 ? "s" : ""}
-          {hasUnappliedChanges && (
-            <span className="text-warning ml-2">
-              (filters changed - click Apply)
-            </span>
-          )}
+          {hasUnappliedChanges && "Filters changed: press Apply to see the lines"}
         </p>
         <div className="flex gap-2">
           <Button
-            variant="default"
-            size="sm"
-            onClick={applyFilters}
-            disabled={!hasUnappliedChanges}
-          >
-            <Filter className="w-4 h-4 mr-2" />
-            Apply Filters
-          </Button>
-          <Button
             variant="outline"
-            size="sm"
             onClick={clearFilters}
             disabled={!hasActiveFilters}
           >
-            <X className="w-4 h-4 mr-2" />
-            Clear Filters
+            Clear
+          </Button>
+          <Button
+            onClick={applyFilters}
+            disabled={!hasUnappliedChanges}
+          >
+            Apply
           </Button>
         </div>
       </div>

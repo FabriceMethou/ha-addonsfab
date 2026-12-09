@@ -465,7 +465,6 @@ export default function DebtsPage() {
       <PageHeader
         title="Debts"
         description="Loans and liabilities tracker"
-        accentColor="border-l-orange-500"
       />
 
       {/* Summary KPI Cards */}

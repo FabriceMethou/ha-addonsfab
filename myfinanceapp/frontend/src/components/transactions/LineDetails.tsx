@@ -50,7 +50,7 @@ export default function LineDetails({
               <p className="text-xs text-foreground-muted mb-1">
                 Amount
               </p>
-              <p className={`text-sm font-bold ${amountColor}`}>
+              <p className={`text-sm font-semibold tabular-nums ${amountColor}`}>
                 {amountSign}
                 {amountDisplay}
               </p>
@@ -69,14 +69,6 @@ export default function LineDetails({
               </p>
               <p className="text-sm font-medium text-foreground">
                 {transaction.account_name} - {transaction.bank_name}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-foreground-muted mb-1">
-                Currency
-              </p>
-              <p className="text-sm font-medium text-foreground">
-                {transaction.account_currency || "EUR"}
               </p>
             </div>
             <div>
@@ -114,14 +106,6 @@ export default function LineDetails({
                 </p>
               </div>
             )}
-            <div>
-              <p className="text-xs text-foreground-muted mb-1">
-                Transaction ID
-              </p>
-              <p className="text-sm font-medium text-foreground">
-                #{transaction.id}
-              </p>
-            </div>
             {transaction.transfer_account_name && (
               <>
                 <div>

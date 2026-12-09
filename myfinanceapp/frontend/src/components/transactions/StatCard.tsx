@@ -1,45 +1,30 @@
 import { Card, Spinner } from "../shadcn";
 
-interface KPICardProps {
+/** A figure above the list: its label and the amount, nothing else. */
+export default function StatCard({
+  title,
+  value,
+  valueClassName = "text-foreground",
+  loading,
+}: {
   title: string;
   value: string;
-  icon: React.ReactNode;
-  iconColor: string;
+  /** The money colour (DESIGN.md): green for money in, red for a loss. */
+  valueClassName?: string;
   loading?: boolean;
-}
-
-export default function StatCard({ title, value, icon, iconColor, loading }: KPICardProps) {
+}) {
   return (
-    <Card className="relative overflow-hidden p-4 sm:p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-2 sm:mb-4">
-          <div
-            className={`p-2 sm:p-3 rounded-lg ${iconColor} bg-opacity-10 [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6`}
-          >
-            {icon}
-          </div>
+    <Card className="p-4 sm:p-5 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+      <p className="text-sm text-foreground-muted">{title}</p>
+      {loading ? (
+        <div className="h-8 flex items-center">
+          <Spinner className="w-5 h-5" />
         </div>
-
-        <div>
-          <p className="text-xs sm:text-sm text-foreground-muted mb-0.5 sm:mb-1">
-            {title}
-          </p>
-          {loading ? (
-            <div className="h-6 sm:h-8 flex items-center">
-              <Spinner className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-          ) : (
-            <p className="text-lg sm:text-2xl font-bold text-foreground truncate">
-              {value}
-            </p>
-          )}
-        </div>
-      </div>
+      ) : (
+        <p className={`mt-1 text-xl sm:text-2xl font-semibold tabular-nums truncate ${valueClassName}`}>
+          {value}
+        </p>
+      )}
     </Card>
   );
 }

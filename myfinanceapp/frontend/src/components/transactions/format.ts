@@ -12,7 +12,7 @@ export const formatTransactionDate = (
   try {
     const date = new Date(dateString);
     if (isNaN(date.getTime())) return "Invalid Date";
-    return format(date, "MMM dd, yyyy");
+    return format(date, "d MMM yyyy");
   } catch {
     return "Invalid Date";
   }

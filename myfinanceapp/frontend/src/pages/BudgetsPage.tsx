@@ -278,7 +278,6 @@ export default function BudgetsPage() {
       <PageHeader
         title="Budgets"
         description="Monthly spending limits by category"
-        accentColor="border-l-violet-500"
       />
 
       {/* KPI Summary Cards */}

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.53.0
+
+**A quicker window for adding a line**
+- It now starts with what you know first: **Amount**, then **Recipient** (the shop or person), then **Category**. When you have a rule for that shop, the category fills itself in right below, then **Account** and **Date**
+- **Owner, due date, description and tags** wait under **More**. They open by themselves when a line already has one, for example a line from a bank statement with its description
+- Refunds, loan payments, savings goals and investment trades keep the order they had
+- The amount shows the account's currency (€, kr) once the account is chosen
+- Empty boxes now say what goes in them (*Choose the account*, *Another category*)
+- **Auto-Categorize** is now **Suggest category**, and says how often this shop's lines went to that category
+
+**A calmer Transactions page**
+- Three figures at the top: **Money in** (green), **Money out** and **Net**, for all your lines or the ones your filters show. The line under the title says which
+- Each line shows the shop first, then its category in grey
+- **Filters** and **Export CSV** sit next to the title. Adding a line is the **+ Add** button at the top, as on every page
+- The page buttons (first, previous, next, last) and **lines per page** are now at the bottom of the list
+- An opened line shows dates as *7 Dec 2026*, and no longer shows its internal number or a repeated currency
+- The filters say **Clear** and **Apply**, with larger buttons
+- The coloured stripe beside page titles is gone on every page
+
 ## 2.52.0
 
 **The new look is now the only look**

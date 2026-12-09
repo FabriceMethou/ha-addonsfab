@@ -30,8 +30,8 @@ export async function pick(dialog: Locator, label: string, option: string) {
 }
 
 export async function openAddWindow(page: Page) {
-  // The header's button (on every page); the Transactions page has its own
-  // "Add Transaction" too, which a loose match also finds.
+  // The header's button, on every page (exact: the window's own submit
+  // button says "Add transaction" too).
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();

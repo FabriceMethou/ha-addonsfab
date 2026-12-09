@@ -38,9 +38,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Receipt,
-  Wallet,
-  ArrowUpCircle,
-  ArrowDownCircle,
+  ChevronsLeft,
+  ChevronsRight,
 } from "lucide-react";
 import {
   REFUND_CATEGORY,
@@ -549,76 +548,67 @@ export default function TransactionsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header: the answer first (DESIGN.md), then the two tools */}
       <PageHeader
         title="Transactions"
-        description="All your financial transactions"
-        accentColor="border-l-rose-500"
+        description={
+          transactionsLoading
+            ? undefined
+            : `${totalTransactions.toLocaleString()} ${totalTransactions === 1 ? "line" : "lines"}${
+                Object.values(appliedFilters).some((v) => v) ? " matching your filters" : ", all time"
+              }`
+        }
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+              className={showFilters ? "bg-surface-hover" : ""}
+            >
+              <Filter className="w-4 h-4 mr-2" />
+              Filters
+              {hasActiveFilters &&
+                ` (${Object.values(filters).filter((v) => v).length})`}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={exportToCSV}
+              disabled={!transactionsData || transactionsData.length === 0}
+              aria-label="Export to CSV"
+            >
+              <Download className="w-4 h-4 sm:mr-2" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+          </>
+        }
       />
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
+      {/* The money of the lines shown: all of them, or the filtered ones */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
         <StatCard
-          title="Total Transactions"
-          value={totalTransactions.toString()}
-          icon={<Receipt size={24} className="text-blue-500" />}
-          iconColor="bg-blue-500"
-          loading={transactionsLoading}
-        />
-        <StatCard
-          title="Total Income"
+          title="Money in"
           value={formatCurrency(totalIncome, summaryCurrency)}
-          icon={<ArrowUpCircle size={24} className="text-emerald-500" />}
-          iconColor="bg-emerald-500"
+          valueClassName={totalIncome > 0 ? "text-success" : "text-foreground-muted"}
           loading={summaryLoading}
         />
         <StatCard
-          title="Total Expenses"
+          title="Money out"
           value={formatCurrency(totalExpenses, summaryCurrency)}
-          icon={<ArrowDownCircle size={24} className="text-rose-500" />}
-          iconColor="bg-rose-500"
+          valueClassName={totalExpenses > 0 ? "text-foreground" : "text-foreground-muted"}
           loading={summaryLoading}
         />
-        <StatCard
-          title="Net Change"
-          // Signed on purpose: a negative net change must not read as a gain
-          value={formatCurrencyUtil(netChange, summaryCurrency)}
-          icon={
-            <Wallet
-              size={24}
-              className={netChange >= 0 ? "text-emerald-500" : "text-rose-500"}
-            />
-          }
-          iconColor={netChange >= 0 ? "bg-emerald-500" : "bg-rose-500"}
-          loading={summaryLoading}
-        />
-      </div>
-
-      {/* Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
-        <Button
-          variant={showFilters ? "default" : "outline"}
-          onClick={() => setShowFilters(!showFilters)}
-        >
-          <Filter className="w-4 h-4 mr-2" />
-          Filters{" "}
-          {hasActiveFilters &&
-            `(${Object.values(filters).filter((v) => v).length})`}
-        </Button>
-        <Button
-          variant="outline"
-          onClick={exportToCSV}
-          disabled={!transactionsData || transactionsData.length === 0}
-        >
-          <Download className="w-4 h-4 mr-2" />
-          Export CSV
-        </Button>
-        <Button
-          onClick={() => openAdd()}
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add Transaction
-        </Button>
+        <div className="col-span-2 sm:col-span-1">
+          <StatCard
+            title="Net"
+            // Signed on purpose: a negative net change must not read as a gain
+            value={formatCurrencyUtil(netChange, summaryCurrency)}
+            valueClassName={
+              netChange > 0 ? "text-success" : netChange < 0 ? "text-error" : "text-foreground-muted"
+            }
+            loading={summaryLoading}
+          />
+        </div>
       </div>
 
       {/* Opened from a dashboard card: say what the list is and what it adds up to */}
@@ -654,56 +644,15 @@ export default function TransactionsPage() {
           hasUnappliedChanges={hasUnappliedChanges}
           applyFilters={applyFilters}
           clearFilters={clearFilters}
-          totalTransactions={totalTransactions}
         />
       )}
 
-      {/* Pagination Controls - Top */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-foreground-muted">Show</span>
-          <Select
-            value={pageSize.toString()}
-            onValueChange={(value) => setPageSize(parseInt(value))}
-          >
-            <SelectTrigger className="w-20">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="25">25</SelectItem>
-              <SelectItem value="50">50</SelectItem>
-              <SelectItem value="100">100</SelectItem>
-            </SelectContent>
-          </Select>
-          <span className="text-sm text-foreground-muted">per page</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-foreground-muted">
-            {(currentPage - 1) * pageSize + 1}-
-            {Math.min(currentPage * pageSize, totalTransactions)} of{" "}
-            {totalTransactions}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <span className="text-sm font-medium px-2">
-            Page {currentPage} of {totalPages || 1}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage >= totalPages}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-      </div>
+      {totalTransactions > 0 && (
+        <p className="text-sm text-foreground-muted tabular-nums">
+          {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalTransactions)} of{" "}
+          {totalTransactions.toLocaleString()}
+        </p>
+      )}
 
       {/* Change the category of several lines at once */}
       <SelectionBar
@@ -772,14 +721,14 @@ export default function TransactionsPage() {
                       setSelected(next);
                     }}
                   />
-                  <Badge variant="outline" size="sm" className="flex-shrink-0">
-                    {transaction.type_name}
-                  </Badge>
                   <div className="truncate flex-1 min-w-0">
                     <span className="text-foreground">
                       {transaction.destinataire ||
                         transaction.description ||
                         "-"}
+                    </span>
+                    <span className="ml-2 text-sm text-foreground-muted">
+                      {transaction.type_name}
                     </span>
                     {transferLabel && (
                       <span className={`ml-2 text-xs ${amountColor}`}>
@@ -813,7 +762,7 @@ export default function TransactionsPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    <span className={`font-bold tabular-nums ${amountColor}`}>
+                    <span className={`font-semibold tabular-nums ${amountColor}`}>
                       {amountSign}
                       {amountDisplay}
                     </span>
@@ -850,21 +799,21 @@ export default function TransactionsPage() {
         {paginatedTransactions.length === 0 && (
           <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
             <div className="flex flex-col items-center justify-center min-h-[300px]">
-              <Receipt className="h-20 w-20 text-foreground-muted mb-4" />
-              <h2 className="text-xl font-semibold text-foreground-muted mb-2">
-                No Transactions Found
+              <Receipt className="h-10 w-10 text-foreground-muted mb-4" />
+              <h2 className="text-lg font-semibold text-foreground mb-2">
+                No lines found
               </h2>
               <p className="text-sm text-foreground-muted mb-6">
                 {hasActiveFilters
-                  ? "Try adjusting your filters"
-                  : "Start by adding your first transaction"}
+                  ? "No line matches these filters. Change them, or clear them."
+                  : "Add your first line, or import a bank statement."}
               </p>
               {!hasActiveFilters && (
                 <Button
                   onClick={() => openAdd()}
                 >
                   <Plus className="w-4 h-4 mr-2" />
-                  Add Transaction
+                  Add transaction
                 </Button>
               )}
             </div>
@@ -872,46 +821,65 @@ export default function TransactionsPage() {
         )}
       </div>
 
-      {/* Pagination Controls - Bottom */}
-      {totalPages > 1 && (
-        <div className="flex justify-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage(1)}
-            disabled={currentPage === 1}
-          >
-            First
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Previous
-          </Button>
-          <span className="flex items-center px-4 text-sm text-foreground-muted">
-            Page {currentPage} of {totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage >= totalPages}
-          >
-            Next
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage(totalPages)}
-            disabled={currentPage >= totalPages}
-          >
-            Last
-          </Button>
+      {/* Pages, and how many lines a page shows */}
+      {totalTransactions > 25 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="text-sm text-foreground-muted">Show</span>
+            <Select
+              value={pageSize.toString()}
+              onValueChange={(value) => setPageSize(parseInt(value))}
+            >
+              <SelectTrigger className="w-20" aria-label="Lines per page">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="25">25</SelectItem>
+                <SelectItem value="50">50</SelectItem>
+                <SelectItem value="100">100</SelectItem>
+              </SelectContent>
+            </Select>
+            <span className="text-sm text-foreground-muted">per page</span>
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setCurrentPage(1)}
+                disabled={currentPage === 1}
+                aria-label="First page"
+              >
+                <ChevronsLeft className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <span className="text-sm text-foreground-muted tabular-nums px-1 whitespace-nowrap">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                aria-label="Next page"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setCurrentPage(totalPages)}
+                disabled={currentPage >= totalPages}
+                aria-label="Last page"
+              >
+                <ChevronsRight className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
