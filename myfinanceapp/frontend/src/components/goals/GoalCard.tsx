@@ -147,7 +147,7 @@ export function GoalCard({
             <>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={onReopen}
                 aria-label="Open the goal again"
                 title="Open again"
@@ -156,11 +156,11 @@ export function GoalCard({
               </Button>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={onDelete}
                 aria-label="Delete the goal for good"
                 title="Delete for good"
-                className="text-error hover:text-error"
+                className="text-foreground-muted hover:text-error"
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -169,7 +169,7 @@ export function GoalCard({
             <>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={onEdit}
                 aria-label="Edit the goal"
                 title="Edit"
@@ -178,7 +178,7 @@ export function GoalCard({
               </Button>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={onClose}
                 aria-label="Close the goal"
                 title="Close the goal"
@@ -213,7 +213,7 @@ export function GoalCard({
             </span>
             <span className="text-sm text-foreground-muted tabular-nums">
               of {money(goal.target_amount)}
-              {p.percent != null && ` · ${p.percent} %`}
+              {p.percent != null && ` · ${p.percent}%`}
             </span>
           </div>
           <Progress
@@ -247,6 +247,7 @@ export function GoalCard({
               <span className="w-48 truncate text-foreground">
                 {part.account_name || "Not on a specific account"}
               </span>
+              {goal.by_account.length > 1 ? (
               <span className="flex-1 h-1.5 rounded-full bg-surface-hover overflow-hidden">
                 <span
                   className="block h-full rounded-full bg-primary"
@@ -255,6 +256,9 @@ export function GoalCard({
                   }}
                 />
               </span>
+              ) : (
+                <span className="flex-1" />
+              )}
               <span className="tabular-nums text-foreground w-28 text-right">
                 {money(part.amount)}
               </span>
@@ -284,7 +288,7 @@ export function GoalCard({
 
       {!closed && invest && (
         <div className="flex flex-wrap gap-2 mt-4">
-          <Button size="sm" onClick={onAddPurchase} disabled={!goal.account_id}>
+          <Button onClick={onAddPurchase} disabled={!goal.account_id}>
             <ShoppingCart className="h-4 w-4 mr-1" />
             Add a purchase
           </Button>
@@ -293,19 +297,19 @@ export function GoalCard({
       {!closed && !invest && (
         <div className="flex flex-wrap gap-2 mt-4">
           {p.status === "reached" ? (
-            <Button size="sm" onClick={onClose}>
+            <Button onClick={onClose}>
               <Archive className="h-4 w-4 mr-1" />
               Close the goal
             </Button>
           ) : (
-            <Button size="sm" onClick={onIn}>
+            <Button onClick={onIn}>
               <Plus className="h-4 w-4 mr-1" />
               Put money aside
             </Button>
           )}
           <Button
             variant="outline"
-            size="sm"
+           
             onClick={onOut}
             disabled={goal.current_amount <= 0}
           >
@@ -314,7 +318,7 @@ export function GoalCard({
           </Button>
           <Button
             variant="outline"
-            size="sm"
+           
             onClick={onMove}
             disabled={goal.by_account.length === 0}
             title="Keep some of it on another account"
@@ -440,7 +444,7 @@ export function GoalEntries({
                 onClick={() => onDelete(e)}
                 aria-label="Delete this entry"
                 title="Delete"
-                className="text-error hover:text-error"
+                className="text-foreground-muted hover:text-error"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>

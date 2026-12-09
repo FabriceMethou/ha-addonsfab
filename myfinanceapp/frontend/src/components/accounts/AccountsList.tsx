@@ -1,5 +1,6 @@
+import { formatDate } from "../../lib/utils";
 import { Link } from "react-router-dom";
-import { Card, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
+import { Card, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { Plus, Edit2, Trash2, Wallet, CheckCircle, Coins, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -18,8 +19,8 @@ export default function AccountsList(props: any) {
               className={`w-4 h-4 mr-2 ${recalculateBalancesMutation.isPending ? "animate-spin" : ""}`}
             />
             {recalculateBalancesMutation.isPending
-              ? "Recalculating..."
-              : "Recalculate Balances"}
+              ? "Recalculating…"
+              : "Recalculate balances"}
           </Button>
           <Button
             onClick={() => {
@@ -29,7 +30,7 @@ export default function AccountsList(props: any) {
             }}
           >
             <Plus className="w-4 h-4 mr-2" />
-            Add Account
+            Add account
           </Button>
         </div>
 
@@ -56,11 +57,11 @@ export default function AccountsList(props: any) {
                             {account.name || "-"}
                           </p>
                           <p className="text-xs text-foreground-muted">
-                            {account.bank_name} • {account.owner_name}
+                            {[account.bank_name, account.owner_name].filter(Boolean).join(" · ")}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          <span className="font-bold text-primary">
+                          <span className={`font-semibold tabular-nums ${account.balance < 0 ? "text-error" : "text-foreground"}`}>
                             {formatCurrency(
                               account.balance,
                               account.currency,
@@ -81,9 +82,9 @@ export default function AccountsList(props: any) {
                             <p className="text-xs text-foreground-muted">
                               Type
                             </p>
-                            <Badge variant="default" size="sm">
-                              {account.account_type}
-                            </Badge>
+                            <p className="text-sm text-foreground">
+                              {account.account_type ? account.account_type.charAt(0).toUpperCase() + account.account_type.slice(1) : "-"}
+                            </p>
                           </div>
                           <div>
                             <p className="text-xs text-foreground-muted">
@@ -99,9 +100,7 @@ export default function AccountsList(props: any) {
                             </p>
                             <p className="text-sm">
                               {account.opening_date
-                                ? new Date(
-                                    account.opening_date,
-                                  ).toLocaleDateString("de-DE")
+                                ? formatDate(account.opening_date)
                                 : "-"}
                             </p>
                           </div>
@@ -118,7 +117,7 @@ export default function AccountsList(props: any) {
                               size="sm"
                               onClick={() => openStatement(account)}
                             >
-                              <Coins className="w-4 h-4 mr-1 text-warning" />{" "}
+                              <Coins className="w-4 h-4 mr-1 text-foreground-muted" />{" "}
                               Update value
                             </Button>
                           )}
@@ -128,7 +127,7 @@ export default function AccountsList(props: any) {
                             onClick={() => handleOpenValidation(account)}
                           >
                             <CheckCircle className="w-4 h-4 mr-1 text-success" />{" "}
-                            Validate
+                            Check balance
                           </Button>
                           <Button
                             variant="ghost"
@@ -147,7 +146,7 @@ export default function AccountsList(props: any) {
                               })
                             }
                           >
-                            <Trash2 className="w-4 h-4 mr-1 text-error" />{" "}
+                            <Trash2 className="w-4 h-4 mr-1" />{" "}
                             Delete
                           </Button>
                         </div>
@@ -182,11 +181,11 @@ export default function AccountsList(props: any) {
                       <TableCell>{account.bank_name}</TableCell>
                       <TableCell>{account.owner_name}</TableCell>
                       <TableCell>
-                        <Badge variant="default" size="sm">
-                          {account.account_type}
-                        </Badge>
+                        <span className="text-foreground-muted">
+                          {account.account_type ? account.account_type.charAt(0).toUpperCase() + account.account_type.slice(1) : "-"}
+                        </span>
                       </TableCell>
-                      <TableCell className="text-right font-bold">
+                      <TableCell className={`text-right font-semibold tabular-nums ${account.balance < 0 ? "text-error" : ""}`}>
                         {formatCurrency(account.balance, account.currency)}
                         {accountStatementNote(account) && (
                           <span className="block text-xs font-normal text-foreground-muted">
@@ -223,9 +222,7 @@ export default function AccountsList(props: any) {
                       <TableCell>{account.currency}</TableCell>
                       <TableCell>
                         {account.opening_date
-                          ? new Date(
-                              account.opening_date,
-                            ).toLocaleDateString("de-DE")
+                          ? formatDate(account.opening_date)
                           : "-"}
                       </TableCell>
                       <TableCell className="text-right">
@@ -236,24 +233,28 @@ export default function AccountsList(props: any) {
                               size="icon"
                               onClick={() => openStatement(account)}
                               title="Update value from your statement"
+                              aria-label={`Update ${account.name}'s value from your statement`}
                             >
-                              <Coins className="w-4 h-4 text-warning" />
+                              <Coins className="w-4 h-4 text-foreground-muted" />
                             </Button>
                           )}
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => handleOpenValidation(account)}
-                            title="Validate Balance"
+                            title="Check the balance against a statement"
+                            aria-label={`Check ${account.name}'s balance against a statement`}
                           >
-                            <CheckCircle className="w-4 h-4 text-success" />
+                            <CheckCircle className="w-4 h-4 text-foreground-muted" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => handleEditAccount(account)}
+                            title="Edit"
+                            aria-label={`Edit ${account.name}`}
                           >
-                            <Edit2 className="w-4 h-4" />
+                            <Edit2 className="w-4 h-4 text-foreground-muted" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -264,8 +265,11 @@ export default function AccountsList(props: any) {
                                 item: account,
                               })
                             }
+                            title="Delete"
+                            aria-label={`Delete ${account.name}`}
+                            className="text-foreground-muted hover:text-error"
                           >
-                            <Trash2 className="w-4 h-4 text-error" />
+                            <Trash2 className="w-4 h-4" />
                           </Button>
                         </div>
                       </TableCell>

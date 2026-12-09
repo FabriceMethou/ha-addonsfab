@@ -9,13 +9,8 @@ import {
   Plus,
   Pencil,
   Trash2,
-  TrendingUp,
-  TrendingDown,
   Target,
   AlertTriangle,
-  Wallet,
-  CheckCircle2,
-  DollarSign,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -24,7 +19,6 @@ import {
   Card,
   Input,
   Badge,
-  Progress,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -46,12 +40,12 @@ import {
   BudgetsSkeleton,
 } from "../components/shadcn";
 import { budgetsAPI, categoriesAPI, currenciesAPI, accountsAPI } from "../services/api";
-import { User } from "lucide-react";
 import { format } from "date-fns";
-import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
-import { sumMoney, absMoney } from "../lib/money";
+import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
+import { sumMoney, absMoney, subtractMoney } from "../lib/money";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import PageHeader from "../components/PageHeader";
+import KPICard from "../components/KPICard";
 
 export default function BudgetsPage() {
   const toast = useToast();
@@ -238,29 +232,15 @@ export default function BudgetsPage() {
     return formatCurrencyUtil(amount, currency || displayCurrency);
   };
 
-  const calculateProgress = (spent: number, budget: number) => {
-    if (budget === 0) return 0;
-    return Math.min((spent / budget) * 100, 100);
-  };
-
-  const getProgressVariant = (
-    spent: number,
-    budget: number,
-  ): "success" | "warning" | "error" => {
-    const percentage = (spent / budget) * 100;
-    if (percentage >= 100) return "error";
-    if (percentage >= 80) return "warning";
-    return "success";
-  };
+  // The real share used (194% when over): the bar caps itself at full.
+  const calculateProgress = (spent: number, budget: number) =>
+    budget === 0 ? 0 : (spent / budget) * 100;
 
   if (budgetsLoading) {
     return <BudgetsSkeleton />;
   }
 
   // Calculate KPI metrics using precise decimal arithmetic
-  const totalBudgets = budgetsData?.length || 0;
-  const activeBudgets =
-    budgetsData?.filter((b: any) => b.is_active).length || 0;
   const monthlyActiveBudgets = (budgetsData || []).filter(
     (b: any) => b.period === "monthly" && b.is_active,
   );
@@ -271,110 +251,56 @@ export default function BudgetsPage() {
   const budgetsOnTrack =
     vsActualData?.filter((item: any) => item.actual <= item.budget).length || 0;
   const totalTrackedBudgets = vsActualData?.length || 0;
+  // What is left in this month's budgets, as on the dashboard (yearly ones aside).
+  const monthlyRows = (vsActualData || []).filter((item: any) => item.period !== "yearly");
+  const leftThisMonth = subtractMoney(
+    sumMoney(monthlyRows, (item: any) => item.budget),
+    sumMoney(monthlyRows, (item: any) => Math.max(0, item.actual || 0)),
+  );
+  const monthName = format(new Date(currentYear, currentMonth - 1), "MMMM");
+  const openAddBudget = () => {
+    setEditingBudget(null);
+    resetForm();
+    setOpenDialog(true);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header: the answer first (DESIGN.md) */}
       <PageHeader
         title="Budgets"
-        description="Monthly spending limits by category"
+        description={
+          monthlyRows.length === 0
+            ? "Monthly spending limits by category"
+            : leftThisMonth < 0
+              ? `${formatCurrency(absMoney(leftThisMonth))} over your budgets this ${monthName}`
+              : `${formatCurrency(leftThisMonth)} left in your budgets this ${monthName}`
+        }
+        actions={
+          <Button onClick={openAddBudget}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add budget
+          </Button>
+        }
       />
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {/* Total Budgets */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-blue-500 bg-opacity-10">
-                <Target className="h-6 w-6 text-blue-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">
-                Total Budgets
-              </p>
-              <p className="text-2xl font-bold text-foreground">
-                {totalBudgets}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Active Budgets */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-emerald-500 bg-opacity-10">
-                <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">
-                Active Budgets
-              </p>
-              <p className="text-2xl font-bold text-foreground">
-                {activeBudgets}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Monthly Budget Total */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-violet-500 bg-opacity-10">
-                <DollarSign className="h-6 w-6 text-violet-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">
-                Monthly Budget
-              </p>
-              <p className="text-2xl font-bold text-foreground">
-                {formatCurrency(totalMonthlyBudget)}
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Budgets On Track */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-cyan-500 bg-opacity-10">
-                <Wallet className="h-6 w-6 text-cyan-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">
-                On Track This Month
-              </p>
-              <p className="text-2xl font-bold text-foreground">
-                {budgetsOnTrack}/{totalTrackedBudgets}
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Action Bar */}
-      <div className="flex justify-end">
-        <Button
-          onClick={() => {
-            setEditingBudget(null);
-            resetForm();
-            setOpenDialog(true);
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Budget
-        </Button>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <KPICard title="Budgeted per month" value={formatCurrency(totalMonthlyBudget)} />
+        <KPICard
+          title="Left this month"
+          value={
+            leftThisMonth < 0
+              ? `${formatCurrency(absMoney(leftThisMonth))} over`
+              : formatCurrency(leftThisMonth)
+          }
+          valueClassName={leftThisMonth < 0 ? "text-error" : leftThisMonth > 0 ? "text-success" : "text-foreground-muted"}
+        />
+        <div className="col-span-2 sm:col-span-1">
+          <KPICard
+            title="On track"
+            value={totalTrackedBudgets ? `${budgetsOnTrack} of ${totalTrackedBudgets}` : "-"}
+          />
+        </div>
       </div>
 
       {/* Current Month Budget vs Actual */}
@@ -382,17 +308,15 @@ export default function BudgetsPage() {
         <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold text-foreground">
-              Budget vs Actual -{" "}
-              {format(new Date(currentYear, currentMonth - 1), "MMMM yyyy")}
+              {format(new Date(currentYear, currentMonth - 1), "MMMM yyyy")}: spent against budget
             </h2>
-            <Badge variant="outline" className="text-xs">
-              Amounts in {displayCurrency}
-            </Badge>
+            <span className="text-xs text-foreground-muted">
+              In {displayCurrency}
+            </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {vsActualData.map((item: any) => {
               const progress = calculateProgress(item.actual, item.budget);
-              const variant = getProgressVariant(item.actual, item.budget);
               const remaining = item.budget - item.actual;
 
               return (
@@ -408,33 +332,31 @@ export default function BudgetsPage() {
                         </Badge>
                       )}
                       {item.owner_name && (
-                        <Badge variant="default" size="sm" className="shrink-0">
-                          <User className="w-3 h-3 mr-1" />
+                        <span className="shrink-0 text-sm text-foreground-muted">
                           {item.owner_name}
-                        </Badge>
+                        </span>
                       )}
                     </div>
-                    <Badge variant={remaining >= 0 ? "success" : "destructive"}>
-                      {remaining >= 0 ? (
-                        <TrendingUp className="h-3 w-3 mr-1" />
-                      ) : (
-                        <TrendingDown className="h-3 w-3 mr-1" />
-                      )}
+                    <span className={`shrink-0 text-sm tabular-nums ${remaining >= 0 ? "text-foreground-muted" : "text-error"}`}>
                       {remaining >= 0
                         ? `${formatCurrency(remaining)} left`
                         : `${formatCurrency(absMoney(remaining))} over`}
-                    </Badge>
+                    </span>
                   </div>
-                  <div className="flex justify-between text-sm text-foreground-muted mb-2">
-                    <span>Spent: {formatCurrency(item.actual)}</span>
-                    <span>Budget: {formatCurrency(item.budget)}</span>
+                  <p className="text-sm text-foreground-muted tabular-nums mb-2">
+                    {formatCurrency(item.actual)} of {formatCurrency(item.budget)}
+                  </p>
+                  <div
+                    className="h-1.5 rounded-full bg-surface-hover overflow-hidden"
+                    role="img"
+                    aria-label={`${progress.toFixed(1)}% used`}
+                  >
+                    <div
+                      className={`h-full rounded-full ${remaining < 0 ? "bg-error" : "bg-foreground-subtle/50"}`}
+                      style={{ width: `${Math.min(100, progress)}%` }}
+                    />
                   </div>
-                  <Progress
-                    value={progress}
-                    variant={variant}
-                    className="h-2"
-                  />
-                  <p className="text-xs text-foreground-muted mt-1">
+                  <p className="text-xs text-foreground-muted mt-1 tabular-nums">
                     {progress.toFixed(1)}% used
                     {item.period === "yearly" && " of the year's budget"}
                     {item.alert_levels?.length > 0 &&
@@ -450,7 +372,7 @@ export default function BudgetsPage() {
       {/* All Budgets Table */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
         <h2 className="text-lg font-semibold text-foreground mb-4">
-          All Budgets
+          All budgets
         </h2>
         {budgetsData && budgetsData.length > 0 ? (
           isMobile ? (
@@ -473,29 +395,16 @@ export default function BudgetsPage() {
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-foreground truncate">
-                            {budget.type_name || "Unknown Category"}
+                            {budget.type_name || "Unknown category"}
                           </div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <Badge
-                              variant={
-                                budget.period === "monthly"
-                                  ? "default"
-                                  : "secondary"
-                              }
-                              className="text-xs"
-                            >
-                              {budget.period === "monthly"
-                                ? "Monthly"
-                                : "Yearly"}
-                            </Badge>
-                            <Badge variant="outline" className="text-xs">
-                              {budget.currency || "EUR"}
-                            </Badge>
+                          <div className="mt-1 text-sm text-foreground-muted">
+                            {budget.period === "monthly" ? "Monthly" : "Yearly"}
+                            {!budget.is_active && " · Inactive"}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <div className="text-right">
-                            <div className="font-bold text-foreground">
+                            <div className="font-semibold tabular-nums text-foreground">
                               {formatCurrency(budget.amount, budget.currency)}
                             </div>
                           </div>
@@ -512,27 +421,21 @@ export default function BudgetsPage() {
                         <div className="grid grid-cols-2 gap-3 mb-3">
                           <div>
                             <div className="text-xs text-foreground-muted mb-1">
-                              Start Date
+                              Start date
                             </div>
                             <div className="text-sm text-foreground">
                               {budget.start_date
-                                ? format(
-                                    new Date(budget.start_date),
-                                    "MMM dd, yyyy",
-                                  )
+                                ? formatDate(budget.start_date)
                                 : "-"}
                             </div>
                           </div>
                           <div>
                             <div className="text-xs text-foreground-muted mb-1">
-                              End Date
+                              End date
                             </div>
                             <div className="text-sm text-foreground">
                               {budget.end_date
-                                ? format(
-                                    new Date(budget.end_date),
-                                    "MMM dd, yyyy",
-                                  )
+                                ? formatDate(budget.end_date)
                                 : "Ongoing"}
                             </div>
                           </div>
@@ -541,13 +444,7 @@ export default function BudgetsPage() {
                               Status
                             </div>
                             <div className="text-sm">
-                              <Badge
-                                variant={
-                                  budget.is_active ? "success" : "secondary"
-                                }
-                              >
-                                {budget.is_active ? "Active" : "Inactive"}
-                              </Badge>
+                              {budget.is_active ? "Active" : "Inactive"}
                             </div>
                           </div>
                         </div>
@@ -587,8 +484,8 @@ export default function BudgetsPage() {
                     <TableHead>Amount</TableHead>
                     <TableHead>Currency</TableHead>
                     <TableHead>Period</TableHead>
-                    <TableHead>Start Date</TableHead>
-                    <TableHead>End Date</TableHead>
+                    <TableHead>Start date</TableHead>
+                    <TableHead>End date</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -597,53 +494,36 @@ export default function BudgetsPage() {
                   {budgetsData.map((budget: any) => (
                     <TableRow key={budget.id}>
                       <TableCell className="font-medium">
-                        {budget.type_name || "Unknown Category"}
+                        {budget.type_name || "Unknown category"}
                       </TableCell>
                       <TableCell>
                         {budget.owner_name ? (
-                          <Badge variant="default" size="sm">
-                            <User className="w-3 h-3 mr-1" />
-                            {budget.owner_name}
-                          </Badge>
+                          <span className="text-sm">{budget.owner_name}</span>
                         ) : (
                           <span className="text-foreground-muted text-sm">All</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="tabular-nums">
                         {formatCurrency(budget.amount, budget.currency)}
                       </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">
-                          {budget.currency || "EUR"}
-                        </Badge>
+                      <TableCell className="text-foreground-muted">
+                        {budget.currency || "EUR"}
                       </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            budget.period === "monthly"
-                              ? "default"
-                              : "secondary"
-                          }
-                        >
-                          {budget.period === "monthly" ? "Monthly" : "Yearly"}
-                        </Badge>
+                      <TableCell className="text-foreground-muted">
+                        {budget.period === "monthly" ? "Monthly" : "Yearly"}
                       </TableCell>
                       <TableCell>
                         {budget.start_date
-                          ? format(new Date(budget.start_date), "MMM dd, yyyy")
+                          ? formatDate(budget.start_date)
                           : "-"}
                       </TableCell>
                       <TableCell>
                         {budget.end_date
-                          ? format(new Date(budget.end_date), "MMM dd, yyyy")
+                          ? formatDate(budget.end_date)
                           : "Ongoing"}
                       </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={budget.is_active ? "success" : "secondary"}
-                        >
-                          {budget.is_active ? "Active" : "Inactive"}
-                        </Badge>
+                      <TableCell className="text-foreground-muted">
+                        {budget.is_active ? "" : "Inactive"}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
@@ -651,6 +531,7 @@ export default function BudgetsPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => handleEdit(budget)}
+                            aria-label="Edit budget"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -658,7 +539,8 @@ export default function BudgetsPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => setDeleteConfirm(budget)}
-                            className="text-error hover:text-error"
+                            className="text-foreground-muted hover:text-error"
+                            aria-label="Delete budget"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -674,17 +556,11 @@ export default function BudgetsPage() {
           <div className="flex flex-col items-center justify-center min-h-[200px]">
             <Target className="h-16 w-16 text-foreground-muted mb-4" />
             <p className="text-foreground-muted mb-4">
-              No budgets found. Click "Add Budget" to create your first budget.
+              No budget yet. A budget sets how much a category may cost each month.
             </p>
-            <Button
-              onClick={() => {
-                setEditingBudget(null);
-                resetForm();
-                setOpenDialog(true);
-              }}
-            >
+            <Button onClick={openAddBudget}>
               <Plus className="h-4 w-4 mr-2" />
-              Add Budget
+              Add budget
             </Button>
           </div>
         )}
@@ -704,7 +580,7 @@ export default function BudgetsPage() {
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>
-              {editingBudget ? "Edit Budget" : "Add Budget"}
+              {editingBudget ? "Edit budget" : "Add budget"}
             </DialogTitle>
             <DialogDescription>
               {editingBudget
@@ -770,7 +646,7 @@ export default function BudgetsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <FormField
-                  label="Budget Amount"
+                  label="Budget amount"
                   error={errors.amount?.message}
                   required
                 >
@@ -839,14 +715,14 @@ export default function BudgetsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
-                  label="Start Date"
+                  label="Start date"
                   error={errors.start_date?.message}
                   required
                 >
                   <Input type="date" {...register("start_date")} />
                 </FormField>
                 <FormField
-                  label="End Date (Optional)"
+                  label="End date"
                   helperText="Leave empty for ongoing budget"
                 >
                   <Input type="date" {...register("end_date")} />
@@ -908,10 +784,10 @@ export default function BudgetsPage() {
                 {editingBudget
                   ? updateMutation.isPending
                     ? "Updating..."
-                    : "Update Budget"
+                    : "Update budget"
                   : createMutation.isPending
                     ? "Adding..."
-                    : "Add Budget"}
+                    : "Add budget"}
               </Button>
             </DialogFooter>
           </form>
@@ -925,7 +801,7 @@ export default function BudgetsPage() {
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Confirm delete</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this budget.
             </DialogDescription>

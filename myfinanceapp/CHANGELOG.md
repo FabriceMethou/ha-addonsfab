@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.54.0
+
+**Budgets**
+- The line under the title says how much is left in your budgets this month, or how much you are over
+- Three figures at the top: **Budgeted per month**, **Left this month** (green, or red when you are over) and **On track** (for example *2 of 3*)
+- Each budget shows what is left, or how much it is over in red, then *€348.80 of €650.00*
+- A budget you have gone past now shows its real share, for example *193.8% used*, instead of stopping at 100%
+- The bar turns red only when you are over
+
+**Savings goals**
+- Percentages keep their decimal and lose the space: *47.9%*
+- The buttons are larger and easier to tap
+- **Kept on** only appears when a goal's money sits on more than one account
+
+**Accounts**
+- The line under the title gives your total across all accounts
+- **Balances by owner** shows only the people who have accounts. The others are named on one line below
+- Balances are no longer coloured unless they are below zero
+- The buttons beside each account are grey, and say what they do when you hover them
+
+**Also**
+- Dates on Budgets, Accounts and Transactions read *1 Jul 2026*
+- The figure cards on Budgets, Recipients and Reports are plainer, without the coloured icon tiles
+- Buttons and titles use ordinary capitals (**Add account**, **Recalculate balances**)
+
 ## 2.53.0
 
 **A quicker window for adding a line**

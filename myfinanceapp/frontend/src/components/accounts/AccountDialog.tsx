@@ -11,7 +11,7 @@ export default function AccountDialog(props: any) {
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
-              {editingItem ? "Edit Account" : "Add Account"}
+              {editingItem ? "Edit account" : "Add account"}
             </DialogTitle>
             <DialogDescription>
               {editingItem
@@ -21,7 +21,7 @@ export default function AccountDialog(props: any) {
           </DialogHeader>
           <form onSubmit={handleAccountSubmit(onAccountSubmit)}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
-              <FormField label="Account Name" className="sm:col-span-2">
+              <FormField label="Account name" className="sm:col-span-2">
                 <Input
                   {...accountRegister("name")}
                   placeholder="e.g., Main Checking"
@@ -81,7 +81,7 @@ export default function AccountDialog(props: any) {
                 />
               </FormField>
               <FormField
-                label="Account Type"
+                label="Account type"
                 error={accountErrors.account_type?.message}
                 required
               >
@@ -139,7 +139,7 @@ export default function AccountDialog(props: any) {
                 />
               </FormField>
               <FormField
-                label="Current Balance"
+                label="Current balance"
                 error={accountErrors.balance?.message}
                 required
                 helperText={
@@ -167,7 +167,7 @@ export default function AccountDialog(props: any) {
                 />
               </FormField>
               <FormField
-                label="Opening Balance"
+                label="Opening balance"
                 error={accountErrors.opening_balance?.message}
                 helperText={
                   editingItem
@@ -187,7 +187,7 @@ export default function AccountDialog(props: any) {
                   placeholder="Initial balance"
                 />
               </FormField>
-              <FormField label="Opening Date">
+              <FormField label="Opening date">
                 <Input type="date" {...accountRegister("opening_date")} />
               </FormField>
               <FormField label="Linked Account (for investments)">

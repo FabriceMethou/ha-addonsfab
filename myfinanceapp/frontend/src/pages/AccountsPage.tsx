@@ -30,7 +30,6 @@ import {
   Card,
   Button,
   Input,
-  Spinner,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -41,12 +40,7 @@ import {
   AccountsSkeleton,
 } from "../components/shadcn";
 import {
-  Building2,
-  User,
-  Wallet,
   AlertTriangle,
-  Users,
-  Landmark,
 } from "lucide-react";
 
 import AccountsList from "../components/accounts/AccountsList";
@@ -64,66 +58,6 @@ interface TabPanelProps {
 function TabPanel({ children, value, index }: TabPanelProps) {
   if (value !== index) return null;
   return <div className="pt-4">{children}</div>;
-}
-
-// KPI Card Component
-interface KPICardProps {
-  title: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ReactNode;
-  iconColor: string;
-  loading?: boolean;
-}
-
-function KPICard({
-  title,
-  value,
-  subtitle,
-  icon,
-  iconColor,
-  loading,
-}: KPICardProps) {
-  return (
-    <Card className="relative overflow-hidden p-4 sm:p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-2 sm:mb-4">
-          <div
-            className={`p-2 sm:p-3 rounded-lg ${iconColor} bg-opacity-10 [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6`}
-          >
-            {icon}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs sm:text-sm text-foreground-muted mb-0.5 sm:mb-1">
-            {title}
-          </p>
-          {loading ? (
-            <div className="h-6 sm:h-8 flex items-center">
-              <Spinner className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
-          ) : (
-            <>
-              <p className="text-lg sm:text-2xl font-bold text-foreground truncate">
-                {value}
-              </p>
-              {subtitle && (
-                <p className="text-[10px] sm:text-xs text-foreground-muted mt-0.5 sm:mt-1 hidden sm:block">
-                  {subtitle}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
 }
 
 export default function AccountsPage() {
@@ -733,109 +667,78 @@ export default function AccountsPage() {
     (owner: any) => owner.total_balance,
   );
   const totalAccounts = accountsData?.length || 0;
-  const totalBanks = banksData?.length || 0;
-  const totalOwners = ownersData?.length || 0;
 
   if (accountsLoading) {
     return <AccountsSkeleton />;
   }
 
   const tabs = [
-    { label: "Accounts", icon: Wallet },
-    { label: "Banks", icon: Building2 },
-    { label: "Owners", icon: User },
+    { label: "Accounts" },
+    { label: "Banks" },
+    { label: "Owners" },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header: the answer first (DESIGN.md) */}
       <PageHeader
         title="Accounts"
-        description="Your bank accounts and balances"
+        description={
+          accountsLoading
+            ? undefined
+            : `${formatCurrency(totalBalance, displayCurrency)} across ${totalAccounts} ${totalAccounts === 1 ? "account" : "accounts"}`
+        }
       />
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-        <KPICard
-          title="Total Balance"
-          value={formatCurrency(totalBalance, displayCurrency)}
-          subtitle={`All accounts in ${displayCurrency}`}
-          icon={<Wallet size={24} className="text-blue-500" />}
-          iconColor="bg-blue-500"
-          loading={accountsLoading}
-        />
-        <KPICard
-          title="Total Accounts"
-          value={totalAccounts.toString()}
-          subtitle="Active accounts"
-          icon={<Landmark size={24} className="text-emerald-500" />}
-          iconColor="bg-emerald-500"
-          loading={accountsLoading}
-        />
-        <KPICard
-          title="Total Banks"
-          value={totalBanks.toString()}
-          subtitle="Financial institutions"
-          icon={<Building2 size={24} className="text-violet-500" />}
-          iconColor="bg-violet-500"
-        />
-        <KPICard
-          title="Total Owners"
-          value={totalOwners.toString()}
-          subtitle="Account holders"
-          icon={<Users size={24} className="text-amber-500" />}
-          iconColor="bg-amber-500"
-        />
-      </div>
-
-      {/* Owner Summary Cards */}
-      {summaryData && summaryData.length > 0 && (
-        <div>
-          <h2 className="text-lg font-semibold text-foreground mb-4">
-            Balances by Owner
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {summaryData.map((owner: any) => (
-              <Card
-                key={owner.owner_id}
-                className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm"
-              >
-                <div className="flex items-center gap-2 mb-2">
-                  <User className="w-5 h-5 text-primary" />
-                  <span className="text-lg font-semibold text-foreground">
-                    {owner.owner_name}
-                  </span>
-                </div>
-                <p className="text-2xl font-bold text-primary">
-                  {formatCurrency(owner.total_balance)}
-                </p>
-                <p className="text-sm text-foreground-muted">
-                  {owner.account_count} account
-                  {owner.account_count !== 1 ? "s" : ""}
-                </p>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* What each person holds; people without an account in one line */}
+      {summaryData && summaryData.length > 0 && (() => {
+        const holders = summaryData.filter((o: any) => o.account_count > 0);
+        const others = summaryData.filter((o: any) => o.account_count === 0);
+        return (
+          <section aria-labelledby="by-owner">
+            <h2 id="by-owner" className="text-lg font-semibold text-foreground mb-3">
+              Balances by owner
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+              {holders.map((owner: any) => (
+                <Card
+                  key={owner.owner_id}
+                  className="p-4 sm:p-5 rounded-xl border border-border bg-card/50 backdrop-blur-sm"
+                >
+                  <p className="text-sm text-foreground-muted">{owner.owner_name}</p>
+                  <p className={`mt-1 text-xl sm:text-2xl font-semibold tabular-nums ${owner.total_balance < 0 ? "text-error" : "text-foreground"}`}>
+                    {formatCurrency(owner.total_balance)}
+                  </p>
+                  <p className="text-sm text-foreground-muted">
+                    {owner.account_count} account{owner.account_count !== 1 ? "s" : ""}
+                  </p>
+                </Card>
+              ))}
+            </div>
+            {others.length > 0 && (
+              <p className="mt-2 text-sm text-foreground-muted">
+                No account yet: {others.map((o: any) => o.owner_name).join(", ")}
+              </p>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Tabs */}
       <Card className="rounded-xl border border-border bg-card/50 backdrop-blur-sm overflow-hidden">
         <div className="border-b border-border bg-surface/30">
-          <div className="flex flex-wrap">
+          <div className="flex">
             {tabs.map((tab, index) => {
-              const Icon = tab.icon;
               return (
                 <button
                   key={index}
                   onClick={() => setTabValue(index)}
-                  className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-[color,background-color,border-color,box-shadow] ${
+                  className={`flex items-center px-4 sm:px-6 h-12 text-sm font-medium border-b-2 transition-[color,background-color,border-color,box-shadow] ${
                     tabValue === index
-                      ? "border-primary text-primary bg-primary/5"
+                      ? "border-primary text-foreground"
                       : "border-transparent text-foreground-muted hover:text-foreground hover:bg-surface-hover"
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
                   {tab.label}
                 </button>
               );
@@ -921,7 +824,7 @@ export default function AccountsPage() {
       <Dialog open={bankDialog} onOpenChange={setBankDialog}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>{editingBank ? "Edit Bank" : "Add Bank"}</DialogTitle>
+            <DialogTitle>{editingBank ? "Edit bank" : "Add bank"}</DialogTitle>
             <DialogDescription>
               {editingBank
                 ? "Update the bank name."
@@ -931,7 +834,7 @@ export default function AccountsPage() {
           <form onSubmit={handleBankSubmit(onBankSubmit)}>
             <div className="py-4">
               <FormField
-                label="Bank Name"
+                label="Bank name"
                 error={bankErrors.name?.message}
                 required
               >
@@ -972,7 +875,7 @@ export default function AccountsPage() {
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>
-              {editingOwner ? "Edit Owner" : "Add Owner"}
+              {editingOwner ? "Edit owner" : "Add owner"}
             </DialogTitle>
             <DialogDescription>
               {editingOwner
@@ -983,7 +886,7 @@ export default function AccountsPage() {
           <form onSubmit={handleOwnerSubmit(onOwnerSubmit)}>
             <div className="py-4">
               <FormField
-                label="Owner Name"
+                label="Owner name"
                 error={ownerErrors.name?.message}
                 required
               >
@@ -1026,7 +929,7 @@ export default function AccountsPage() {
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete Bank</DialogTitle>
+            <DialogTitle>Confirm delete bank</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this bank from your account list.
             </DialogDescription>
@@ -1064,7 +967,7 @@ export default function AccountsPage() {
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete Owner</DialogTitle>
+            <DialogTitle>Confirm delete owner</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this owner from your account list.
             </DialogDescription>
@@ -1102,7 +1005,7 @@ export default function AccountsPage() {
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Confirm delete</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this account and its associated data.
             </DialogDescription>

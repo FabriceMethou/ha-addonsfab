@@ -1,4 +1,4 @@
-import { Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
+import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { Plus, Edit2, Trash2, Building2 } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -16,7 +16,7 @@ export default function BanksList(props: any) {
             }}
           >
             <Plus className="w-4 h-4 mr-2" />
-            Add Bank
+            Add bank
           </Button>
         </div>
 
@@ -24,7 +24,7 @@ export default function BanksList(props: any) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Bank Name</TableHead>
+                <TableHead>Bank name</TableHead>
                 <TableHead className="text-right">Accounts</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -41,9 +41,7 @@ export default function BanksList(props: any) {
                         {bank.name}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Badge variant="default" size="sm">
-                          {bankAccountCount}
-                        </Badge>
+                        <span className="tabular-nums text-foreground-muted">{bankAccountCount}</span>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex gap-1 justify-end">
@@ -65,7 +63,7 @@ export default function BanksList(props: any) {
                                 : "Delete bank"
                             }
                           >
-                            <Trash2 className="w-4 h-4 text-error" />
+                            <Trash2 className="w-4 h-4 text-foreground-muted hover:text-error" />
                           </Button>
                         </div>
                       </TableCell>

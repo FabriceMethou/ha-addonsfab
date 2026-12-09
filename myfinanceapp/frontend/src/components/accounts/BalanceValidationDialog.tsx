@@ -1,3 +1,4 @@
+import { formatDate } from "../../lib/utils";
 import { Button, Badge, Input, Label, Textarea, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { History } from "lucide-react";
 
@@ -99,7 +100,7 @@ export default function BalanceValidationDialog(props: any) {
               <div>
                 <div className="flex items-center gap-2 mb-3">
                   <History className="w-4 h-4" />
-                  <span className="font-semibold">Recent Validations</span>
+                  <span className="font-semibold">Recent validations</span>
                 </div>
                 <div className="rounded-lg border border-border overflow-hidden [&>div]:mx-0 [&>div]:px-0">
                   <Table>
@@ -116,7 +117,7 @@ export default function BalanceValidationDialog(props: any) {
                       {validationHistory.map((val: any) => (
                         <TableRow key={val.id}>
                           <TableCell>
-                            {new Date(val.validation_date).toLocaleDateString()}
+                            {formatDate(val.validation_date)}
                           </TableCell>
                           <TableCell className="text-right">
                             {formatCurrency(
@@ -168,7 +169,7 @@ export default function BalanceValidationDialog(props: any) {
               loading={createValidationMutation.isPending}
               disabled={!validationForm.actual_balance}
             >
-              Save Validation
+              Save validation
             </Button>
           </DialogFooter>
         </DialogContent>

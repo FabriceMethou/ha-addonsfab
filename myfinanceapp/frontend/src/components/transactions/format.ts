@@ -1,19 +1,9 @@
-import { format } from "date-fns";
-import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
+import { formatCurrency as formatCurrencyUtil, formatDate } from "../../lib/utils";
 
 /** An amount without its sign: the sign and colour are shown apart. */
 export const formatCurrency = (amount: number, currency: string = "EUR") =>
   formatCurrencyUtil(Math.abs(amount), currency);
 
-export const formatTransactionDate = (
-  dateString: string | null | undefined,
-): string => {
-  if (!dateString) return "Invalid Date";
-  try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return "Invalid Date";
-    return format(date, "d MMM yyyy");
-  } catch {
-    return "Invalid Date";
-  }
-};
+/** The app's one date style ("7 Dec 2026"); "-" when there is none. */
+export const formatTransactionDate = (dateString: string | null | undefined): string =>
+  formatDate(dateString) || "-";

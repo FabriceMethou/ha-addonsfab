@@ -9,10 +9,13 @@ interface KPICardProps {
   changeLabel?: string;
   /** A line under the value. */
   subtitle?: string;
-  icon: React.ReactNode;
-  /** Tailwind bg color class e.g. "bg-blue-500" */
-  iconColor: string;
+  // shortcut: icon and iconColor are no longer drawn (2.54.0, DESIGN.md: a
+  // figure, not a tile and a glow); drop them from each page in its review.
+  icon?: React.ReactNode;
+  iconColor?: string;
   loading?: boolean;
+  /** The figure's colour, by the money rule (DESIGN.md); plain by default. */
+  valueClassName?: string;
   /** If true, renders with primary-card styling (brighter, colored top border) */
   primary?: boolean;
   /** Extra tailwind classes */
@@ -29,9 +32,8 @@ export default function KPICard({
   change,
   changeLabel,
   subtitle,
-  icon,
-  iconColor,
   loading,
+  valueClassName = "text-foreground",
   primary = false,
   className = "",
   onClick,
@@ -42,54 +44,33 @@ export default function KPICard({
 
   const card = (
     <Card
-      className={`relative overflow-hidden p-4 sm:p-6 rounded-xl border bg-card/70 backdrop-blur-sm ${
+      className={`p-4 sm:p-5 rounded-xl border bg-card/70 backdrop-blur-sm ${
         primary ? "border-t-2 border-border shadow-md" : "border-border"
       } ${onClick ? "h-full hover:border-primary/40" : ""} ${className}`}
     >
-      {/* Background glow circle */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-[0.12] blur-3xl rounded-full pointer-events-none`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-2 sm:mb-4">
-          <div
-            className={`p-2 sm:p-3 rounded-lg ${iconColor} bg-opacity-10 [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6`}
-          >
-            {icon}
-          </div>
-          {change !== undefined && (
-            <div
-              className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-medium ${
-                isPositive
-                  ? "bg-success/10 text-success"
-                  : isNegative
-                    ? "bg-error/10 text-error"
-                    : "bg-foreground-muted/10 text-foreground-muted"
-              }`}
-            >
-              {isPositive && <TrendingUp size={10} className="sm:w-3 sm:h-3" />}
-              {isNegative && (
-                <TrendingDown size={10} className="sm:w-3 sm:h-3" />
-              )}
-              <span>
+      <div>
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm text-foreground-muted mb-1">{title}</p>
+            {change !== undefined && (
+              <span
+                className={`flex items-center gap-1 text-xs font-medium tabular-nums ${
+                  isPositive ? "text-success" : isNegative ? "text-error" : "text-foreground-muted"
+                }`}
+              >
+                {isPositive && <TrendingUp className="w-3 h-3" />}
+                {isNegative && <TrendingDown className="w-3 h-3" />}
                 {change > 0 ? "+" : ""}
                 {change.toFixed(1)}%
               </span>
-            </div>
-          )}
-        </div>
-
-        <div>
-          <p className="text-xs sm:text-sm text-foreground-muted mb-0.5 sm:mb-1">
-            {title}
-          </p>
+            )}
+          </div>
           {loading ? (
             <div className="h-6 sm:h-8 flex items-center">
               <Spinner className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
           ) : (
-            <p className="text-lg sm:text-2xl font-bold text-foreground truncate">
+            <p className={`text-xl sm:text-2xl font-semibold tabular-nums truncate ${valueClassName}`}>
               {value}
             </p>
           )}
@@ -99,7 +80,7 @@ export default function KPICard({
             </p>
           )}
           {changeLabel && (
-            <p className="text-[10px] sm:text-xs text-foreground-muted mt-0.5 sm:mt-1">
+            <p className="text-xs text-foreground-muted mt-1">
               {changeLabel}
             </p>
           )}

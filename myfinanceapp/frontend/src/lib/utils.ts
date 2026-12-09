@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 /**
  * Utility function to merge Tailwind CSS class names
  * Similar to the `cn` function used in shadcn/ui examples
@@ -40,4 +41,13 @@ export function formatNumber(amount: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amount);
+}
+
+/** A date as the household reads it, the same on every page: "7 Dec 2026"
+ *  (2.54.0). Takes "YYYY-MM-DD" or an ISO date-time; "" for nothing. */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  if (isNaN(date.getTime())) return "";
+  return format(date, "d MMM yyyy");
 }
