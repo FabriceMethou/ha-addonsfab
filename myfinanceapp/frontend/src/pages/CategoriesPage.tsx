@@ -1,14 +1,10 @@
 // Categories Page - Transaction Types and Subtypes Management
+import PageHeader from "../components/PageHeader";
 import { useState } from 'react';
 import { SPECIAL_ENTRIES } from '../components/Refunds';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
-  Tag,
-  FolderOpen,
-  TrendingUp,
-  TrendingDown,
-  ArrowRightLeft,
 } from 'lucide-react';
 import {
   Button,
@@ -25,7 +21,7 @@ import CategoryList from '../components/categories/CategoryList';
 import CategoryDialog from '../components/categories/CategoryDialog';
 import SubcategoryDialog from '../components/categories/SubcategoryDialog';
 import DeleteCategoryDialog from '../components/categories/DeleteCategoryDialog';
-import { CategoryFormData, SubtypeFormData, KPICard, MoveLinesDialog } from "../components/categories/shared";
+import { CategoryFormData, SubtypeFormData, MoveLinesDialog } from "../components/categories/shared";
 
 
 export default function CategoriesPage() {
@@ -248,33 +244,6 @@ export default function CategoriesPage() {
     }
   };
 
-  // Helper to get classification icon
-  const getCategoryIcon = (category: string) => {
-    switch (category) {
-      case 'income':
-        return <TrendingUp className="h-4 w-4 text-success" />;
-      case 'expense':
-        return <TrendingDown className="h-4 w-4 text-error" />;
-      case 'transfer':
-        return <ArrowRightLeft className="h-4 w-4 text-info" />;
-      default:
-        return <Tag className="h-4 w-4 text-primary" />;
-    }
-  };
-
-  // Helper to get badge variant
-  const getCategoryBadgeVariant = (category: string): 'success' | 'destructive' | 'info' | 'default' => {
-    switch (category) {
-      case 'income':
-        return 'success';
-      case 'expense':
-        return 'destructive';
-      case 'transfer':
-        return 'info';
-      default:
-        return 'default';
-    }
-  };
 
   // Filter categories based on selected tab
   const filteredCategories = categoriesData?.filter((cat: any) => {
@@ -352,47 +321,24 @@ export default function CategoriesPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">Transaction Categories</h1>
-        <p className="text-foreground-muted">
-          {totalTypes} categor{totalTypes !== 1 ? 'ies' : 'y'}, {totalSubtypes} subcategor{totalSubtypes !== 1 ? 'ies' : 'y'} • Organize your transactions
-        </p>
-      </div>
+      <PageHeader
+        title="Categories"
+        description={`${totalTypes} categor${totalTypes !== 1 ? 'ies' : 'y'}, ${totalSubtypes} subcategor${totalSubtypes !== 1 ? 'ies' : 'y'}`}
+        actions={
+          <Button
+            onClick={() => {
+              setEditingType(null);
+              resetTypeForm();
+              setTypeDialog(true);
+            }}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add category
+          </Button>
+        }
+      />
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-        <KPICard
-          title="Total Categories"
-          value={totalTypes.toString()}
-          icon={<FolderOpen size={24} className="text-blue-500" />}
-          iconColor="bg-blue-500"
-          loading={categoriesLoading}
-        />
-        <KPICard
-          title="Expenses"
-          value={expenseCount.toString()}
-          icon={<TrendingDown size={24} className="text-rose-500" />}
-          iconColor="bg-rose-500"
-          loading={categoriesLoading}
-        />
-        <KPICard
-          title="Income"
-          value={incomeCount.toString()}
-          icon={<TrendingUp size={24} className="text-emerald-500" />}
-          iconColor="bg-emerald-500"
-          loading={categoriesLoading}
-        />
-        <KPICard
-          title="Transfers"
-          value={transferCount.toString()}
-          icon={<ArrowRightLeft size={24} className="text-cyan-500" />}
-          iconColor="bg-cyan-500"
-          loading={categoriesLoading}
-        />
-      </div>
-
-      {/* Action Bar and Filter Tabs */}
+      {/* Which kind of category to show; the counts are on the tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <Tabs value={filterTab} onValueChange={setFilterTab}>
           <TabsList>
@@ -402,24 +348,12 @@ export default function CategoriesPage() {
             <TabsTrigger value={3}>Transfer ({transferCount})</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button
-          onClick={() => {
-            setEditingType(null);
-            resetTypeForm();
-            setTypeDialog(true);
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Category
-        </Button>
       </div>
 
       {/* Categories List */}
       <CategoryList
         filterTab={filterTab}
         filteredCategories={filteredCategories}
-        getCategoryBadgeVariant={getCategoryBadgeVariant}
-        getCategoryIcon={getCategoryIcon}
         handleAddSubtype={handleAddSubtype}
         handleDeleteSubtype={handleDeleteSubtype}
         handleDeleteType={handleDeleteType}
@@ -457,7 +391,6 @@ export default function CategoriesPage() {
       <CategoryDialog
         createTypeMutation={createTypeMutation}
         editingType={editingType}
-        getCategoryBadgeVariant={getCategoryBadgeVariant}
         handleSubmitType={handleSubmitType}
         setTypeDialog={setTypeDialog}
         setTypeForm={setTypeForm}

@@ -1,6 +1,6 @@
 // The master list of securities.
 import { Plus, Pencil, Trash2, LineChart, ChevronDown, ChevronUp } from "lucide-react";
-import { Button, Card, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
+import { Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
 import { TAB_SECURITIES, investmentTypeLabel } from "./shared";
 import type { InvestmentsState } from "./useInvestments";
 
@@ -60,9 +60,7 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                               </p>
                             </div>
                             <div className="flex items-center gap-2 flex-shrink-0">
-                              <Badge variant="default" size="sm">
-                                {investmentTypeLabel(security.investment_type)}
-                              </Badge>
+                              <span className="text-xs text-foreground-muted">{investmentTypeLabel(security.investment_type)}</span>
                               {isExpanded ? (
                                 <ChevronUp className="w-4 h-4 text-foreground-muted" />
                               ) : (
@@ -120,6 +118,8 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleEditSecurity(security)}
+                                aria-label={`Edit ${security.symbol}`}
+                                title="Edit"
                               >
                                 <Pencil className="h-4 w-4" />
                               </Button>
@@ -127,7 +127,9 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setDeleteConfirm(security)}
-                                className="text-error hover:text-error"
+                                aria-label={`Delete ${security.symbol}`}
+                                title="Delete"
+                                className="text-foreground-muted hover:text-error"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -151,7 +153,7 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                         <TableHead>Currency</TableHead>
                         <TableHead>Sector</TableHead>
                         <TableHead>Country</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -160,11 +162,9 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                           <TableCell className="font-semibold">
                             {security.symbol}
                           </TableCell>
-                          <TableCell>{security.name}</TableCell>
+                          <TableCell className="whitespace-nowrap">{security.name}</TableCell>
                           <TableCell>
-                            <Badge variant="secondary">
-                              {investmentTypeLabel(security.investment_type)}
-                            </Badge>
+                            <span className="text-foreground-muted">{investmentTypeLabel(security.investment_type)}</span>
                           </TableCell>
                           <TableCell className="text-xs">
                             {security.isin || "-"}
@@ -179,6 +179,8 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleEditSecurity(security)}
+                                aria-label={`Edit ${security.symbol}`}
+                                title="Edit"
                               >
                                 <Pencil className="h-4 w-4" />
                               </Button>
@@ -186,7 +188,9 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setDeleteConfirm(security)}
-                                className="text-error hover:text-error"
+                                aria-label={`Delete ${security.symbol}`}
+                                title="Delete"
+                                className="text-foreground-muted hover:text-error"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -204,7 +208,7 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                 title="No securities yet"
                 description="Add securities to your master list to easily create holdings."
                 action={{
-                  label: "Add Security",
+                  label: "Add security",
                   onClick: () => {
                     setEditingSecurity(null);
                     resetSecurityForm();

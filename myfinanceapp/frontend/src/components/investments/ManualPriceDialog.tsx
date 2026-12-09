@@ -62,7 +62,7 @@ export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
       <Dialog open={manualPriceDialog} onOpenChange={setManualPriceDialog}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Set Manual Price</DialogTitle>
+            <DialogTitle>Type the price</DialogTitle>
             <DialogDescription>
               Update the current price for {manualPriceHolding?.symbol} (
               {manualPriceHolding?.name})
@@ -81,7 +81,7 @@ export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
                 min="0"
                 value={manualPrice}
                 onChange={(e) => setManualPrice(e.target.value)}
-                placeholder="Enter price"
+                placeholder="Price"
                 autoFocus
               />
               <p className="text-xs text-foreground-muted">
@@ -120,7 +120,7 @@ export default function ManualPriceDialog({ inv }: { inv: InvestmentsState }) {
               {updateManualPriceMutation.isPending ? (
                 <Spinner size="sm" />
               ) : (
-                "Update Price"
+                "Save price"
               )}
             </Button>
           </DialogFooter>

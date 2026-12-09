@@ -21,7 +21,7 @@ export default function DeleteConfirmDialog({ inv }: { inv: InvestmentsState }) 
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Delete it?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this investment item.
             </DialogDescription>

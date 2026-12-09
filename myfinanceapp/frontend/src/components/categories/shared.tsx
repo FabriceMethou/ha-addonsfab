@@ -1,7 +1,7 @@
 // Categories: helpers the page and its parts share.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, Label, Badge, Spinner, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
+import { Button, Label, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import { categoriesAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
 
@@ -17,55 +17,17 @@ export interface SubtypeFormData {
   type_id: number;
 }
 
-// KPI Card Component
-export interface KPICardProps {
-  title: string;
-  value: string;
-  icon: React.ReactNode;
-  iconColor: string;
-  loading?: boolean;
-}
-
-export function KPICard({ title, value, icon, iconColor, loading }: KPICardProps) {
-  return (
-    <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`} />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-4">
-          <div className={`p-3 rounded-lg ${iconColor} bg-opacity-10`}>
-            {icon}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-sm text-foreground-muted mb-1">{title}</p>
-          {loading ? (
-            <div className="h-8 flex items-center">
-              <Spinner className="w-5 h-5" />
-            </div>
-          ) : (
-            <p className="text-2xl font-bold text-foreground">{value}</p>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 /** Categories only the app files rows under: nothing is moved into them. */
 export const APP_ONLY_CATEGORIES = ['Investments', 'Debt Interest', 'Debt Principal'];
 
 export function ManagedBadge() {
   return (
-    <Badge
-      variant="default"
-      size="sm"
+    <span
+      className="text-xs text-foreground-muted"
       title="The app files lines here itself (trades, loan payments, transfers). It cannot be renamed or deleted."
     >
       Managed by the app
-    </Badge>
+    </span>
   );
 }
 

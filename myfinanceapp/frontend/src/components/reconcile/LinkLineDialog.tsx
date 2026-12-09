@@ -1,5 +1,5 @@
-import { format } from "date-fns";
 import { Button, Badge, Input, Label, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
+import { formatDate } from "../../lib/utils";
 import { Link2 } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -10,7 +10,7 @@ export default function LinkLineDialog(props: any) {
       <Dialog open={linkDialogCsvIndex !== null} onOpenChange={(open) => { if (!open) { setLinkDialogCsvIndex(null); setLinkSearch(''); } }}>
         <DialogContent size="full">
           <DialogHeader>
-            <DialogTitle>Link to Existing Transaction</DialogTitle>
+            <DialogTitle>Link to a line in the app</DialogTitle>
             <DialogDescription>
               Match this bank row to a system transaction the auto-matcher missed (e.g. amount or date differs). This is for reconciliation only — the system transaction is left unchanged.
             </DialogDescription>
@@ -72,7 +72,7 @@ export default function LinkLineDialog(props: any) {
                             )}
                           </div>
                           <div className="text-sm text-foreground-muted truncate mt-0.5" title={tx.destinataire || tx.description || ''}>
-                            {format(new Date(tx.transaction_date), 'MMM dd, yyyy')} · {tx.destinataire || tx.description || tx.type_name || '-'}
+                            {formatDate(tx.transaction_date)} · {tx.destinataire || tx.description || tx.type_name || '-'}
                           </div>
                         </div>
                         <Button size="sm" className="shrink-0" onClick={() => handleLink(linkDialogCsvIndex!, tx.id)}>

@@ -1,10 +1,10 @@
-import { Plus, Pencil, Trash2, Tag, CornerDownRight, ArrowRightLeft, Info } from "lucide-react";
-import { Button, Card, Badge, Accordion, AccordionItem, AccordionTrigger, AccordionContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
+import { Plus, Pencil, Trash2, Tag, CornerDownRight, ArrowRightLeft } from "lucide-react";
+import { Button, Card, Accordion, AccordionItem, AccordionTrigger, AccordionContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { ManagedBadge } from "./shared";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function CategoryList(props: any) {
-  const { filterTab, filteredCategories, getCategoryBadgeVariant, getCategoryIcon, handleAddSubtype, handleDeleteSubtype, handleDeleteType, handleEditSubtype, handleEditType, resetTypeForm, setEditingType, setMovingFrom, setTypeDialog } = props;
+  const { filterTab, filteredCategories, handleAddSubtype, handleDeleteSubtype, handleDeleteType, handleEditSubtype, handleEditType, resetTypeForm, setEditingType, setMovingFrom, setTypeDialog } = props;
   return (
     <>
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
@@ -27,15 +27,14 @@ export default function CategoryList(props: any) {
                           {category.name}
                         </h3>
                         <div className="flex items-center gap-2 mt-1">
-                          <Badge variant={getCategoryBadgeVariant(category.category)} size="sm">
-                            {getCategoryIcon(category.category)}
-                            <span className="ml-1">{category.category || 'expense'}</span>
-                          </Badge>
                           <span className="text-xs text-foreground-muted">
+                            {{ income: 'Income', transfer: 'Transfer' }[category.category as string] || 'Expense'}
+                            {' · '}
                             {category.subtypes?.length || 0} subcategor{(category.subtypes?.length || 0) !== 1 ? 'ies' : 'y'}
                             {' · '}
                             {category.transaction_count || 0} line{category.transaction_count !== 1 ? 's' : ''}
                           </span>
+                          {category.app_managed && <span className="text-xs text-foreground-muted" aria-hidden>·</span>}
                           {category.app_managed && <ManagedBadge />}
                         </div>
                       </div>
@@ -44,6 +43,9 @@ export default function CategoryList(props: any) {
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="h-10 w-10 text-foreground-muted hover:text-foreground"
+                        aria-label={`Edit ${category.name}`}
+                        title="Edit"
                         onClick={() => handleEditType(category)}
                       >
                         <Pencil className="h-4 w-4" />
@@ -53,7 +55,9 @@ export default function CategoryList(props: any) {
                           variant="ghost"
                           size="sm"
                           onClick={() => handleDeleteType(category)}
-                          className="text-error hover:text-error"
+                          aria-label={`Delete ${category.name}`}
+                          title="Delete"
+                          className="h-10 w-10 text-foreground-muted hover:text-error"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -70,7 +74,7 @@ export default function CategoryList(props: any) {
                         onClick={() => handleAddSubtype(category)}
                       >
                         <Plus className="h-4 w-4 mr-2" />
-                        Add Subcategory
+                        Add subcategory
                       </Button>
                     </div>
 
@@ -79,9 +83,9 @@ export default function CategoryList(props: any) {
                         <Table>
                           <TableHeader>
                             <TableRow>
-                              <TableHead>Subcategory Name</TableHead>
+                              <TableHead>Subcategory</TableHead>
                               <TableHead className="text-right">Lines</TableHead>
-                              <TableHead className="text-right">Actions</TableHead>
+                              <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -105,6 +109,7 @@ export default function CategoryList(props: any) {
                                       variant="ghost"
                                       size="sm"
                                       onClick={() => setMovingFrom({ category, subtype })}
+                                      aria-label={`Move the lines of ${subtype.name}`}
                                       title={`Move its ${subtype.manual_count} line${subtype.manual_count !== 1 ? 's' : ''} entered by hand to another subcategory`}
                                     >
                                       <ArrowRightLeft className="h-4 w-4" />
@@ -116,6 +121,7 @@ export default function CategoryList(props: any) {
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => handleEditSubtype(category, subtype)}
+                                        aria-label={`Edit ${subtype.name}`}
                                         title="Rename, or move to another category"
                                       >
                                         <Pencil className="h-4 w-4" />
@@ -124,7 +130,8 @@ export default function CategoryList(props: any) {
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => handleDeleteSubtype(subtype)}
-                                        className="text-error hover:text-error"
+                                        aria-label={`Delete ${subtype.name}`}
+                                        className="text-foreground-muted hover:text-error"
                                         disabled={subtype.transaction_count > 0}
                                         title={
                                           subtype.transaction_count > 0
@@ -143,10 +150,7 @@ export default function CategoryList(props: any) {
                         </Table>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 p-4 rounded-lg bg-info/10 text-info">
-                        <Info className="h-5 w-5" />
-                        <p className="text-sm">No subcategories yet. Click "Add Subcategory" to create one.</p>
-                      </div>
+                      <p className="text-sm text-foreground-muted">No subcategories yet</p>
                     )}
                   </div>
                 </AccordionContent>
@@ -155,12 +159,12 @@ export default function CategoryList(props: any) {
           </Accordion>
         ) : (
           <div className="flex flex-col items-center justify-center min-h-[300px]">
-            <Tag className="h-20 w-20 text-foreground-muted mb-4 opacity-50" />
-            <h2 className="text-xl font-semibold text-foreground-muted mb-2">
-              No Categories Found
+            <Tag className="h-8 w-8 text-foreground-muted mb-3" aria-hidden />
+            <h2 className="text-base font-semibold text-foreground mb-1">
+              No categories here
             </h2>
             <p className="text-sm text-foreground-muted mb-6">
-              {filterTab !== 0 ? 'Try adjusting your filters or create a new category' : 'Create your first category to organize transactions'}
+              {filterTab !== 0 ? 'None of this type yet' : 'Add a category to sort your lines'}
             </p>
             <Button
               onClick={() => {
@@ -170,7 +174,7 @@ export default function CategoryList(props: any) {
               }}
             >
               <Plus className="h-4 w-4 mr-2" />
-              Create Category
+              Add category
             </Button>
           </div>
         )}

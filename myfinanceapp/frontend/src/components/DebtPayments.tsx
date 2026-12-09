@@ -28,8 +28,7 @@ import {
 } from "./shadcn";
 import { useToast } from "../contexts/ToastContext";
 import { accountsAPI, debtsAPI } from "../services/api";
-import { format, parseISO } from "date-fns";
-import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
+import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
 
 interface Payment {
   id: number;
@@ -172,9 +171,9 @@ export default function DebtPayments({
           {paymentsData.map((payment) => (
             <TableRow key={payment.id}>
               <TableCell className="text-sm">
-                {format(parseISO(payment.payment_date), "MMM dd, yyyy")}
+                {formatDate(payment.payment_date)}
               </TableCell>
-              <TableCell className="font-semibold text-success">
+              <TableCell className="font-medium tabular-nums">
                 {formatCurrency(payment.total_paid ?? payment.amount)}
                 {payment.interest_paid > 0 && (
                   <span className="block text-xs font-normal text-foreground-muted">
@@ -275,7 +274,7 @@ export default function DebtPayments({
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select account" />
+                    <SelectValue placeholder="Choose the account" />
                   </SelectTrigger>
                   <SelectContent>
                     {payingAccounts.map((a: any) => (

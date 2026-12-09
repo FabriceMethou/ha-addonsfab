@@ -1,17 +1,37 @@
-import { Plus, Pencil, Trash2, CreditCard, Wallet, ExternalLink, Calendar } from "lucide-react";
-import { Button, Card, Badge, Progress, Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "../shadcn";
+import { Pencil, Trash2, CreditCard, ExternalLink } from "lucide-react";
+import { Button, Card, Progress, Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "../shadcn";
+import EmptyState from "../EmptyState";
 import DebtPayments from "../DebtPayments";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { formatDate } from "../../lib/utils";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
+/** "3 years 2 months", "5 months": how long until the last payment. */
+function duration(months: number) {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  if (y === 0) return part(m, "month");
+  return m === 0 ? part(y, "year") : `${part(y, "year")} ${part(m, "month")}`;
+}
+
+function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-foreground-muted">{label}</dt>
+      <dd className="text-sm font-medium text-foreground tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+/** The loans still being paid, one card each. */
 export default function ActiveDebts(props: any) {
-  const { resetDebtForm, resetPaymentForm, accountsData, activeDebts, calculatePayoffTimeline, defaultPaymentValues, formatCurrency, getStatusBadgeVariant, handleEdit, navigate, setDebtDialog, setDeleteConfirm, setEditingDebt, setPaymentDialog, setScheduleDialog, setSelectedDebt, showInactive } = props;
+  const { resetDebtForm, resetPaymentForm, accountsData, activeDebts, calculatePayoffTimeline, defaultPaymentValues, formatCurrency, handleEdit, navigate, setDebtDialog, setDeleteConfirm, setEditingDebt, setPaymentDialog, setScheduleDialog, setSelectedDebt, showInactive } = props;
   return (
     <>
       {activeDebts && activeDebts.length > 0 ? (
-        <>
-          <h2 className="text-lg font-semibold text-foreground">
-            Active Debts
+        <section aria-labelledby="active-debts">
+          <h2 id="active-debts" className="text-lg font-semibold text-foreground mb-3">
+            Loans being paid
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {activeDebts.map((debt: any) => {
@@ -21,15 +41,19 @@ export default function ActiveDebts(props: any) {
                       debt.original_amount) *
                     100
                   : 0;
+              const linkedAccount = debt.account_id
+                ? accountsData?.find((a: any) => a.id === debt.account_id)
+                : undefined;
+              const timeline = calculatePayoffTimeline(debt);
 
               return (
                 <Card
                   key={debt.id}
-                  className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm"
+                  className="p-5 rounded-xl border border-border bg-card/70"
                 >
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1">
-                      <h3 className="text-lg font-semibold text-foreground">
+                  <div className="flex justify-between items-start gap-2 mb-4">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-base font-semibold text-foreground">
                         {debt.creditor}
                       </h3>
                       {debt.notes && (
@@ -37,26 +61,28 @@ export default function ActiveDebts(props: any) {
                           {debt.notes}
                         </p>
                       )}
+                      {debt.status !== "active" && (
+                        <p className="text-xs text-foreground-muted mt-1">
+                          {debt.status === "paid_off" ? "Paid off" : debt.status === "defaulted" ? "Defaulted" : debt.status.replace("_", " ")}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={getStatusBadgeVariant(debt.status)}
-                        size="sm"
-                      >
-                        {debt.status.replace("_", " ")}
-                      </Badge>
+                    <div className="flex items-center -mr-2 -mt-2">
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
+                        className="h-10 w-10"
+                        aria-label={`Edit ${debt.creditor}`}
                         onClick={() => handleEdit(debt)}
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
+                        className="h-10 w-10 text-foreground-muted hover:text-error"
+                        aria-label={`Delete ${debt.creditor}`}
                         onClick={() => setDeleteConfirm(debt)}
-                        className="text-error hover:text-error"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -65,182 +91,88 @@ export default function ActiveDebts(props: any) {
 
                   <div className="grid grid-cols-2 gap-4 mb-4">
                     <div>
-                      <span className="text-xs text-foreground-muted">
-                        Current Balance
-                      </span>
-                      <p className="text-lg font-bold text-error">
+                      <p className="text-xs text-foreground-muted">Still owed</p>
+                      <p className="text-lg font-semibold tabular-nums text-foreground">
                         {formatCurrency(debt.current_balance, debt.currency)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-xs text-foreground-muted">
-                        Original Amount
-                      </span>
-                      <p className="text-lg font-bold text-foreground">
+                      <p className="text-xs text-foreground-muted">Borrowed</p>
+                      <p className="text-lg font-semibold tabular-nums text-foreground">
                         {formatCurrency(debt.original_amount, debt.currency)}
                       </p>
                     </div>
                   </div>
-                  {/* Money received from it ("Loan received" lines) */}
-                  <p className="text-xs text-foreground-muted mb-4">
-                    Received: {formatCurrency(debt.received || 0, debt.currency)} of{" "}
-                    {formatCurrency(debt.original_amount, debt.currency)}
-                    {!(debt.received > 0) &&
-                      " — record it with Add transaction › Loan received"}
-                  </p>
-
-                  {/* Linked Account */}
-                  {debt.account_id &&
-                    (() => {
-                      const linkedAccount = accountsData?.find(
-                        (a: any) => a.id === debt.account_id,
-                      );
-                      if (linkedAccount) {
-                        return (
-                          <div className="mb-4 p-2 rounded-lg bg-surface flex items-center justify-between">
-                            <span className="text-xs text-foreground-muted">
-                              Linked Account:
-                            </span>
-                            <button
-                              onClick={() => navigate("/accounts")}
-                              className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                            >
-                              {linkedAccount.bank_name} -{" "}
-                              {linkedAccount.account_type}
-                              <ExternalLink className="h-3 w-3" />
-                            </button>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
 
                   <div className="mb-4">
-                    <div className="flex justify-between mb-1">
-                      <span className="text-xs text-foreground-muted">
-                        Progress
-                      </span>
-                      <span className="text-xs font-semibold">
-                        {progress.toFixed(1)}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={Math.min(progress, 100)}
-                      variant={
-                        progress >= 75
-                          ? "success"
-                          : progress >= 50
-                            ? "info"
-                            : "warning"
-                      }
-                      className="h-2"
-                    />
+                    <Progress value={Math.min(progress, 100)} className="h-2" />
+                    <p className="text-xs text-foreground-muted mt-1 tabular-nums">
+                      {progress.toFixed(1)}% paid off
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    {debt.interest_rate > 0 && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Interest Rate
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {debt.interest_rate}%
-                        </p>
+                  {/* Money received from it ("Loan received" lines) */}
+                  <p className="text-xs text-foreground-muted mb-4 tabular-nums">
+                    Received {formatCurrency(debt.received || 0, debt.currency)} of{" "}
+                    {formatCurrency(debt.original_amount, debt.currency)}
+                    {!(debt.received > 0) &&
+                      ". Record it with Add transaction › Loan received"}
+                  </p>
+
+                  <dl className="grid grid-cols-2 gap-4 mb-4">
+                    {linkedAccount && (
+                      <div className="col-span-2">
+                        <dt className="text-xs text-foreground-muted">Paid from</dt>
+                        <dd>
+                          <button
+                            onClick={() => navigate("/accounts")}
+                            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                          >
+                            {linkedAccount.bank_name} - {linkedAccount.account_type}
+                            <ExternalLink className="h-3 w-3" aria-hidden />
+                          </button>
+                        </dd>
                       </div>
+                    )}
+                    {debt.interest_rate > 0 && (
+                      <Detail label="Interest rate">{debt.interest_rate}%</Detail>
                     )}
                     {debt.minimum_payment > 0 && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Min. Payment
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {formatCurrency(debt.minimum_payment, debt.currency)}
-                        </p>
-                      </div>
+                      <Detail label="Monthly payment">
+                        {formatCurrency(debt.minimum_payment, debt.currency)}
+                      </Detail>
                     )}
                     {debt.due_date && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Due Date
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {format(parseISO(debt.due_date), "MMM dd, yyyy")}
-                        </p>
-                      </div>
+                      <Detail label="Next due">{formatDate(debt.due_date)}</Detail>
                     )}
-                  </div>
-
-                  {/* Payoff Timeline */}
-                  {(() => {
-                    const timeline = calculatePayoffTimeline(debt);
-                    if (timeline.months && timeline.payoffDate) {
-                      const years = Math.floor(timeline.months / 12);
-                      const remainingMonths = timeline.months % 12;
-                      const timeDisplay =
-                        years > 0
-                          ? `${years}y ${remainingMonths}m`
-                          : `${remainingMonths} months`;
-
-                      return (
-                        <div className="mb-4 p-3 rounded-lg bg-surface border-l-4 border-info">
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
-                              <span className="text-xs text-foreground-muted">
-                                Payments Left
-                              </span>
-                              <p className="text-lg font-bold text-info">
-                                {timeline.months}{" "}
-                                {timeline.months === 1 ? "payment" : "payments"}
-                              </p>
-                              <p className="text-xs text-foreground-muted mt-0.5">
-                                ({timeDisplay})
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-xs text-foreground-muted">
-                                Final Payment
-                              </span>
-                              <p className="text-lg font-bold text-success">
-                                {format(timeline.payoffDate, "MMM dd, yyyy")}
-                              </p>
-                              <p className="text-xs text-foreground-muted mt-0.5">
-                                {format(timeline.payoffDate, "EEEE")}
-                              </p>
-                            </div>
-                            {timeline.totalInterest > 0 && (
-                              <div className="col-span-2 pt-2 border-t border-border">
-                                <span className="text-xs text-foreground-muted">
-                                  Total Interest to Pay:
-                                </span>
-                                <span className="text-xs font-semibold text-warning ml-2">
-                                  {formatCurrency(
-                                    timeline.totalInterest,
-                                    debt.currency,
-                                  )}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
+                    {timeline.months > 0 && timeline.payoffDate && (
+                      <>
+                        <Detail label="Payments left">
+                          {timeline.months} ({duration(timeline.months)})
+                        </Detail>
+                        <Detail label="Last payment">
+                          {format(timeline.payoffDate, "d MMM yyyy")}
+                        </Detail>
+                        {timeline.totalInterest > 0 && (
+                          <Detail label="Interest still to pay">
+                            {formatCurrency(timeline.totalInterest, debt.currency)}
+                          </Detail>
+                        )}
+                      </>
+                    )}
+                  </dl>
 
                   <div className="flex justify-end gap-2">
                     <Button
-                      size="sm"
                       variant="outline"
                       onClick={() => {
                         setSelectedDebt(debt);
                         setScheduleDialog(true);
                       }}
                     >
-                      <Calendar className="h-4 w-4 mr-2" />
-                      View Schedule
+                      View schedule
                     </Button>
                     <Button
-                      size="sm"
                       onClick={() => {
                         setSelectedDebt(debt);
                         resetPaymentForm(defaultPaymentValues);
@@ -248,17 +180,15 @@ export default function ActiveDebts(props: any) {
                       }}
                       disabled={debt.status === "paid_off"}
                     >
-                      <Wallet className="h-4 w-4 mr-2" />
-                      Add Payment
+                      Add payment
                     </Button>
                   </div>
 
-                  {/* Payment History Accordion */}
                   <Accordion className="mt-4">
                     <AccordionItem className="border-0 bg-transparent">
                       <AccordionTrigger className="px-0 py-2 hover:bg-transparent">
                         <span className="text-sm text-foreground-muted">
-                          Payment History
+                          Payment history
                         </span>
                       </AccordionTrigger>
                       <AccordionContent className="px-0">
@@ -273,29 +203,23 @@ export default function ActiveDebts(props: any) {
               );
             })}
           </div>
-        </>
+        </section>
       ) : (
         !showInactive && (
-          <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="flex flex-col items-center justify-center min-h-[300px]">
-              <CreditCard className="h-20 w-20 text-foreground-muted mb-4 opacity-50" />
-              <h2 className="text-xl font-semibold text-foreground-muted mb-2">
-                No Active Debts
-              </h2>
-              <p className="text-sm text-foreground-muted mb-6">
-                Add your first debt to start tracking payments
-              </p>
-              <Button
-                onClick={() => {
+          <Card className="rounded-xl border border-border bg-card/70">
+            <EmptyState
+              icon={CreditCard}
+              title="No loans to pay"
+              description="Add a loan to follow what is left to pay and when it ends"
+              action={{
+                label: "Add debt",
+                onClick: () => {
                   setEditingDebt(null);
                   resetDebtForm();
                   setDebtDialog(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Add Debt
-              </Button>
-            </div>
+                },
+              }}
+            />
           </Card>
         )
       )}

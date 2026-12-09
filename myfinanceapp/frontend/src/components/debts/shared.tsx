@@ -2,74 +2,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { debtsAPI } from "../../services/api";
-import { format, parseISO } from "date-fns";
-import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
+import { formatCurrency as formatCurrencyUtil, formatDate } from "../../lib/utils";
 
-// KPI Card Component
-export interface KPICardProps {
-  title: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ReactNode;
-  iconColor: string;
-  loading?: boolean;
-}
-
-export function KPICard({
-  title,
-  value,
-  subtitle,
-  icon,
-  iconColor,
-  loading,
-}: KPICardProps) {
-  return (
-    <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-4">
-          <div className={`p-3 rounded-lg ${iconColor} bg-opacity-10`}>
-            {icon}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-sm text-foreground-muted mb-1">{title}</p>
-          {loading ? (
-            <div className="h-8 flex items-center">
-              <Spinner className="w-5 h-5" />
-            </div>
-          ) : (
-            <>
-              <p className="text-2xl font-bold text-foreground">{value}</p>
-              {subtitle && (
-                <p className="text-xs text-foreground-muted mt-1">{subtitle}</p>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-// Helper function to safely format dates
-export const formatDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return "Invalid Date";
-  try {
-    const date = parseISO(dateString);
-    if (isNaN(date.getTime())) return "Invalid Date";
-    return format(date, "MMM dd, yyyy");
-  } catch {
-    return "Invalid Date";
-  }
-};
-
-// Debt Payments Component
+// The loan's schedule, payment by payment
 export function AmortizationSchedule({
   debtId,
   currency = "EUR",
@@ -140,20 +75,20 @@ export function AmortizationSchedule({
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Payments</span>
-          <p className="text-lg font-bold text-foreground mt-1">
+          <span className="text-xs text-foreground-muted">All payments</span>
+          <p className="text-lg font-semibold tabular-nums text-foreground mt-1">
             {formatCurrency(totalPayment)}
           </p>
         </Card>
         <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Principal</span>
-          <p className="text-lg font-bold text-success mt-1">
+          <span className="text-xs text-foreground-muted">Paying back the loan</span>
+          <p className="text-lg font-semibold tabular-nums text-foreground mt-1">
             {formatCurrency(totalPrincipal)}
           </p>
         </Card>
         <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Interest</span>
-          <p className="text-lg font-bold text-warning mt-1">
+          <span className="text-xs text-foreground-muted">Interest</span>
+          <p className="text-lg font-semibold tabular-nums text-foreground mt-1">
             {formatCurrency(totalInterest)}
           </p>
         </Card>
@@ -181,16 +116,16 @@ export function AmortizationSchedule({
                 <TableCell className="text-sm">
                   {formatDate(item.date)}
                 </TableCell>
-                <TableCell className="text-right font-semibold">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(item.payment)}
                 </TableCell>
-                <TableCell className="text-right text-success">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(item.principal)}
                 </TableCell>
-                <TableCell className="text-right text-warning">
+                <TableCell className="text-right tabular-nums">
                   {formatCurrency(item.interest)}
                 </TableCell>
-                <TableCell className="text-right font-semibold">
+                <TableCell className="text-right font-medium tabular-nums">
                   {formatCurrency(item.balance)}
                 </TableCell>
               </TableRow>

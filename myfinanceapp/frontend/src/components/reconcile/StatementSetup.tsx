@@ -1,6 +1,6 @@
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Input, Label, Spinner, Select, SelectContent, SelectTrigger, SelectValue } from "../shadcn";
-import { Upload, FileSpreadsheet, X } from "lucide-react";
+import { FileSpreadsheet, X } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function StatementSetup(props: any) {
@@ -8,18 +8,15 @@ export default function StatementSetup(props: any) {
   return (
     <>
       <Card className="p-6">
-        <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-          <FileSpreadsheet className="w-5 h-5" />
-          Setup
-        </h2>
+        <h2 className="text-lg font-semibold mb-4">Your statement</h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Account Selection */}
           <div className="space-y-2">
             <Label htmlFor="account">Account</Label>
-            <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
+            <Select value={selectedAccountId || undefined} onValueChange={setSelectedAccountId}>
               <SelectTrigger id="account">
-                <SelectValue placeholder="Select account" />
+                <SelectValue placeholder="Choose the account" />
               </SelectTrigger>
               <SelectContent>
                 <AccountOptions accounts={accountsData} />
@@ -30,13 +27,23 @@ export default function StatementSetup(props: any) {
           {/* File Upload */}
           <div className="space-y-2">
             <Label htmlFor="csv-file">Statement file</Label>
-            <Input
-              id="csv-file"
-              type="file"
-              accept=".csv,.pdf"
-              onChange={handleFileChange}
-              className="cursor-pointer"
-            />
+            {/* The native input stays for keyboards and tests; the label is what shows. */}
+            <div className="flex items-center gap-3 h-10">
+              <input
+                id="csv-file"
+                type="file"
+                accept=".csv,.pdf"
+                onChange={handleFileChange}
+                className="peer sr-only"
+              />
+              <label
+                htmlFor="csv-file"
+                className="inline-flex items-center h-10 px-4 rounded-lg border border-border bg-surface text-sm font-medium text-foreground cursor-pointer hover:bg-surface-hover peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+              >
+                {selectedFile ? "Choose another file" : "Choose a file"}
+              </label>
+              {!selectedFile && <span className="text-sm text-foreground-muted">No file chosen</span>}
+            </div>
             <p className="text-xs text-foreground-muted">
               Your bank's CSV file (Revolut's included), or the PDF statement of Trade Republic or Caisse d'Épargne
             </p>
@@ -133,7 +140,7 @@ export default function StatementSetup(props: any) {
         {selectedFile && (
           <div className="mt-4 p-3 bg-surface rounded-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-primary" />
+              <FileSpreadsheet className="w-5 h-5 text-foreground-muted" aria-hidden />
               <span className="text-sm">{selectedFile.name}</span>
               <span className="text-xs text-foreground-muted">
                 ({(selectedFile.size / 1024).toFixed(1)} KB)
@@ -141,7 +148,8 @@ export default function StatementSetup(props: any) {
             </div>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
+              aria-label="Remove the file"
               onClick={() => setSelectedFile(null)}
             >
               <X className="w-4 h-4" />
@@ -162,13 +170,10 @@ export default function StatementSetup(props: any) {
             {uploadMutation.isPending || inspectMutation.isPending ? (
               <>
                 <Spinner className="w-4 h-4 mr-2" />
-                Processing...
+                Comparing…
               </>
             ) : (
-              <>
-                <Upload className="w-4 h-4 mr-2" />
-                Upload & Compare
-              </>
+              "Upload and compare"
             )}
           </Button>
         </div>

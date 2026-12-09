@@ -4,10 +4,11 @@
 // Accept adds it as shown; Modify opens the same add window as the
 // Transactions page, prefilled, to correct any part (owner, category…);
 // what was chosen there is remembered for the next ones.
+import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { format, parseISO } from "date-fns";
-import { AlertTriangle, Check, Pencil, RotateCcw, Smartphone, X } from "lucide-react";
+import { AlertTriangle, Check, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, Button, Card, Spinner, Tabs, TabsList, TabsTrigger } from "../components/shadcn";
 import { useTransactionDialog } from "../components/TransactionDialog";
 import { LOAN_CATEGORY } from "../components/Refunds";
@@ -105,15 +106,10 @@ export default function PhonePaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Smartphone className="h-6 w-6 text-primary" /> Phone payments
-        </h1>
-        <p className="text-sm text-foreground-muted mt-1">
-          What Trade Republic and Google Wallet told your phone, already filled in. Nothing is
-          added until you accept it; Modify opens the usual window to correct anything first.
-        </p>
-      </div>
+      <PageHeader
+        title="Phone payments"
+        description="What Trade Republic and Google Wallet told your phone, already filled in. Nothing is added until you accept it; Modify opens the usual window to correct anything first."
+      />
 
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
         <TabsList className="flex-wrap">

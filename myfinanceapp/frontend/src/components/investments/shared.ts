@@ -1,5 +1,4 @@
 // What the Investments page and its parts share.
-import { format, parseISO } from "date-fns";
 
 export const TAB_SECURITIES = "securities";
 export const TAB_HOLDINGS = "holdings";
@@ -38,17 +37,6 @@ export interface TransactionFormData {
   notes: string;
 }
 
-// Helper function to safely format dates
-export const formatDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return "Invalid Date";
-  try {
-    const date = parseISO(dateString);
-    if (isNaN(date.getTime())) return "Invalid Date";
-    return format(date, "MMM dd, yyyy");
-  } catch {
-    return "Invalid Date";
-  }
-};
 
 const INVESTMENT_TYPE_LABELS: Record<string, string> = {
   stock: "Stock",

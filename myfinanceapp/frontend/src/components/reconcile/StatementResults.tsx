@@ -1,6 +1,6 @@
 import { AccountOptions } from "../AccountOptions";
-import { format } from "date-fns";
 import { Card, Button, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
+import { formatDate } from "../../lib/utils";
 import { CheckCircle, XCircle, AlertTriangle, Plus, Flag, EyeOff, ArrowRight, Check, X, ChevronDown, ChevronUp, Link2, Trash2, Pencil } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -112,7 +112,7 @@ export default function StatementResults(props: any) {
 
             {reconciliationData.parse_errors && reconciliationData.parse_errors.length > 0 && (
               <div className="mt-4 p-4 bg-warning/10 rounded-lg">
-                <div className="text-sm font-medium text-warning mb-2">Parse Errors ({reconciliationData.parse_errors.length})</div>
+                <div className="text-sm font-medium text-warning mb-2">Lines it could not read ({reconciliationData.parse_errors.length})</div>
                 <div className="text-xs text-foreground-muted max-h-24 overflow-y-auto">
                   {reconciliationData.parse_errors.slice(0, 5).map((err, idx) => (
                     <div key={idx}>{err}</div>
@@ -330,11 +330,11 @@ export default function StatementResults(props: any) {
                             {isExpanded && (
                               <div className="mt-3 pt-3 border-t border-border space-y-2">
                                 <div>
-                                  <div className="text-xs text-foreground-muted">CSV Description</div>
+                                  <div className="text-xs text-foreground-muted">On the statement</div>
                                   <div className="text-sm">{detail.csv_description || '-'}</div>
                                 </div>
                                 <div>
-                                  <div className="text-xs text-foreground-muted">System Recipient</div>
+                                  <div className="text-xs text-foreground-muted">Recipient in the app</div>
                                   <div className="text-sm">{detail.system_destinataire || '-'}</div>
                                   {purchasesNote(detail) ? (
                                     <div className="text-xs text-foreground-muted">{purchasesNote(detail)}</div>
@@ -357,14 +357,14 @@ export default function StatementResults(props: any) {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>CSV Date</TableHead>
-                            <TableHead className="text-right">CSV Amount</TableHead>
-                            <TableHead>CSV Desc</TableHead>
+                            <TableHead>Statement date</TableHead>
+                            <TableHead className="text-right">Statement amount</TableHead>
+                            <TableHead>On the statement</TableHead>
                             <TableHead>→</TableHead>
-                            <TableHead>Sys ID</TableHead>
-                            <TableHead>Sys Date</TableHead>
-                            <TableHead className="text-right">Sys Amount</TableHead>
-                            <TableHead>Sys Dest</TableHead>
+                            <TableHead>App line</TableHead>
+                            <TableHead>App date</TableHead>
+                            <TableHead className="text-right">App amount</TableHead>
+                            <TableHead>Recipient</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -529,7 +529,7 @@ export default function StatementResults(props: any) {
                       return (
                         <TableRow key={id}>
                           <TableCell className="whitespace-nowrap">
-                            {format(new Date(tx.transaction_date), 'MMM dd, yyyy')}
+                            {formatDate(tx.transaction_date)}
                           </TableCell>
                           <TableCell>
                             <Badge>{tx.type_name}</Badge>
@@ -643,12 +643,12 @@ export default function StatementResults(props: any) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>CSV Date</TableHead>
-                      <TableHead className="text-right">CSV Amount</TableHead>
-                      <TableHead hiddenOnMobile>CSV Description</TableHead>
+                      <TableHead>Statement date</TableHead>
+                      <TableHead className="text-right">Statement amount</TableHead>
+                      <TableHead hiddenOnMobile>On the statement</TableHead>
                       <TableHead>→</TableHead>
-                      <TableHead>System</TableHead>
-                      <TableHead className="text-right">Sys Amount</TableHead>
+                      <TableHead>In the app</TableHead>
+                      <TableHead className="text-right">App amount</TableHead>
                       <TableHead className="text-center">Actions</TableHead>
                     </TableRow>
                   </TableHeader>

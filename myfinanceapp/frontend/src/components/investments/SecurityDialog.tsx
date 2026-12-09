@@ -23,7 +23,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
-              {editingSecurity ? "Edit Security" : "Add Security"}
+              {editingSecurity ? "Edit security" : "Add a security"}
             </DialogTitle>
             <DialogDescription>
               {editingSecurity
@@ -45,7 +45,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                       symbol: e.target.value.toUpperCase(),
                     })
                   }
-                  placeholder="e.g., AAPL, MSFT"
+                  placeholder="AAPL, VWRL"
                 />
               </div>
               <div className="space-y-2">
@@ -56,7 +56,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                   onChange={(e) =>
                     setSecurityForm({ ...securityForm, name: e.target.value })
                   }
-                  placeholder="e.g., Apple Inc."
+                  placeholder="Apple"
                 />
               </div>
             </div>
@@ -76,7 +76,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                   <SelectContent>
                     <SelectItem value="stock">Stock</SelectItem>
                     <SelectItem value="etf">ETF</SelectItem>
-                    <SelectItem value="mutual_fund">Mutual Fund</SelectItem>
+                    <SelectItem value="mutual_fund">Mutual fund</SelectItem>
                     <SelectItem value="bond">Fonds euros (savings, no units)</SelectItem>
                     <SelectItem value="crypto">Crypto</SelectItem>
                   </SelectContent>
@@ -99,7 +99,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                         isin: e.target.value.toUpperCase(),
                       })
                     }
-                    placeholder="e.g., US0378331005"
+                    placeholder="US0378331005"
                   />
                   <Button
                     variant="outline"
@@ -129,7 +129,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                       exchange: e.target.value,
                     })
                   }
-                  placeholder="e.g., NASDAQ, NYSE"
+                  placeholder="NASDAQ, XETRA"
                 />
               </div>
               <div className="space-y-2">
@@ -164,7 +164,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                   onChange={(e) =>
                     setSecurityForm({ ...securityForm, sector: e.target.value })
                   }
-                  placeholder="e.g. Technology, Health, Diversified"
+                  placeholder="Technology, health, diversified"
                 />
                 <datalist id="security-sectors">
                   {["Diversified", "Technology", "Health", "Finance", "Energy", "Industry",
@@ -186,7 +186,7 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                       country: e.target.value,
                     })
                   }
-                  placeholder="e.g. World, Europe, France"
+                  placeholder="World, Europe, France"
                 />
                 <datalist id="security-regions">
                   {["World", "Europe", "United States", "Emerging markets", "Asia", "France",

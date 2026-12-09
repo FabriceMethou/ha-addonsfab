@@ -1,16 +1,16 @@
 import { Tag, TrendingUp, TrendingDown, ArrowRightLeft } from "lucide-react";
-import { Button, Input, Label, Badge, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, FormField } from "../shadcn";
+import { Button, Input, Label, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, FormField } from "../shadcn";
 import { ColorPicker, IconPicker } from "../IconColorPickers";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function CategoryDialog(props: any) {
-  const { createTypeMutation, editingType, getCategoryBadgeVariant, handleSubmitType, setTypeDialog, setTypeForm, typeDialog, typeForm, updateTypeMutation } = props;
+  const { createTypeMutation, editingType, handleSubmitType, setTypeDialog, setTypeForm, typeDialog, typeForm, updateTypeMutation } = props;
   return (
     <>
       <Dialog open={typeDialog} onOpenChange={setTypeDialog}>
         <DialogContent size="md" className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingType ? 'Edit Category' : 'Create Category'}</DialogTitle>
+            <DialogTitle>{editingType ? 'Edit category' : 'Add a category'}</DialogTitle>
             <DialogDescription>
               {editingType ? 'Update the category details below.' : 'Fill in the details for your new category.'}
             </DialogDescription>
@@ -107,11 +107,11 @@ export default function CategoryDialog(props: any) {
                 </div>
                 <div>
                   <p className="font-semibold text-foreground">
-                    {typeForm.name || 'Category Name'}
+                    {typeForm.name || 'Category name'}
                   </p>
-                  <Badge variant={getCategoryBadgeVariant(typeForm.category)} size="sm">
-                    {typeForm.category}
-                  </Badge>
+                  <p className="text-xs text-foreground-muted">
+                    {{ income: 'Income', transfer: 'Transfer' }[typeForm.category as string] || 'Expense'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -126,7 +126,7 @@ export default function CategoryDialog(props: any) {
               loading={createTypeMutation.isPending || updateTypeMutation.isPending}
               disabled={!typeForm.name}
             >
-              {editingType ? 'Update' : 'Create'}
+              {editingType ? 'Save' : 'Add category'}
             </Button>
           </DialogFooter>
         </DialogContent>

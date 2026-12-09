@@ -9,7 +9,7 @@ export default function PaymentDialog(props: any) {
       <Dialog open={paymentDialog} onOpenChange={setPaymentDialog}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Add Payment to {selectedDebt?.creditor}</DialogTitle>
+            <DialogTitle>Add a payment to {selectedDebt?.creditor}</DialogTitle>
             <DialogDescription>
               Record a payment toward this debt to update the balance.
             </DialogDescription>
@@ -19,7 +19,7 @@ export default function PaymentDialog(props: any) {
             <div className="space-y-4 py-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
-                  label="Payment Amount"
+                  label="Amount"
                   error={paymentErrors.amount?.message}
                   required
                 >
@@ -30,7 +30,7 @@ export default function PaymentDialog(props: any) {
                   />
                 </FormField>
                 <FormField
-                  label="Payment Date"
+                  label="Date"
                   error={paymentErrors.payment_date?.message}
                   required
                 >
@@ -39,7 +39,7 @@ export default function PaymentDialog(props: any) {
               </div>
 
               <FormField
-                label="Payment Type"
+                label="Type"
                 error={paymentErrors.payment_type?.message}
               >
                 <Controller
@@ -51,8 +51,8 @@ export default function PaymentDialog(props: any) {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="monthly">Monthly Payment</SelectItem>
-                        <SelectItem value="extra">Extra Payment</SelectItem>
+                        <SelectItem value="monthly">Monthly payment</SelectItem>
+                        <SelectItem value="extra">Extra payment</SelectItem>
                       </SelectContent>
                     </Select>
                   )}
@@ -65,7 +65,7 @@ export default function PaymentDialog(props: any) {
               </FormField>
 
               <FormField
-                label="Notes (Optional)"
+                label="Notes (optional)"
                 error={paymentErrors.notes?.message}
               >
                 <Input {...paymentRegister("notes")} />
@@ -85,7 +85,7 @@ export default function PaymentDialog(props: any) {
                 loading={addPaymentMutation.isPending}
                 disabled={!isPaymentValid}
               >
-                Add Payment
+                Add payment
               </Button>
             </DialogFooter>
           </form>

@@ -10,7 +10,7 @@ export default function ScheduleDialog(props: any) {
         <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle>
-              Amortization Schedule - {selectedDebt?.creditor}
+              Payment schedule for {selectedDebt?.creditor}
             </DialogTitle>
             <DialogDescription>
               Month-by-month breakdown of payments, interest, and principal.

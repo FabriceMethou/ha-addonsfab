@@ -52,7 +52,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
             }
           >
             <SelectTrigger id="tx-account">
-              <SelectValue placeholder="Select the investment account" />
+              <SelectValue placeholder="Choose the account" />
             </SelectTrigger>
             <SelectContent>
               <AccountOptions accounts={investmentAccounts} />
@@ -115,7 +115,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="tx-type">Transaction Type</Label>
+          <Label htmlFor="tx-type">Type</Label>
           {isSavings ? (
             <p id="tx-type" className="py-2 text-sm">
               Payment into it
@@ -142,7 +142,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
           )}
         </div>
         <div className="space-y-2">
-          <Label htmlFor="txDate">Transaction Date</Label>
+          <Label htmlFor="txDate">Date</Label>
           <Input
             id="txDate"
             type="date"

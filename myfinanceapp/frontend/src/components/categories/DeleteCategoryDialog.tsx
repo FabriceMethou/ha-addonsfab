@@ -9,7 +9,7 @@ export default function DeleteCategoryDialog(props: any) {
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Delete this category?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this category or subcategory.
             </DialogDescription>

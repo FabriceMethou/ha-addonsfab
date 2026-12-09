@@ -10,7 +10,7 @@ export default function DebtDialog(props: any) {
       <Dialog open={debtDialog} onOpenChange={setDebtDialog}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>{editingDebt ? "Edit Debt" : "Add Debt"}</DialogTitle>
+            <DialogTitle>{editingDebt ? "Edit debt" : "Add a debt"}</DialogTitle>
             <DialogDescription>
               {editingDebt
                 ? "Update debt details below."
@@ -21,19 +21,19 @@ export default function DebtDialog(props: any) {
           <form onSubmit={handleDebtSubmit(onSubmitDebt)}>
             <div className="space-y-4 py-4">
               <FormField
-                label="Debt Name"
+                label="Name"
                 error={debtErrors.creditor?.message}
                 required
               >
                 <Input
                   {...debtRegister("creditor")}
-                  placeholder="e.g., Credit Card, Car Loan, Mortgage"
+                  placeholder="Car loan, mortgage, credit card"
                 />
               </FormField>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
-                  label="Original Amount"
+                  label="Amount borrowed"
                   error={debtErrors.original_amount?.message}
                   required={!editingDebt}
                 >
@@ -50,7 +50,7 @@ export default function DebtDialog(props: any) {
                   )}
                 </FormField>
                 <FormField
-                  label="Current Balance (Optional)"
+                  label="Still owed (optional)"
                   error={debtErrors.current_balance?.message}
                 >
                   <Input
@@ -75,7 +75,7 @@ export default function DebtDialog(props: any) {
                   render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select currency" />
+                        <SelectValue placeholder="Choose the currency" />
                       </SelectTrigger>
                       <SelectContent>
                         {currenciesData?.map((currency: any) => (
@@ -90,7 +90,7 @@ export default function DebtDialog(props: any) {
               </FormField>
 
               <FormField
-                label="Link to Account (Optional)"
+                label="Paid from (optional)"
                 error={debtErrors.account_id?.message}
               >
                 <Controller
@@ -99,7 +99,7 @@ export default function DebtDialog(props: any) {
                   render={({ field }) => (
                     <Select value={field.value} onValueChange={field.onChange}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select an account" />
+                        <SelectValue placeholder="Choose the account" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="">None</SelectItem>
@@ -115,7 +115,7 @@ export default function DebtDialog(props: any) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
-                  label="Interest Rate (%)"
+                  label="Interest rate (%)"
                   error={debtErrors.interest_rate?.message}
                 >
                   <Input
@@ -138,7 +138,7 @@ export default function DebtDialog(props: any) {
                   />
                 </FormField>
                 <FormField
-                  label="Payment Due Day of Month"
+                  label="Day of the month it is due"
                   error={debtErrors.payment_day?.message}
                 >
                   <Input
@@ -154,7 +154,7 @@ export default function DebtDialog(props: any) {
               </div>
 
               <FormField
-                label="Start Date"
+                label="Start date"
                 error={debtErrors.due_date?.message}
                 required
               >
@@ -165,7 +165,7 @@ export default function DebtDialog(props: any) {
               </FormField>
 
               <FormField
-                label="Notes (Optional)"
+                label="Notes (optional)"
                 error={debtErrors.notes?.message}
               >
                 <Textarea {...debtRegister("notes")} rows={2} />
@@ -185,7 +185,7 @@ export default function DebtDialog(props: any) {
                 loading={createMutation.isPending || updateMutation.isPending}
                 disabled={!isDebtValid}
               >
-                {editingDebt ? "Update" : "Add"}
+                {editingDebt ? "Save" : "Add debt"}
               </Button>
             </DialogFooter>
           </form>

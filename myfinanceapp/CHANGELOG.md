@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.56.0
+
+**Debts**
+- The line under the title says what is still owed, for example *€7,960.99 still owed on 1 loan*
+- One card at the top shows **Still owed** and **Paid off** with a single bar, instead of four figure cards and a second progress card
+- Each loan is plainer: no *active* pill, no coloured box for the end date. **Payments left**, **Last payment** and **Interest still to pay** sit with the other details, and the bar is one solid blue
+- Closed debts are shown with a normal switch, and only when there are some
+- The schedule and payment history are in plain figures, and dates read *12 Nov 2029*
+
+**Holdings**
+- Names stay on one line, and the type (*ETF*, *Stock*) is plain text instead of a pill
+- The row buttons are grey, each with its name for screen readers. All five now fit without scrolling sideways: the price date sits under the price (hover it for the time)
+
+**Categories**
+- The four count cards are gone: the counts are already on the tabs
+- Under each category, its type and *Managed by the app* are plain grey text. Your icons and colours stay as they are
+
+**Work hours**
+- When there is no work profile yet, one sentence and an **Add a work profile** button replace the big clock and the blue banner
+- The figure cards are plainer and only show when there are several profiles. The result box is no longer green
+
+**Import bank statement**
+- The account box says **Choose the account** until you pick one
+- The card is called **Your statement**, the file button matches the app, and the main button reads **Upload and compare**
+- Table columns use words instead of abbreviations (**Statement date**, **App amount** instead of *CSV Date*, *Sys Amount*)
+
+**Everywhere on these pages**
+- Labels and dialog titles use ordinary capitals (**Add debt**, **Add holding**, **Add recipient**)
+- Dates read *9 Dec 2026*
+- Phone payments loses the coloured phone icon in its title
+
 ## 2.55.0
 
 **Reports, calmer on every tab**

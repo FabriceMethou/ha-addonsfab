@@ -12,7 +12,7 @@ export default function DeleteDebtDialog(props: any) {
       >
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Delete this debt?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this debt and all associated payment history.
             </DialogDescription>

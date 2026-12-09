@@ -32,7 +32,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
-              {editingHolding ? "Edit Holding" : "Add Holding"}
+              {editingHolding ? "Edit holding" : "Add a holding"}
             </DialogTitle>
             <DialogDescription>
               {editingHolding
@@ -51,7 +51,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
                 }
               >
                 <SelectTrigger id="holding-security">
-                  <SelectValue placeholder="Select a security" />
+                  <SelectValue placeholder="Choose the security" />
                 </SelectTrigger>
                 <SelectContent>
                   {securitiesData?.map((security: any) => (
@@ -81,7 +81,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="holding-account">Investment Account</Label>
+              <Label htmlFor="holding-account">Account</Label>
               <Select
                 value={holdingForm.account_id}
                 onValueChange={(value) =>
@@ -89,7 +89,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
                 }
               >
                 <SelectTrigger id="holding-account">
-                  <SelectValue placeholder="Select investment account" />
+                  <SelectValue placeholder="Choose the account" />
                 </SelectTrigger>
                 <SelectContent>
                   <AccountOptions accounts={investmentAccounts} />
@@ -149,7 +149,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="purchasePrice">Purchase Price</Label>
+                  <Label htmlFor="purchasePrice">Purchase price</Label>
                   <Input
                     id="purchasePrice"
                     type="number"
@@ -169,7 +169,7 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {ownQuantity && (
                 <div className="space-y-2">
-                  <Label htmlFor="purchaseDate">Purchase Date</Label>
+                  <Label htmlFor="purchaseDate">Purchase date</Label>
                   <Input
                     id="purchaseDate"
                     type="date"

@@ -49,7 +49,7 @@ test("A Trade Republic statement shows what is missing and opens a savings-plan 
   // 2.47.0: the dates come from the file, before comparing.
   await expect(page.getByTestId("statement-preview")).toContainText("Trade Republic statement from");
   await expect(page.getByRole("button", { name: "Change the dates" })).toBeVisible();
-  await page.getByRole("button", { name: "Upload & Compare" }).click();
+  await page.getByRole("button", { name: "Upload and compare" }).click();
 
   await expect(page.getByText(/Trade Republic statement, lines from/)).toBeVisible();
   await expect(page.getByText(/the statement on/).first()).toBeVisible();
@@ -98,7 +98,7 @@ test("A Caisse d'Épargne statement reads its dates and shows every account of i
 
   await expect(page.getByTestId("statement-preview")).toContainText("Caisse d'Épargne statement from");
   await expect(page.getByTestId("statement-preview")).toContainText("1 line for this account");
-  await page.getByRole("button", { name: "Upload & Compare" }).click();
+  await page.getByRole("button", { name: "Upload and compare" }).click();
 
   const accounts = page.getByTestId("statement-accounts");
   await expect(accounts).toBeVisible();
@@ -121,7 +121,7 @@ test("A Revolut statement is compared without choosing columns", async ({ page }
   await pick(page.locator("body"), "Account", "E2E Checking");
   await page.locator("#csv-file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByTestId("statement-preview")).toContainText("Revolut statement from");
-  await page.getByRole("button", { name: "Upload & Compare" }).click();
+  await page.getByRole("button", { name: "Upload and compare" }).click();
 
   await expect(page.getByText(/Revolut statement, lines from/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -1,7 +1,7 @@
 // Holdings, grouped by account.
 import { Pencil, Trash2, LineChart, RefreshCw, DollarSign, ChevronDown, ChevronUp, ListOrdered } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { Button, Card, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
+import { Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
 import { format, parseISO } from "date-fns";
 import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
 import { addMoney, subtractMoney, percentOf } from "../../lib/money";
@@ -159,7 +159,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                             {holding.symbol}
                                           </p>
                                           <p
-                                            className={`text-sm font-semibold ${gainLoss >= 0 ? "text-success" : "text-error"}`}
+                                            className="text-sm font-semibold tabular-nums text-foreground"
                                           >
                                             {formatCurrency(currentValue)}
                                           </p>
@@ -195,12 +195,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               Type
                                             </p>
                                             <p className="text-sm">
-                                              <Badge
-                                                variant="secondary"
-                                                size="sm"
-                                              >
-                                                {investmentTypeLabel(holding.investment_type)}
-                                              </Badge>
+                                              {investmentTypeLabel(holding.investment_type)}
                                             </p>
                                           </div>
                                           <div>
@@ -213,7 +208,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           </div>
                                           <div>
                                             <p className="text-xs text-foreground-muted">
-                                              Avg Cost
+                                              Average cost
                                             </p>
                                             <p className="text-sm">
                                               {formatCurrencyUtil(holding.average_cost, holding.currency)}
@@ -221,7 +216,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           </div>
                                           <div>
                                             <p className="text-xs text-foreground-muted">
-                                              Current Price
+                                              Price
                                             </p>
                                             <p className="text-sm">
                                               <HoldingPrice holding={holding} />
@@ -229,7 +224,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           </div>
                                           <div>
                                             <p className="text-xs text-foreground-muted">
-                                              Gain/Loss
+                                              Gain or loss
                                             </p>
                                             <p
                                               className={`text-sm font-semibold ${gainLoss >= 0 ? "text-success" : "text-error"}`}
@@ -239,7 +234,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           </div>
                                           <div className="col-span-2">
                                             <p className="text-xs text-foreground-muted">
-                                              Last Updated
+                                              Price updated
                                             </p>
                                             <p className="text-sm">
                                               {holding.last_price_update
@@ -247,7 +242,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                                     parseISO(
                                                       holding.last_price_update,
                                                     ),
-                                                    "MMM dd, yyyy HH:mm",
+                                                    "d MMM yyyy, HH:mm",
                                                   )
                                                 : "Never"}
                                             </p>
@@ -265,8 +260,9 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                             disabled={
                                               updateHoldingPriceMutation.isPending
                                             }
-                                            className="text-success hover:text-success"
-                                            title="Auto-update price from Yahoo Finance"
+                                            className="text-foreground-muted hover:text-foreground"
+                                            title="Update the price from Yahoo Finance"
+                                            aria-label={`Update the price of ${holding.symbol}`}
                                           >
                                             <RefreshCw className="h-4 w-4" />
                                           </Button>
@@ -282,8 +278,9 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               );
                                               setManualPriceDialog(true);
                                             }}
-                                            className="text-primary hover:text-primary"
-                                            title={holding.investment_type === "bond" ? "Value from your statement" : "Manually set price"}
+                                            className="text-foreground-muted hover:text-foreground"
+                                            title={holding.investment_type === "bond" ? "Value from your statement" : "Type the price"}
+                                            aria-label={`${holding.investment_type === "bond" ? "Enter the value" : "Type the price"} of ${holding.symbol}`}
                                           >
                                             <DollarSign className="h-4 w-4" />
                                           </Button>
@@ -292,25 +289,26 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                             size="sm"
                                             onClick={() => seeTrades(holding)}
                                             title="See its trades on the Transactions page"
+                                            aria-label={`See the trades of ${holding.symbol}`}
                                           >
                                             <ListOrdered className="h-4 w-4" />
                                           </Button>
                                           <Button
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() =>
-                                              handleEditHolding(holding)
-                                            }
+                                            onClick={() => handleEditHolding(holding)}
+                                            aria-label={`Edit ${holding.symbol}`}
+                                            title="Edit"
                                           >
                                             <Pencil className="h-4 w-4" />
                                           </Button>
                                           <Button
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() =>
-                                              setDeleteConfirm(holding)
-                                            }
-                                            className="text-error hover:text-error"
+                                            onClick={() => setDeleteConfirm(holding)}
+                                            aria-label={`Delete ${holding.symbol}`}
+                                            title="Delete"
+                                            className="text-foreground-muted hover:text-error"
                                           >
                                             <Trash2 className="h-4 w-4" />
                                           </Button>
@@ -333,20 +331,19 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                       Quantity
                                     </TableHead>
                                     <TableHead className="text-right">
-                                      Avg Cost
+                                      Average cost
                                     </TableHead>
                                     <TableHead className="text-right">
-                                      Current Price
+                                      Price
                                     </TableHead>
                                     <TableHead className="text-right">
-                                      Current Value
+                                      Value
                                     </TableHead>
                                     <TableHead className="text-right">
-                                      Gain/Loss
+                                      Gain or loss
                                     </TableHead>
-                                    <TableHead>Last Updated</TableHead>
                                     <TableHead className="text-right">
-                                      Actions
+                                      <span className="sr-only">Actions</span>
                                     </TableHead>
                                   </TableRow>
                                 </TableHeader>
@@ -366,11 +363,9 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                         <TableCell className="font-semibold">
                                           {holding.symbol}
                                         </TableCell>
-                                        <TableCell>{holding.name}</TableCell>
+                                        <TableCell className="whitespace-nowrap">{holding.name}</TableCell>
                                         <TableCell>
-                                          <Badge variant="secondary">
-                                            {investmentTypeLabel(holding.investment_type)}
-                                          </Badge>
+                                          <span className="text-foreground-muted">{investmentTypeLabel(holding.investment_type)}</span>
                                         </TableCell>
                                         <TableCell className="text-right">
                                           {holding.quantity}
@@ -380,6 +375,14 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                         </TableCell>
                                         <TableCell className="text-right">
                                           <HoldingPrice holding={holding} />
+                                          {holding.last_price_update && (
+                                            <span
+                                              className="block text-xs text-foreground-muted whitespace-nowrap"
+                                              title={`Price updated ${format(parseISO(holding.last_price_update), "d MMM yyyy, HH:mm")}`}
+                                            >
+                                              {format(parseISO(holding.last_price_update), "d MMM")}
+                                            </span>
+                                          )}
                                         </TableCell>
                                         <TableCell className="text-right font-semibold">
                                           {formatCurrency(currentValue)}
@@ -393,24 +396,8 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                             {gainLossPercent.toFixed(2)}%)
                                           </span>
                                         </TableCell>
-                                        <TableCell>
-                                          {holding.last_price_update ? (
-                                            <span className="text-xs text-foreground-muted">
-                                              {format(
-                                                parseISO(
-                                                  holding.last_price_update,
-                                                ),
-                                                "MMM dd, yyyy HH:mm",
-                                              )}
-                                            </span>
-                                          ) : (
-                                            <span className="text-xs text-foreground-muted">
-                                              Never
-                                            </span>
-                                          )}
-                                        </TableCell>
                                         <TableCell className="text-right">
-                                          <div className="flex justify-end gap-1">
+                                          <div className="flex justify-end">
                                             <Button
                                               variant="ghost"
                                               size="sm"
@@ -422,8 +409,9 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               disabled={
                                                 updateHoldingPriceMutation.isPending
                                               }
-                                              className="text-success hover:text-success"
-                                              title="Auto-update price from Yahoo Finance"
+                                              className="text-foreground-muted hover:text-foreground"
+                                              title="Update the price from Yahoo Finance"
+                                              aria-label={`Update the price of ${holding.symbol}`}
                                             >
                                               <RefreshCw className="h-4 w-4" />
                                             </Button>
@@ -439,8 +427,9 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                                 );
                                                 setManualPriceDialog(true);
                                               }}
-                                              className="text-primary hover:text-primary"
-                                              title={holding.investment_type === "bond" ? "Value from your statement" : "Manually set price"}
+                                              className="text-foreground-muted hover:text-foreground"
+                                              title={holding.investment_type === "bond" ? "Value from your statement" : "Type the price"}
+                                              aria-label={`${holding.investment_type === "bond" ? "Enter the value" : "Type the price"} of ${holding.symbol}`}
                                             >
                                               <DollarSign className="h-4 w-4" />
                                             </Button>
@@ -449,25 +438,26 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               size="sm"
                                               onClick={() => seeTrades(holding)}
                                               title="See its trades on the Transactions page"
+                                              aria-label={`See the trades of ${holding.symbol}`}
                                             >
                                               <ListOrdered className="h-4 w-4" />
                                             </Button>
                                             <Button
                                               variant="ghost"
                                               size="sm"
-                                              onClick={() =>
-                                                handleEditHolding(holding)
-                                              }
+                                              onClick={() => handleEditHolding(holding)}
+                                              aria-label={`Edit ${holding.symbol}`}
+                                              title="Edit"
                                             >
                                               <Pencil className="h-4 w-4" />
                                             </Button>
                                             <Button
                                               variant="ghost"
                                               size="sm"
-                                              onClick={() =>
-                                                setDeleteConfirm(holding)
-                                              }
-                                              className="text-error hover:text-error"
+                                              onClick={() => setDeleteConfirm(holding)}
+                                              aria-label={`Delete ${holding.symbol}`}
+                                              title="Delete"
+                                              className="text-foreground-muted hover:text-error"
                                             >
                                               <Trash2 className="h-4 w-4" />
                                             </Button>

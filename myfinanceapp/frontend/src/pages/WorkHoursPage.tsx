@@ -1,4 +1,6 @@
 // Work Hours Calculator Page
+import PageHeader from "../components/PageHeader";
+import KPICard from "../components/KPICard";
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../contexts/ToastContext';
@@ -6,19 +8,14 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Clock,
-  Calculator,
   AlertTriangle,
   Info,
-  TrendingUp,
-  TrendingDown,
 } from 'lucide-react';
 import {
   Button,
   Card,
   Input,
   Label,
-  Badge,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -284,105 +281,28 @@ export default function WorkHoursPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">Work Hours Calculator</h1>
-        <p className="text-foreground-muted">
-          {totalProfiles} profile{totalProfiles !== 1 ? 's' : ''} • Calculate the cost of purchases in working time
-        </p>
-      </div>
+      <PageHeader
+        title="Work hours"
+        description={
+          totalProfiles > 0
+            ? `${formatCurrency(avgHourlyRate, displayCurrency)} an hour on average, across ${totalProfiles} ${totalProfiles === 1 ? 'profile' : 'profiles'}`
+            : 'What a purchase costs in working time'
+        }
+      />
 
-      {/* KPI Summary Cards */}
-      {totalProfiles > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {/* Total Profiles */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-blue-500 bg-opacity-10">
-                  <Clock className="h-6 w-6 text-blue-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">Total Profiles</p>
-                <p className="text-2xl font-bold text-foreground">{totalProfiles}</p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Average Hourly Rate */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-cyan-500 bg-opacity-10">
-                  <Calculator className="h-6 w-6 text-cyan-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">Average Rate</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(avgHourlyRate, displayCurrency)}/h</p>
-                <p className="text-xs text-foreground-muted mt-1">in {displayCurrency}</p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Highest Rate */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-emerald-500 bg-opacity-10">
-                  <TrendingUp className="h-6 w-6 text-emerald-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">Highest Rate</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(highestRate, displayCurrency)}/h</p>
-                <p className="text-xs text-foreground-muted mt-1">in {displayCurrency}</p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Lowest Rate */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-violet-500 bg-opacity-10">
-                  <TrendingDown className="h-6 w-6 text-violet-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">Lowest Rate</p>
-                <p className="text-2xl font-bold text-foreground">{formatCurrency(lowestRate, displayCurrency)}/h</p>
-                <p className="text-xs text-foreground-muted mt-1">in {displayCurrency}</p>
-              </div>
-            </div>
-          </Card>
+      {/* Rates side by side; one profile is already in the line above */}
+      {totalProfiles > 1 && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <KPICard title="Average rate" value={`${formatCurrency(avgHourlyRate, displayCurrency)}/h`} />
+          <KPICard title="Highest rate" value={`${formatCurrency(highestRate, displayCurrency)}/h`} />
+          <KPICard title="Lowest rate" value={`${formatCurrency(lowestRate, displayCurrency)}/h`} />
         </div>
       )}
 
-      {/* Info Alert */}
-      <div className="flex items-start gap-3 p-4 rounded-lg bg-primary/10 text-primary">
-        <Info className="h-5 w-5 flex-shrink-0 mt-0.5" />
-        <p className="text-sm">
-          Calculate how many work hours your expenses cost you. Set up your work profile to see the
-          real cost of any purchase in working time.
-        </p>
-      </div>
-
       <Tabs value={tabValue} onValueChange={setTabValue}>
         <TabsList>
-          <TabsTrigger value={0}>
-            <Calculator className="h-4 w-4 mr-2" />
-            Calculator
-          </TabsTrigger>
-          <TabsTrigger value={1}>
-            <Clock className="h-4 w-4 mr-2" />
-            Work Profiles
-          </TabsTrigger>
+          <TabsTrigger value={0}>Calculator</TabsTrigger>
+          <TabsTrigger value={1}>Work profiles</TabsTrigger>
         </TabsList>
 
         {/* Calculator Tab */}
@@ -391,7 +311,7 @@ export default function WorkHoursPage() {
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <Label htmlFor="calc-owner">Select Owner</Label>
+                  <Label htmlFor="calc-owner">Owner</Label>
                   <Select
                     value={selectedOwnerId?.toString() || ''}
                     onValueChange={(value) => {
@@ -400,7 +320,7 @@ export default function WorkHoursPage() {
                     }}
                   >
                     <SelectTrigger id="calc-owner">
-                      <SelectValue placeholder="Select owner" />
+                      <SelectValue placeholder="Choose the owner" />
                     </SelectTrigger>
                     <SelectContent>
                       {profilesData.map((profile: any) => (
@@ -419,22 +339,12 @@ export default function WorkHoursPage() {
                         {(() => {
                           const profile = profilesData.find((p: any) => p.owner_id === selectedOwnerId);
                           return (
-                            <>
-                              <Badge variant="default">
-                                Monthly Salary: {formatCurrency(profile?.monthly_salary, profile?.currency)}
-                              </Badge>
-                              {profile?.salary_info && (
-                                <span className="text-xs text-foreground-muted self-center">
-                                  {salaryNote(profile)}
-                                </span>
-                              )}
-                              <Badge variant="secondary">
-                                Working Hours/Month: {profile?.working_hours_per_month}h
-                              </Badge>
-                              <Badge variant="success">
-                                Hourly Rate: {formatCurrency(profile?.hourly_rate, profile?.currency)}
-                              </Badge>
-                            </>
+                            <p className="text-sm text-foreground-muted tabular-nums">
+                              {formatCurrency(profile?.monthly_salary, profile?.currency)} a month
+                              {profile?.salary_info && ` (${salaryNote(profile)})`}
+                              {' · '}{profile?.working_hours_per_month} hours a month
+                              {' · '}<span className="font-medium text-foreground">{formatCurrency(profile?.hourly_rate, profile?.currency)} an hour</span>
+                            </p>
                           );
                         })()}
                       </div>
@@ -492,8 +402,8 @@ export default function WorkHoursPage() {
 
                     {calculationResult && (
                       <div className="md:col-span-2">
-                        <Card className="p-6 bg-success/20 border-success">
-                          <h3 className="text-lg font-semibold text-foreground mb-4">Results</h3>
+                        <Card className="p-5 rounded-xl border border-border bg-surface">
+                          <h3 className="text-base font-semibold text-foreground mb-4">What it costs</h3>
 
                           {/* Show conversion info if currencies differ */}
                           {calculationResult.original_currency !== calculationResult.profile_currency && (
@@ -514,32 +424,32 @@ export default function WorkHoursPage() {
 
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                             <div>
-                              <p className="text-sm text-foreground-muted">Work Hours</p>
-                              <p className="text-2xl font-bold text-foreground">
+                              <p className="text-sm text-foreground-muted">Hours</p>
+                              <p className="text-2xl font-semibold tabular-nums text-foreground">
                                 {calculationResult.work_hours.toFixed(1)}h
                               </p>
                             </div>
                             <div className="cursor-help" title="Based on an 8-hour workday">
                               <p className="text-sm text-foreground-muted flex items-center gap-1">
-                                Work Days
+                                Workdays
                                 <Info className="h-3 w-3" />
                               </p>
-                              <p className="text-2xl font-bold text-foreground">
+                              <p className="text-2xl font-semibold tabular-nums text-foreground">
                                 {calculationResult.work_days.toFixed(1)} days
                               </p>
                             </div>
                             <div className="cursor-help" title="Based on a 5-day workweek">
                               <p className="text-sm text-foreground-muted flex items-center gap-1">
-                                Work Weeks
+                                Work weeks
                                 <Info className="h-3 w-3" />
                               </p>
-                              <p className="text-2xl font-bold text-foreground">
+                              <p className="text-2xl font-semibold tabular-nums text-foreground">
                                 {calculationResult.work_weeks.toFixed(2)} weeks
                               </p>
                             </div>
                             <div>
                               <p className="text-sm text-foreground-muted">Minutes</p>
-                              <p className="text-2xl font-bold text-foreground">
+                              <p className="text-2xl font-semibold tabular-nums text-foreground">
                                 {calculationResult.minutes.toFixed(0)} min
                               </p>
                             </div>
@@ -552,13 +462,13 @@ export default function WorkHoursPage() {
                                 : calculationResult.work_hours < 8
                                 ? `This costs you ${calculationResult.work_hours.toFixed(
                                     1
-                                  )} hours - That's ${((calculationResult.work_hours / 8) * 100).toFixed(
+                                  )} hours, that's ${((calculationResult.work_hours / 8) * 100).toFixed(
                                     0
                                   )}% of a workday`
                                 : calculationResult.work_days < 5
                                 ? `This costs you ${calculationResult.work_days.toFixed(
                                     1
-                                  )} workdays - Almost ${calculationResult.work_weeks.toFixed(1)} weeks of work`
+                                  )} workdays, almost ${calculationResult.work_weeks.toFixed(1)} weeks of work`
                                 : `This costs you ${calculationResult.work_weeks.toFixed(1)} weeks of work`}
                             </p>
                           </div>
@@ -568,15 +478,15 @@ export default function WorkHoursPage() {
 
                     {/* Quick Reference */}
                     <div className="md:col-span-2">
-                      <h3 className="text-lg font-semibold text-foreground mb-3">Quick Reference</h3>
-                      <div className="flex gap-2 flex-wrap">
+                      <h3 className="text-sm font-medium text-foreground mb-2">At a glance</h3>
+                      <div className="flex gap-x-6 gap-y-1 flex-wrap text-sm text-foreground-muted tabular-nums">
                         {[100, 500, 1000, 5000].map((amt) => {
                           const profile = profilesData.find((p: any) => p.owner_id === selectedOwnerId);
                           const hours = amt / (profile?.hourly_rate || 1);
                           return (
-                            <Badge key={amt} variant="outline">
+                            <span key={amt}>
                               {formatCurrency(amt, profile?.currency)} = {hours.toFixed(1)}h
-                            </Badge>
+                            </span>
                           );
                         })}
                       </div>
@@ -586,16 +496,21 @@ export default function WorkHoursPage() {
               </div>
             </Card>
           ) : (
-            <div className="flex flex-col items-center justify-center min-h-[300px] text-center">
-              <Clock className="h-20 w-20 text-foreground-muted mb-4" />
-              <h3 className="text-lg font-semibold text-foreground-muted mb-2">
-                No Work Profiles Configured
-              </h3>
-              <p className="text-foreground-muted mb-4">
-                Set up your work profile in the 'Work Profiles' tab first
+            <Card className="p-5 rounded-xl border border-border bg-card/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <p className="text-sm text-foreground-muted">
+                Add a work profile with your salary and hours to see what a purchase costs in working time.
               </p>
-              <Button onClick={() => setTabValue(1)}>Go to Work Profiles</Button>
-            </div>
+              <Button
+                className="flex-shrink-0"
+                onClick={() => {
+                  setEditingProfile(null);
+                  resetForm();
+                  setOpenDialog(true);
+                }}
+              >
+                Add a work profile
+              </Button>
+            </Card>
           )}
         </TabsContent>
 
@@ -610,7 +525,7 @@ export default function WorkHoursPage() {
               }}
             >
               <Plus className="h-4 w-4 mr-2" />
-              Add Profile
+              Add profile
             </Button>
           </div>
 
@@ -620,10 +535,10 @@ export default function WorkHoursPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Owner</TableHead>
-                    <TableHead className="text-right">Monthly Salary</TableHead>
-                    <TableHead className="text-right" hiddenOnMobile>Hours/Month</TableHead>
-                    <TableHead className="text-right">Hourly Rate</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="text-right">Monthly salary</TableHead>
+                    <TableHead className="text-right" hiddenOnMobile>Hours a month</TableHead>
+                    <TableHead className="text-right">Hourly rate</TableHead>
+                    <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -637,19 +552,21 @@ export default function WorkHoursPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-right" hiddenOnMobile>{profile.working_hours_per_month}h</TableCell>
-                      <TableCell className="text-right text-success font-bold">
+                      <TableCell className="text-right font-semibold tabular-nums">
                         {formatCurrency(profile.hourly_rate, profile.currency)}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => handleEdit(profile)}>
+                          <Button variant="ghost" size="sm" onClick={() => handleEdit(profile)} aria-label={`Edit the profile of ${profile.owner_name}`} title="Edit">
                             <Pencil className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => setDeleteConfirm(profile)}
-                            className="text-error hover:text-error"
+                            aria-label={`Delete the profile of ${profile.owner_name}`}
+                            title="Delete"
+                            className="text-foreground-muted hover:text-error"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -683,7 +600,7 @@ export default function WorkHoursPage() {
       >
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>{editingProfile ? 'Edit Work Profile' : 'Add Work Profile'}</DialogTitle>
+            <DialogTitle>{editingProfile ? 'Edit work profile' : 'Add a work profile'}</DialogTitle>
             <DialogDescription>
               {editingProfile
                 ? 'Update your work profile details.'
@@ -700,7 +617,7 @@ export default function WorkHoursPage() {
                 disabled={!!editingProfile}
               >
                 <SelectTrigger id="profile-owner">
-                  <SelectValue placeholder="Select owner" />
+                  <SelectValue placeholder="Choose the owner" />
                 </SelectTrigger>
                 <SelectContent>
                   {ownersData?.map((owner: any) => (
@@ -758,7 +675,7 @@ export default function WorkHoursPage() {
                 </FormField>
               ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="salary">Monthly Salary (Net)</Label>
+                  <Label htmlFor="salary">Monthly salary (net)</Label>
                   <Input
                     id="salary"
                     type="number"
@@ -769,7 +686,7 @@ export default function WorkHoursPage() {
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="hours">Working Hours/Month</Label>
+                <Label htmlFor="hours">Working hours a month</Label>
                 <Input
                   id="hours"
                   type="number"
@@ -806,7 +723,7 @@ export default function WorkHoursPage() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="taxRate">Tax Rate % (Optional)</Label>
+                <Label htmlFor="taxRate">Tax rate % (optional)</Label>
                 <Input
                   id="taxRate"
                   type="number"
@@ -832,7 +749,7 @@ export default function WorkHoursPage() {
               Cancel
             </Button>
             <Button onClick={handleSubmit} disabled={createMutation.isPending || updateMutation.isPending}>
-              {createMutation.isPending || updateMutation.isPending ? 'Saving...' : editingProfile ? 'Update' : 'Create'}
+              {createMutation.isPending || updateMutation.isPending ? 'Saving…' : editingProfile ? 'Save' : 'Add profile'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -842,7 +759,7 @@ export default function WorkHoursPage() {
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
+            <DialogTitle>Delete this profile?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this work profile.
             </DialogDescription>

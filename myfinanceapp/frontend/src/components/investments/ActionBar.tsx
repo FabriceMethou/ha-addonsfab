@@ -43,10 +43,10 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
             }}
           >
             <SelectTrigger className="w-full sm:w-[150px]" aria-label="Owner">
-              <SelectValue placeholder="All Owners" />
+              <SelectValue placeholder="All owners" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Owners</SelectItem>
+              <SelectItem value="">All owners</SelectItem>
               {owners?.map((owner: any) => (
                 <SelectItem key={owner.id} value={String(owner.id)}>
                   {owner.name}
@@ -133,7 +133,7 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
             </>
           ) : (
             <>
-              Update Prices
+              Update prices
               {autoUpdateableCount > 0 ? ` (${autoUpdateableCount})` : ""}
             </>
           )}
@@ -146,7 +146,7 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
           }}
         >
           <Plus className="h-4 w-4 mr-2" />
-          Add Holding
+          Add holding
         </Button>
       </div>
     </>

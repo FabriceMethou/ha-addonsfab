@@ -2,10 +2,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { format, parseISO } from 'date-fns';
+import { formatDate } from '../lib/utils';
 import {
   AlertTriangle,
-  CheckCircle2,
   Contact,
   ExternalLink,
   Merge,
@@ -221,7 +220,7 @@ export default function RecipientsPage() {
         actions={
           <Button onClick={() => setAddOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />
-            Add Recipient
+            Add recipient
           </Button>
         }
       />
@@ -230,22 +229,16 @@ export default function RecipientsPage() {
         <KPICard
           title="Recipients"
           value={recipients.length.toString()}
-          icon={<Contact size={24} className="text-blue-500" />}
-          iconColor="bg-blue-500"
           loading={isLoading}
         />
         <KPICard
           title="In use"
           value={inUse.toString()}
-          icon={<CheckCircle2 size={24} className="text-emerald-500" />}
-          iconColor="bg-emerald-500"
           loading={isLoading}
         />
         <KPICard
           title="Unused (can be deleted)"
           value={unused.toString()}
-          icon={<Trash2 size={24} className="text-rose-500" />}
-          iconColor="bg-rose-500"
           loading={isLoading}
         />
       </div>
@@ -335,7 +328,7 @@ export default function RecipientsPage() {
                     )}
                   </TableCell>
                   <TableCell hiddenOnMobile className="text-foreground-muted">
-                    {r.last_used ? format(parseISO(r.last_used), 'MMM d, yyyy') : '-'}
+                    {r.last_used ? formatDate(r.last_used) : '-'}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <Button

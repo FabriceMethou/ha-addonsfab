@@ -10,7 +10,7 @@ export default function SubcategoryDialog(props: any) {
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>
-              {editingSubtype ? 'Edit Subcategory' : 'Create Subcategory'}
+              {editingSubtype ? 'Edit subcategory' : 'Add a subcategory'}
             </DialogTitle>
             {selectedTypeForSubtype && (
               <DialogDescription>
@@ -72,7 +72,7 @@ export default function SubcategoryDialog(props: any) {
               loading={createSubtypeMutation.isPending || updateSubtypeMutation.isPending}
               disabled={!subtypeForm.name}
             >
-              {editingSubtype ? 'Update' : 'Create'}
+              {editingSubtype ? 'Save' : 'Add subcategory'}
             </Button>
           </DialogFooter>
         </DialogContent>

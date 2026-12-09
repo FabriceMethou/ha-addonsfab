@@ -4,17 +4,12 @@ import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  Plus,
-  CreditCard,
-  AlertTriangle,
-  DollarSign,
-  TrendingUp,
-} from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   Button,
   Card,
   Progress,
+  Switch,
   DebtsSkeleton,
 } from "../components/shadcn";
 import { debtsAPI, accountsAPI, currenciesAPI } from "../services/api";
@@ -34,7 +29,6 @@ import DebtDialog from "../components/debts/DebtDialog";
 import PaymentDialog from "../components/debts/PaymentDialog";
 import DeleteDebtDialog from "../components/debts/DeleteDebtDialog";
 import ScheduleDialog from "../components/debts/ScheduleDialog";
-import { KPICard } from "../components/debts/shared";
 
 export default function DebtsPage() {
   const toast = useToast();
@@ -329,21 +323,6 @@ export default function DebtsPage() {
     return formatCurrencyUtil(amount, currency || displayCurrency);
   };
 
-  const getStatusBadgeVariant = (
-    status: string,
-  ): "success" | "warning" | "error" | "default" => {
-    switch (status) {
-      case "paid_off":
-        return "success";
-      case "active":
-        return "warning";
-      case "defaulted":
-        return "error";
-      default:
-        return "default";
-    }
-  };
-
   if (debtsLoading) {
     return <DebtsSkeleton />;
   }
@@ -371,90 +350,63 @@ export default function DebtsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header: the answer first (DESIGN.md) */}
       <PageHeader
         title="Debts"
-        description="Loans and liabilities tracker"
+        description={
+          activeDebts.length > 0
+            ? `${formatCurrency(totalDebt)} still owed on ${activeDebts.length} ${activeDebts.length === 1 ? "loan" : "loans"}`
+            : undefined
+        }
+        actions={
+          <Button
+            onClick={() => {
+              setEditingDebt(null);
+              resetDebtForm(defaultDebtValues);
+              setDebtDialog(true);
+            }}
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Add debt
+          </Button>
+        }
       />
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-        <KPICard
-          title="Total Debt"
-          value={formatCurrency(totalDebt)}
-          subtitle="Current balance"
-          icon={<CreditCard size={24} className="text-rose-500" />}
-          iconColor="bg-rose-500"
-          loading={debtsLoading}
-        />
-        <KPICard
-          title="Total Paid"
-          value={formatCurrency(totalPaid)}
-          subtitle="Principal paid off"
-          icon={<DollarSign size={24} className="text-emerald-500" />}
-          iconColor="bg-emerald-500"
-          loading={debtsLoading}
-        />
-        <KPICard
-          title="Payoff Progress"
-          value={`${payoffProgress.toFixed(1)}%`}
-          subtitle="Overall completion"
-          icon={<TrendingUp size={24} className="text-cyan-500" />}
-          iconColor="bg-cyan-500"
-          loading={debtsLoading}
-        />
-        <KPICard
-          title="Active Debts"
-          value={activeDebts.length.toString()}
-          subtitle="Requiring payments"
-          icon={<AlertTriangle size={24} className="text-amber-500" />}
-          iconColor="bg-amber-500"
-          loading={debtsLoading}
-        />
-      </div>
-
-      {/* Action Bar */}
-      <div className="flex justify-end items-center gap-3">
-        <Button
-          variant={showInactive ? "outline" : "ghost"}
-          size="sm"
-          onClick={() => setShowInactive(!showInactive)}
-        >
-          {showInactive ? "Hide" : "Show"} Closed Debts ({inactiveDebts.length})
-        </Button>
-        <Button
-          onClick={() => {
-            setEditingDebt(null);
-            resetDebtForm(defaultDebtValues);
-            setDebtDialog(true);
-          }}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Debt
-        </Button>
-      </div>
-
-      {/* Overall Progress */}
+      {/* How far along all the loans are: two figures and one bar */}
       {totalOriginal > 0 && (
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="flex justify-between items-center mb-2">
-            <h2 className="text-lg font-semibold text-foreground">
-              Overall Payoff Progress
-            </h2>
-            <span className="text-lg font-bold text-primary">
-              {payoffProgress.toFixed(1)}%
-            </span>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <div className="flex flex-wrap justify-between gap-4 mb-4">
+            <div>
+              <p className="text-sm text-foreground-muted mb-1">Still owed</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">
+                {formatCurrency(totalDebt)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm text-foreground-muted mb-1">Paid off</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">
+                {formatCurrency(totalPaid)}
+              </p>
+            </div>
           </div>
-          <Progress value={Math.min(payoffProgress, 100)} className="h-3" />
-          <div className="flex justify-between mt-2">
-            <span className="text-xs text-foreground-muted">
-              Paid: {formatCurrency(totalPaid)}
-            </span>
-            <span className="text-xs text-foreground-muted">
-              Remaining: {formatCurrency(totalDebt)}
-            </span>
-          </div>
+          <Progress value={Math.min(payoffProgress, 100)} className="h-2" />
+          <p className="text-xs text-foreground-muted mt-2 tabular-nums">
+            {payoffProgress.toFixed(1)}% of {formatCurrency(totalOriginal)} paid off
+          </p>
         </Card>
+      )}
+
+      {inactiveDebts.length > 0 && (
+        <div className="flex items-center justify-end gap-3">
+          <label htmlFor="show-closed" className="text-sm text-foreground-muted">
+            Show closed debts ({inactiveDebts.length})
+          </label>
+          <Switch
+            id="show-closed"
+            checked={showInactive}
+            onChange={(checked: boolean) => setShowInactive(checked)}
+          />
+        </div>
       )}
 
       {/* Active Debts List */}
@@ -466,7 +418,6 @@ export default function DebtsPage() {
         calculatePayoffTimeline={calculatePayoffTimeline}
         defaultPaymentValues={defaultPaymentValues}
         formatCurrency={formatCurrency}
-        getStatusBadgeVariant={getStatusBadgeVariant}
         handleEdit={handleEdit}
         navigate={navigate}
         setDebtDialog={setDebtDialog}
