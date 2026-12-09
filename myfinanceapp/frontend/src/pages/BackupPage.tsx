@@ -1,9 +1,10 @@
 // Backup & Restore Page
+import KPICard from "../components/KPICard";
+import PageHeader from "../components/PageHeader";
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../contexts/ToastContext';
 import {
-  Card,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -11,16 +12,6 @@ import {
   StatSkeleton,
   TableSkeleton,
 } from '../components/shadcn';
-import {
-  ShieldCheck,
-  Archive,
-  RotateCcw,
-  HardDrive,
-  Settings,
-  CheckCircle,
-  Download,
-  Cloud,
-} from 'lucide-react';
 import DataCheck from "../components/DataCheck";
 import { backupsAPI } from '../services/api';
 import { format } from 'date-fns';
@@ -243,7 +234,7 @@ export default function BackupPage() {
 
   const formatDate = (dateString: string) => {
     try {
-      return format(new Date(dateString), 'MMM dd, yyyy HH:mm:ss');
+      return format(new Date(dateString), 'd MMM yyyy, HH:mm');
     } catch {
       return dateString;
     }
@@ -333,113 +324,36 @@ export default function BackupPage() {
   const totalSizeMB = (totalSize / (1024 * 1024)).toFixed(2);
   const autoBackups = backupsData?.filter((b: any) => b.type === 'auto').length || 0;
   const manualBackups = backupsData?.filter((b: any) => b.type === 'manual').length || 0;
-  const latestBackup = backupsData && backupsData.length > 0
-    ? formatDate(backupsData[0].timestamp)
-    : 'N/A';
+  const latest = backupsData && backupsData.length > 0 ? new Date(backupsData[0].timestamp) : null;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">Backup & Restore</h1>
-        <p className="text-foreground-muted">
-          {totalBackups} backup{totalBackups !== 1 ? 's' : ''}, {totalSizeMB} MB total • Protect your financial data
-        </p>
-      </div>
+      <PageHeader
+        title="Backup"
+        description={
+          latest && !isNaN(latest.getTime())
+            ? `Last backup ${format(latest, 'd MMM yyyy')} at ${format(latest, 'HH:mm')}`
+            : 'No backup yet'
+        }
+      />
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {/* Total Backups */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-blue-500 bg-opacity-10">
-                <Archive className="h-6 w-6 text-blue-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Total Backups</p>
-              <p className="text-2xl font-bold text-foreground">{totalBackups}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Total Size */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-violet-500 bg-opacity-10">
-                <HardDrive className="h-6 w-6 text-violet-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Total Size</p>
-              <p className="text-2xl font-bold text-foreground">{totalSizeMB} MB</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Auto Backups */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-emerald-500 bg-opacity-10">
-                <CheckCircle className="h-6 w-6 text-emerald-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Auto / Manual</p>
-              <p className="text-2xl font-bold text-foreground">{autoBackups} / {manualBackups}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Latest Backup */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-cyan-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-cyan-500 bg-opacity-10">
-                <Download className="h-6 w-6 text-cyan-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Latest Backup</p>
-              <p className="text-sm font-semibold text-foreground truncate">{latestBackup}</p>
-            </div>
-          </div>
-        </Card>
+      <div className="grid grid-cols-2 gap-4 max-w-2xl">
+        <KPICard
+          title="Backups"
+          value={String(totalBackups)}
+          subtitle={`${autoBackups} automatic, ${manualBackups} by hand`}
+        />
+        <KPICard title="Total size" value={`${totalSizeMB} MB`} />
       </div>
 
       <Tabs value={tabValue} onValueChange={(value) => setTabValue(value as string)}>
-        <TabsList>
-          <TabsTrigger value="create" className="flex items-center gap-2">
-            <Archive className="w-4 h-4" />
-            Create Backup
-          </TabsTrigger>
-          <TabsTrigger value="restore" className="flex items-center gap-2">
-            <RotateCcw className="w-4 h-4" />
-            Restore
-          </TabsTrigger>
-          <TabsTrigger value="history" className="flex items-center gap-2">
-            <HardDrive className="w-4 h-4" />
-            Backup History
-          </TabsTrigger>
-          <TabsTrigger value="cloud" className="flex items-center gap-2">
-            <Cloud className="w-4 h-4" />
-            Cloud Backup
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="flex items-center gap-2">
-            <Settings className="w-4 h-4" />
-            Settings
-          </TabsTrigger>
-          <TabsTrigger value="data-check" className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4" />
-            Data check
-          </TabsTrigger>
+        <TabsList className="flex-nowrap overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+          <TabsTrigger value="create">Create</TabsTrigger>
+          <TabsTrigger value="restore">Restore</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="cloud">Cloud</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+          <TabsTrigger value="data-check">Data check</TabsTrigger>
         </TabsList>
 
         {/* Create Backup Tab */}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, Card, Input, Label } from '../components/shadcn';
-import { AlertCircle, Wallet, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -30,7 +30,7 @@ export default function LoginPage() {
         navigate('/');
       }
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setError(err.message || 'Sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -61,15 +61,20 @@ export default function LoginPage() {
   if (mfaPending) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-        <Card className="w-full max-w-md p-8 rounded-xl border border-border bg-card/50 backdrop-blur-sm shadow-xl">
+        <Card className="w-full max-w-sm p-8 rounded-xl border border-border bg-card">
           <div className="text-center mb-8">
-            <div className="relative inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-4">
-              <div className="absolute top-0 right-0 w-24 h-24 bg-primary opacity-10 blur-2xl rounded-full" />
-              <ShieldCheck className="w-10 h-10 text-primary relative z-10" />
-            </div>
-            <h1 className="text-3xl font-bold text-foreground mb-2">Two-Factor Authentication</h1>
-            <p className="text-foreground-muted">
-              Enter the 6-digit code from your authenticator app
+            <div className="inline-flex items-center gap-2.5 mb-6">
+            <span className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2"
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 19V9l8 6 8-6v10" />
+              </svg>
+            </span>
+            <span className="text-xl font-semibold text-foreground">MyFinance</span>
+          </div>
+            <h1 className="text-xl font-semibold text-foreground mb-1">Two-factor sign-in</h1>
+            <p className="text-sm text-foreground-muted">
+              The 6-digit code from your authenticator app
             </p>
           </div>
 
@@ -82,7 +87,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleMfaSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="mfaCode">Authentication Code</Label>
+              <Label htmlFor="mfaCode">Code</Label>
               <Input
                 id="mfaCode"
                 type="text"
@@ -105,7 +110,7 @@ export default function LoginPage() {
               loading={mfaLoading}
               disabled={mfaCode.length !== 6}
             >
-              {mfaLoading ? 'Verifying...' : 'Verify Code'}
+              {mfaLoading ? 'Checking…' : 'Sign in'}
             </Button>
 
             <Button
@@ -114,8 +119,7 @@ export default function LoginPage() {
               className="w-full"
               onClick={handleCancelMfa}
             >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Login
+              Back
             </Button>
           </form>
         </Card>
@@ -126,14 +130,18 @@ export default function LoginPage() {
   // Standard Login Form
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <Card className="w-full max-w-md p-8 rounded-xl border border-border bg-card/50 backdrop-blur-sm shadow-xl">
+      <Card className="w-full max-w-sm p-8 rounded-xl border border-border bg-card">
         <div className="text-center mb-8">
-          <div className="relative inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-4">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-primary opacity-10 blur-2xl rounded-full" />
-            <Wallet className="w-10 h-10 text-primary relative z-10" />
+          <div className="inline-flex items-center gap-2.5 mb-6">
+            <span className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2"
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 19V9l8 6 8-6v10" />
+              </svg>
+            </span>
+            <span className="text-xl font-semibold text-foreground">MyFinance</span>
           </div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">Finance Tracker</h1>
-          <p className="text-foreground-muted">Sign in to manage your finances</p>
+          <h1 className="text-xl font-semibold text-foreground">Sign in</h1>
         </div>
 
         {error && (
@@ -153,8 +161,7 @@ export default function LoginPage() {
               onChange={(e) => setUsername(e.target.value)}
               required
               autoFocus
-              placeholder="Enter your username"
-            />
+                          />
           </div>
 
           <div className="space-y-2">
@@ -165,8 +172,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              placeholder="Enter your password"
-            />
+                          />
           </div>
 
           <Button
@@ -175,7 +181,7 @@ export default function LoginPage() {
             size="lg"
             loading={loading}
           >
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? 'Signing in…' : 'Sign in'}
           </Button>
         </form>
       </Card>

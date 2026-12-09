@@ -1,5 +1,6 @@
-import { Card, Button, Badge, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
-import { Shield, User, UserPlus, Pencil, Trash2, KeyRound as KeyRoundIcon } from "lucide-react";
+import { format } from "date-fns";
+import { Card, Button, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
+import { UserPlus, Pencil, Trash2, KeyRound as KeyRoundIcon } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function UsersTab(props: any) {
@@ -8,9 +9,8 @@ export default function UsersTab(props: any) {
     <>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <User className="w-5 h-5 text-primary" />
           <h2 className="text-lg font-semibold text-foreground">
-            User Management
+            Users
           </h2>
         </div>
         <Button
@@ -25,7 +25,7 @@ export default function UsersTab(props: any) {
           }}
         >
           <UserPlus className="w-4 h-4 mr-2" />
-          Add User
+          Add user
         </Button>
       </div>
 
@@ -46,9 +46,9 @@ export default function UsersTab(props: any) {
                 <TableHead>Email</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead className="text-center">Status</TableHead>
-                <TableHead className="text-center">MFA</TableHead>
-                <TableHead>Last Login</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-center">Two-factor</TableHead>
+                <TableHead>Last sign-in</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -59,46 +59,17 @@ export default function UsersTab(props: any) {
                   </TableCell>
                   <TableCell>{userData.email}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1">
-                      {userData.role === "admin" && (
-                        <Shield className="w-3 h-3 text-primary" />
-                      )}
-                      <span
-                        className={
-                          userData.role === "admin"
-                            ? "text-primary font-semibold"
-                            : ""
-                        }
-                      >
-                        {userData.role === "admin"
-                          ? "Administrator"
-                          : "User"}
-                      </span>
-                    </div>
+                    {userData.role === "admin" ? "Administrator" : "User"}
                   </TableCell>
                   <TableCell className="text-center">
-                    <Badge
-                      variant={
-                        userData.is_active ? "success" : "outline"
-                      }
-                      size="sm"
-                    >
-                      {userData.is_active ? "Active" : "Inactive"}
-                    </Badge>
+                    <span className="text-foreground-muted">{userData.is_active ? "Active" : "Inactive"}</span>
                   </TableCell>
                   <TableCell className="text-center">
-                    <Badge
-                      variant={
-                        userData.mfa_enabled ? "success" : "outline"
-                      }
-                      size="sm"
-                    >
-                      {userData.mfa_enabled ? "Enabled" : "Disabled"}
-                    </Badge>
+                    <span className="text-foreground-muted">{userData.mfa_enabled ? "On" : "Off"}</span>
                   </TableCell>
                   <TableCell>
                     {userData.last_login
-                      ? new Date(userData.last_login).toLocaleString()
+                      ? format(new Date(userData.last_login), "d MMM yyyy, HH:mm")
                       : "Never"}
                   </TableCell>
                   <TableCell className="text-right">
@@ -107,6 +78,8 @@ export default function UsersTab(props: any) {
                         size="sm"
                         variant="ghost"
                         onClick={() => handleEditUser(userData)}
+                        aria-label={`Edit ${userData.username}`}
+                        title="Edit"
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
@@ -117,6 +90,7 @@ export default function UsersTab(props: any) {
                           handleOpenResetPassword(userData)
                         }
                         title="Reset password"
+                        aria-label={`Reset the password of ${userData.username}`}
                       >
                         <KeyRoundIcon className="w-4 h-4" />
                       </Button>
@@ -125,7 +99,9 @@ export default function UsersTab(props: any) {
                         variant="ghost"
                         onClick={() => setDeleteUserConfirm(userData)}
                         disabled={userData.username === user?.username}
-                        className="text-error hover:text-error hover:bg-error/10"
+                        aria-label={`Delete ${userData.username}`}
+                        title="Delete"
+                        className="text-foreground-muted hover:text-error"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -137,8 +113,8 @@ export default function UsersTab(props: any) {
           </Table>
         </Card>
       ) : (
-        <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-          <p className="text-foreground-muted">No users found</p>
+        <div>
+          <p className="text-sm text-foreground-muted">No users yet</p>
         </div>
       )}
     </>

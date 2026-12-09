@@ -1,14 +1,11 @@
 // Settings Page - User Preferences and Account Management
+import PageHeader from "../components/PageHeader";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
-  Button,
 } from "../components/shadcn";
-import {
-  LogOut,
-} from "lucide-react";
 import {
   currenciesAPI,
   transactionsAPI,
@@ -31,7 +28,7 @@ import CurrencyDialog from "../components/settings/CurrencyDialog";
 import DeleteCurrencyDialog from "../components/settings/DeleteCurrencyDialog";
 
 export default function SettingsPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [currencyForm, setCurrencyForm] = useState({
@@ -285,14 +282,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-foreground mb-2">Settings</h1>
-        <p className="text-foreground-muted">
-          Manage your account preferences, security, and application
-          configuration
-        </p>
-      </div>
+      <PageHeader title="Settings" />
 
       {successMessage && (
         <div className="p-4 rounded-lg bg-success/10 border border-success/20">
@@ -306,7 +296,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Appearance: Classic or New look, chosen by each person */}
+      {/* Theme, chosen by each person */}
       <AppearanceSettings />
 
       <AccountInfoCard
@@ -322,7 +312,7 @@ export default function SettingsPage() {
       />
 
       {/* Password and backups have their own pages */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+      <Card className="p-5 rounded-xl border border-border bg-card/70">
         <p className="text-sm text-foreground-muted">
           Your password is changed on the{" "}
           <Link to="/security" className="text-primary underline">Security</Link>{" "}
@@ -364,19 +354,6 @@ export default function SettingsPage() {
         updateDebugSettingMutation={updateDebugSettingMutation}
         user={user}
       />
-
-      {/* Session Management */}
-      <div className="flex justify-center">
-        <Button
-          variant="outline"
-          size="lg"
-          onClick={logout}
-          className="text-error border-error hover:bg-error/10"
-        >
-          <LogOut className="w-4 h-4 mr-2" />
-          Sign Out
-        </Button>
-      </div>
 
       <CurrencyDialog
         autoRates={autoRates}

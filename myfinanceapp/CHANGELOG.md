@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.57.0
+
+**Settings**
+- **About** shows the real version of MyFinance (it said *2.0.0* for a long time)
+- The display currency is chosen from the same list box as everywhere else
+- The learning model is now **Category suggestions**, with one sentence on what it learned and a normal-size **Train** button
+- The **Sign out** button at the bottom is gone: **Logout** at the top does the same
+- Debug mode is one switch; its options show only when it is on
+
+**Security**
+- Plain cards and figures, tabs without icons (**Two-factor**, **Login history**, **Users**)
+- Two-factor sign-in is one sentence with a **Turn on** button; the recommended apps are named in it instead of a blue box
+- Login history and users show *Signed in*, *Failed*, *On* and *Off* as text instead of pills, and the row buttons are grey and named
+
+**Backup**
+- The line under the title says when the last backup was made, for example *Last backup 9 Dec 2026 at 18:10*
+- Two figures instead of four, and the tabs are on one row without icons
+- The note for a new backup is a single line, the buttons are normal size, and choosing a backup file to import looks like the rest of the app
+
+**Notifications**
+- The four counters, all at zero most of the time, are now one line above the alert history
+- Every **Save** button is the same normal-size button on the right
+- *On*, *Off* and the counts are plain text instead of pills
+
+**Sign-in screen**
+- It shows the MyFinance name and mark, and the button reads **Sign in**
+
+**Everywhere on these pages**
+- Labels and dialog titles use ordinary capitals, and dates read *9 Dec 2026, 18:10*
+
 ## 2.56.0
 
 **Debts**

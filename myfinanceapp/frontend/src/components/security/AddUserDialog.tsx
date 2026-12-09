@@ -9,7 +9,7 @@ export default function AddUserDialog(props: any) {
       <Dialog open={userDialog} onOpenChange={() => setUserDialog(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add New User</DialogTitle>
+            <DialogTitle>Add a user</DialogTitle>
             <DialogDescription>
               Create a new user account with specified permissions.
             </DialogDescription>
@@ -86,7 +86,7 @@ export default function AddUserDialog(props: any) {
                 htmlFor="is_admin"
                 className="text-sm font-medium text-foreground cursor-pointer"
               >
-                Administrator Role
+                Administrator
               </label>
             </div>
             <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
@@ -106,7 +106,7 @@ export default function AddUserDialog(props: any) {
               onClick={handleCreateUser}
               disabled={createUserMutation.isPending}
             >
-              Create User
+              Add user
             </Button>
           </DialogFooter>
         </DialogContent>

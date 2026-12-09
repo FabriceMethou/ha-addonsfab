@@ -1,5 +1,6 @@
-import { Card, Button, Badge, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Switch, Label } from "../shadcn";
-import { Plus, Pencil, Trash2, Euro, RefreshCw } from "lucide-react";
+import { formatDate } from "../../lib/utils";
+import { Card, Button, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Switch, Label } from "../shadcn";
+import { Plus, Pencil, Trash2, RefreshCw } from "lucide-react";
 import { reciprocalRate } from "../../lib/money";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -8,16 +9,11 @@ export default function CurrenciesCard(props: any) {
   return (
     <>
       {/* Currency Management */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+      <Card className="p-5 rounded-xl border border-border bg-card/70">
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Euro className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">
-              Currency Management
-            </h2>
-          </div>
+          <h2 className="text-lg font-semibold text-foreground">Currencies</h2>
           <Button
-            size="sm"
+            variant="outline"
             onClick={() => {
               setEditingCurrency(null);
               resetCurrencyForm();
@@ -25,13 +21,13 @@ export default function CurrenciesCard(props: any) {
             }}
           >
             <Plus className="w-4 h-4 mr-2" />
-            Add Currency
+            Add currency
           </Button>
         </div>
-        <div className="border-t border-border pt-4">
+        <div>
           <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div className="min-w-0">
-              <Label className="text-base font-medium text-foreground">
+              <Label htmlFor="auto-rates" className="text-sm font-medium text-foreground">
                 Update the rates every day
               </Label>
               <p className="text-sm text-foreground-muted">
@@ -39,7 +35,7 @@ export default function CurrenciesCard(props: any) {
                 working days. Each transaction is converted at the rate of its
                 own date; balances at the latest rate. This sends only currency
                 codes and dates to api.frankfurter.dev.
-                {rateStatus?.rates_date && ` Latest rates: ${rateStatus.rates_date}.`}
+                {rateStatus?.rates_date && ` Latest rates: ${formatDate(rateStatus.rates_date)}.`}
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -55,6 +51,7 @@ export default function CurrenciesCard(props: any) {
                 </Button>
               )}
               <Switch
+                id="auto-rates"
                 checked={autoRates}
                 onChange={(checked) => autoRatesMutation.mutate(checked)}
               />
@@ -73,10 +70,10 @@ export default function CurrenciesCard(props: any) {
                     <TableHead>Code</TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Symbol</TableHead>
-                    <TableHead className="text-right">Exchange Rate</TableHead>
+                    <TableHead className="text-right">Rate</TableHead>
                     <TableHead className="text-center">Source</TableHead>
                     <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -105,12 +102,9 @@ export default function CurrenciesCard(props: any) {
                               : "Manual"}
                         </TableCell>
                         <TableCell className="text-center">
-                          <Badge
-                            variant={currency.is_active ? "success" : "outline"}
-                            size="sm"
-                          >
+                          <span className="text-sm text-foreground-muted">
                             {currency.is_active ? "Active" : "Inactive"}
-                          </Badge>
+                          </span>
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
@@ -118,6 +112,8 @@ export default function CurrenciesCard(props: any) {
                               size="sm"
                               variant="ghost"
                               onClick={() => handleEditCurrency(currency)}
+                              aria-label={`Edit ${currency.code}`}
+                              title="Edit"
                             >
                               <Pencil className="w-4 h-4" />
                             </Button>
@@ -126,7 +122,9 @@ export default function CurrenciesCard(props: any) {
                               variant="ghost"
                               onClick={() => setDeleteCurrencyConfirm(currency)}
                               disabled={currency.code === "EUR"}
-                              className="text-error hover:text-error hover:bg-error/10"
+                              aria-label={`Delete ${currency.code}`}
+                              title="Delete"
+                              className="text-foreground-muted hover:text-error"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
@@ -139,9 +137,9 @@ export default function CurrenciesCard(props: any) {
             </Card>
           )}
 
-          <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <p className="text-sm text-foreground">
-              <strong>Note:</strong> Exchange rates represent how many units of
+          <div className="mt-3">
+            <p className="text-xs text-foreground-muted">
+              Rates are how many units of
               EUR equal 1 unit of the currency. For example, if 1 € = 7.5 DKK,
               the exchange rate is 0.134 (1/7.5). A currency the ECB does not
               publish keeps the rate you type here.

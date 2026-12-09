@@ -11,7 +11,7 @@ export default function RestoreConfirmDialog(props: any) {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-warning" />
-              Confirm Restore
+              Restore this backup?
             </DialogTitle>
             <DialogDescription>
               Review the backup details before restoring your database.
@@ -30,7 +30,7 @@ export default function RestoreConfirmDialog(props: any) {
 
             {restoreConfirm && (
               <div>
-                <p className="font-medium text-foreground mb-2">Backup Details:</p>
+                <p className="font-medium text-foreground mb-2">This backup</p>
                 <ul className="text-sm text-foreground-muted space-y-1 pl-4">
                   <li>ID: #{restoreConfirm.id}</li>
                   <li>Date: {formatDate(restoreConfirm.timestamp)}</li>

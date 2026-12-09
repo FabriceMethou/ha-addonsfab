@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Lock, LogOut, Save, Smartphone } from "lucide-react";
+import { LogOut, Save } from "lucide-react";
 import {
   Button,
   Card,
@@ -87,10 +87,9 @@ export function ChangePasswordCard() {
   };
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex items-center gap-2 mb-1">
-        <Lock className="w-5 h-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">Change Password</h2>
+        <h2 className="text-lg font-semibold text-foreground">Change password</h2>
       </div>
       {mustChangePassword && (
         <p className="text-sm text-warning mb-2">
@@ -103,7 +102,7 @@ export function ChangePasswordCard() {
       <div className="space-y-4">
         <div>
           <label htmlFor="current-password" className="text-sm font-medium text-foreground mb-2 block">
-            Current Password
+            Current password
           </label>
           <Input
             id="current-password"
@@ -116,7 +115,7 @@ export function ChangePasswordCard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="new-password" className="text-sm font-medium text-foreground mb-2 block">
-              New Password
+              New password
             </label>
             <Input
               id="new-password"
@@ -128,7 +127,7 @@ export function ChangePasswordCard() {
           </div>
           <div>
             <label htmlFor="confirm-password" className="text-sm font-medium text-foreground mb-2 block">
-              Confirm New Password
+              Confirm the new password
             </label>
             <Input
               id="confirm-password"
@@ -142,7 +141,7 @@ export function ChangePasswordCard() {
         <RevokePhones checked={revokePhones} onChange={setRevokePhones} />
         <Button onClick={submit} loading={mutation.isPending}>
           <Save className="w-4 h-4 mr-2" />
-          Change Password
+          Change password
         </Button>
       </div>
     </Card>
@@ -181,11 +180,10 @@ export function SessionsCard() {
   });
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <LogOut className="w-5 h-5 text-primary" />
             <h2 className="text-lg font-semibold text-foreground">Sessions</h2>
           </div>
           <p className="text-sm text-foreground-muted">
@@ -201,7 +199,6 @@ export function SessionsCard() {
 
       <div className="mt-6 pt-4 border-t border-border">
         <div className="flex items-center gap-2 mb-1">
-          <Smartphone className="w-5 h-5 text-primary" />
           <h3 className="font-semibold text-foreground">Phone access</h3>
         </div>
         <p className="text-sm text-foreground-muted mb-3">

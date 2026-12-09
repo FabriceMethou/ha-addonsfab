@@ -12,7 +12,7 @@ export default function DeleteCurrencyDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Currency</DialogTitle>
+            <DialogTitle>Delete this currency?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this currency from your available options.
             </DialogDescription>

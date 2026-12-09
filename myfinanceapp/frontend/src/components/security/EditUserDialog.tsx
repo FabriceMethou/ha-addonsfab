@@ -12,7 +12,7 @@ export default function EditUserDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit User</DialogTitle>
+            <DialogTitle>Edit user</DialogTitle>
             <DialogDescription>
               Update the user's email and permissions.
             </DialogDescription>
@@ -53,7 +53,7 @@ export default function EditUserDialog(props: any) {
                 htmlFor="edit_is_admin"
                 className="text-sm font-medium text-foreground cursor-pointer"
               >
-                Administrator Role
+                Administrator
               </label>
             </div>
             <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
@@ -72,7 +72,7 @@ export default function EditUserDialog(props: any) {
               onClick={handleSubmitUserUpdate}
               disabled={updateUserMutation.isPending}
             >
-              Update User
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

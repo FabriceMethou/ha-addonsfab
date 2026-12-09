@@ -1,11 +1,11 @@
 // Notifications Settings Page
+import PageHeader from "../components/PageHeader";
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Card,
   Button,
   Input,
-  Badge,
   Switch,
   Table,
   TableHeader,
@@ -24,11 +24,6 @@ import {
   TableSkeleton,
 } from '../components/shadcn';
 import {
-  Mail,
-  Bell,
-  Send,
-  History,
-  Shield,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -212,86 +207,10 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">Notification Settings</h1>
-          <p className="text-foreground-muted">
-            Where alerts are sent: Signal, and email for the daily spending limit
-          </p>
-        </div>
-        <Badge variant={emailEnabled ? 'success' : 'outline'} className="flex items-center gap-1">
-          <Bell className="w-3 h-3" />
-          {emailEnabled ? 'Enabled' : 'Disabled'}
-        </Badge>
-      </div>
-
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        {/* Total Alerts */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-blue-500 bg-opacity-10">
-                <Bell className="h-6 w-6 text-blue-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Total Alerts</p>
-              <p className="text-2xl font-bold text-foreground">{totalAlerts}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Successful Alerts */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-emerald-500 bg-opacity-10">
-                <Send className="h-6 w-6 text-emerald-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Successful</p>
-              <p className="text-2xl font-bold text-foreground">{successfulAlerts}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Failed Alerts */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-rose-500 bg-opacity-10">
-                <Mail className="h-6 w-6 text-rose-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Failed</p>
-              <p className="text-2xl font-bold text-foreground">{failedAlerts}</p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Alert Types */}
-        <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500 opacity-5 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className="p-3 rounded-lg bg-violet-500 bg-opacity-10">
-                <History className="h-6 w-6 text-violet-500" />
-              </div>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted mb-1">Alert Types</p>
-              <p className="text-2xl font-bold text-foreground">{alertTypes}</p>
-            </div>
-          </div>
-        </Card>
-      </div>
+      <PageHeader
+        title="Notifications"
+        description="Where alerts are sent: Signal, and email for the daily spending limit"
+      />
 
       <SignalSettings />
 
@@ -300,11 +219,8 @@ export default function NotificationsPage() {
       <CollectedNotifications />
 
       {/* Email Configuration */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Mail className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Email Configuration</h2>
-        </div>
+      <Card className="p-5 rounded-xl border border-border bg-card/70">
+        <h2 className="text-lg font-semibold text-foreground mb-4">Email</h2>
 
         {updateEmailMutation.isSuccess && (
           <div className="mb-4 p-4 rounded-lg bg-success/10 border border-success/20">
@@ -319,7 +235,7 @@ export default function NotificationsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="md:col-span-3">
-            <label className="text-sm font-medium text-foreground mb-2 block">SMTP Server</label>
+            <label className="text-sm font-medium text-foreground mb-2 block">SMTP server</label>
             <Input
               value={emailForm.smtp_server}
               onChange={(e) => setEmailForm({ ...emailForm, smtp_server: e.target.value })}
@@ -328,7 +244,7 @@ export default function NotificationsPage() {
             <p className="text-xs text-foreground-muted mt-1">Your email provider's SMTP server address</p>
           </div>
           <div>
-            <label className="text-sm font-medium text-foreground mb-2 block">SMTP Port</label>
+            <label className="text-sm font-medium text-foreground mb-2 block">SMTP port</label>
             <Input
               type="number"
               value={emailForm.smtp_port}
@@ -373,7 +289,7 @@ export default function NotificationsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="text-sm font-medium text-foreground mb-2 block">From Email</label>
+            <label className="text-sm font-medium text-foreground mb-2 block">From</label>
             <Input
               value={emailForm.from_email}
               onChange={(e) => setEmailForm({ ...emailForm, from_email: e.target.value })}
@@ -382,7 +298,7 @@ export default function NotificationsPage() {
             <p className="text-xs text-foreground-muted mt-1">Email address to send from</p>
           </div>
           <div>
-            <label className="text-sm font-medium text-foreground mb-2 block">To Email</label>
+            <label className="text-sm font-medium text-foreground mb-2 block">To</label>
             <Input
               value={emailForm.to_email}
               onChange={(e) => setEmailForm({ ...emailForm, to_email: e.target.value })}
@@ -392,21 +308,20 @@ export default function NotificationsPage() {
           </div>
         </div>
 
-        <div className="flex gap-2 mt-6">
+        <div className="flex justify-end gap-2 mt-6">
           <Button
             onClick={handleSaveEmailSettings}
             disabled={updateEmailMutation.isPending}
           >
-            {updateEmailMutation.isPending ? 'Saving...' : 'Save Email Settings'}
+            {updateEmailMutation.isPending ? 'Saving…' : 'Save'}
           </Button>
           {emailEnabled && (
             <Button
               variant="outline"
               onClick={handleDisableEmail}
               disabled={disableEmailMutation.isPending}
-              className="text-error border-error hover:bg-error/10"
             >
-              Disable Notifications
+              Turn off email
             </Button>
           )}
         </div>
@@ -414,11 +329,8 @@ export default function NotificationsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Alert Thresholds */}
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="flex items-center gap-2 mb-4">
-            <Bell className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">Alert Thresholds</h2>
-          </div>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <h2 className="text-lg font-semibold text-foreground mb-4">Alert thresholds</h2>
 
           {updateThresholdsMutation.isSuccess && (
             <div className="mb-4 p-4 rounded-lg bg-success/10 border border-success/20">
@@ -428,7 +340,7 @@ export default function NotificationsPage() {
 
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-medium text-foreground mb-2 block">Daily Spending Limit</label>
+              <label className="text-sm font-medium text-foreground mb-2 block">Daily spending limit</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted">€</span>
                 <Input
@@ -445,7 +357,7 @@ export default function NotificationsPage() {
             </div>
 
             <div>
-              <label className="text-sm font-medium text-foreground mb-2 block">Budget Warning Percentage</label>
+              <label className="text-sm font-medium text-foreground mb-2 block">Budget warning at</label>
               <div className="relative">
                 <Input
                   type="number"
@@ -462,7 +374,7 @@ export default function NotificationsPage() {
 
             <div className="flex items-center justify-between pt-2">
               <div>
-                <label className="text-sm font-medium text-foreground">Anomaly Detection</label>
+                <label className="text-sm font-medium text-foreground">Unusual spending</label>
                 <p className="text-xs text-foreground-muted">
                   Alert on unusual spending patterns
                 </p>
@@ -476,70 +388,68 @@ export default function NotificationsPage() {
             </div>
           </div>
 
-          <Button
-            onClick={handleSaveThresholds}
-            disabled={updateThresholdsMutation.isPending}
-            className="w-full mt-4"
-          >
-            {updateThresholdsMutation.isPending ? 'Saving...' : 'Save Thresholds'}
-          </Button>
+          <div className="flex justify-end mt-4">
+            <Button
+              onClick={handleSaveThresholds}
+              disabled={updateThresholdsMutation.isPending}
+            >
+              {updateThresholdsMutation.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
         </Card>
 
         {/* Test Email */}
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <div className="flex items-center gap-2 mb-4">
-            <Send className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">Test Email</h2>
-          </div>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <h2 className="text-lg font-semibold text-foreground mb-4">Test email</h2>
 
           {testEmailMutation.isSuccess && (
             <div className="mb-4 p-4 rounded-lg bg-success/10 border border-success/20">
-              <p className="text-success">Test email sent successfully! Check your inbox.</p>
+              <p className="text-success">Test email sent. Check your inbox.</p>
             </div>
           )}
           {testEmailMutation.isError && (
             <div className="mb-4 p-4 rounded-lg bg-error/10 border border-error/20">
-              <p className="text-error">Failed to send test email. Please verify your settings.</p>
+              <p className="text-error">The test email was not sent. Check the settings above.</p>
             </div>
           )}
 
           <div className="mb-4">
-            <label className="text-sm font-medium text-foreground mb-2 block">Test Email Address</label>
+            <label className="text-sm font-medium text-foreground mb-2 block">Send it to</label>
             <Input
               value={testEmail}
               onChange={(e) => setTestEmail(e.target.value)}
               placeholder="test@example.com"
             />
-            <p className="text-xs text-foreground-muted mt-1">Send a test email to verify your configuration</p>
+            <p className="text-xs text-foreground-muted mt-1">Checks that the settings above work</p>
           </div>
 
-          <Button
-            onClick={handleTestEmail}
-            disabled={testEmailMutation.isPending || !testEmail.trim()}
-            className="w-full"
-          >
-            <Send className="w-4 h-4 mr-2" />
-            {testEmailMutation.isPending ? 'Sending...' : 'Send Test Email'}
-          </Button>
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              onClick={handleTestEmail}
+              disabled={testEmailMutation.isPending || !testEmail.trim()}
+            >
+              {testEmailMutation.isPending ? 'Sending…' : 'Send a test'}
+            </Button>
+          </div>
 
           {!emailEnabled && (
-            <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-sm text-foreground">
-                Save your email settings above to enable notifications
-              </p>
-            </div>
+            <p className="mt-3 text-xs text-foreground-muted">
+              Email is off until the settings above are saved.
+            </p>
           )}
         </Card>
       </div>
 
       {/* Alert History */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <History className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Alert History</h2>
-        </div>
+      <Card className="p-5 rounded-xl border border-border bg-card/70">
+        <h2 className="text-lg font-semibold text-foreground mb-4">Alert history</h2>
 
         {historyData && historyData.length > 0 ? (
+          <>
+          <p className="text-sm text-foreground-muted mb-3 tabular-nums">
+            {totalAlerts} {totalAlerts === 1 ? 'alert' : 'alerts'}: {successfulAlerts} sent, {failedAlerts} failed, of {alertTypes} {alertTypes === 1 ? 'kind' : 'kinds'}
+          </p>
           <Card className="overflow-hidden border border-border">
             <Table>
               <TableHeader>
@@ -554,42 +464,35 @@ export default function NotificationsPage() {
                 {historyData.map((alert: any, index: number) => (
                   <TableRow key={index}>
                     <TableCell>
-                      {format(new Date(alert.timestamp), 'MMM dd, yyyy HH:mm')}
+                      {format(new Date(alert.timestamp), 'd MMM yyyy, HH:mm')}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" size="sm">{alert.type}</Badge>
+                      <span className="text-foreground-muted">{alert.type}</span>
                     </TableCell>
                     <TableCell>{alert.message}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant={alert.status === 'sent' ? 'success' : 'error'}
-                        size="sm"
-                      >
-                        {alert.status}
-                      </Badge>
+                      <span className={alert.status === 'sent' ? 'text-foreground-muted' : 'text-error'}>
+                        {alert.status === 'sent' ? 'Sent' : 'Failed'}
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </Card>
+          </>
         ) : (
-          <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <p className="text-foreground-muted">No alert history available yet</p>
-          </div>
+          <p className="text-sm text-foreground-muted">No alert sent yet.</p>
         )}
       </Card>
 
       {/* Help Information */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Email Setup Guide</h2>
-        </div>
+      <Card className="p-5 rounded-xl border border-border bg-card/70">
+        <h2 className="text-lg font-semibold text-foreground mb-4">Setting up email</h2>
 
         <div className="space-y-4">
           <div>
-            <p className="font-medium text-foreground mb-2">Gmail Users:</p>
+            <p className="font-medium text-foreground mb-2">Gmail</p>
             <div className="text-sm text-foreground-muted space-y-1 pl-4">
               <p>1. Enable 2-factor authentication on your Google account</p>
               <p>2. Generate an App Password at: myaccount.google.com/apppasswords</p>
@@ -599,7 +502,7 @@ export default function NotificationsPage() {
           </div>
 
           <div className="border-t border-border pt-4">
-            <p className="font-medium text-foreground mb-2">Other Providers:</p>
+            <p className="font-medium text-foreground mb-2">Other providers</p>
             <p className="text-sm text-foreground-muted">
               Check your email provider's documentation for SMTP settings. Common providers include
               Outlook (smtp-mail.outlook.com:587), Yahoo (smtp.mail.yahoo.com:587), and others.

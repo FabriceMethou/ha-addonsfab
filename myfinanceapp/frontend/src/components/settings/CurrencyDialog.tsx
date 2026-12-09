@@ -18,7 +18,7 @@ export default function CurrencyDialog(props: any) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editingCurrency ? "Edit Currency" : "Add Currency"}
+              {editingCurrency ? "Edit currency" : "Add a currency"}
             </DialogTitle>
             <DialogDescription>
               {editingCurrency
@@ -34,7 +34,7 @@ export default function CurrencyDialog(props: any) {
                   htmlFor="currency-code"
                   className="text-sm font-medium text-foreground mb-2 block"
                 >
-                  Currency Code
+                  Code
                 </label>
                 <Input
                   id="currency-code"
@@ -45,7 +45,7 @@ export default function CurrencyDialog(props: any) {
                       code: e.target.value.toUpperCase(),
                     })
                   }
-                  placeholder="e.g., USD, GBP"
+                  placeholder="USD, GBP"
                   disabled={!!editingCurrency}
                   maxLength={3}
                 />
@@ -66,7 +66,7 @@ export default function CurrencyDialog(props: any) {
                   onChange={(e) =>
                     setCurrencyForm({ ...currencyForm, symbol: e.target.value })
                   }
-                  placeholder="e.g., $, £, kr"
+                  placeholder="$, £, kr"
                 />
                 <p className="text-xs text-foreground-muted mt-1">
                   Currency symbol (optional)
@@ -78,7 +78,7 @@ export default function CurrencyDialog(props: any) {
                 htmlFor="currency-name"
                 className="text-sm font-medium text-foreground mb-2 block"
               >
-                Currency Name
+                Name
               </label>
               <Input
                 id="currency-name"
@@ -86,7 +86,7 @@ export default function CurrencyDialog(props: any) {
                 onChange={(e) =>
                   setCurrencyForm({ ...currencyForm, name: e.target.value })
                 }
-                placeholder="e.g., US Dollar, British Pound"
+                placeholder="US dollar"
               />
             </div>
             <div>
@@ -94,7 +94,7 @@ export default function CurrencyDialog(props: any) {
                 htmlFor="currency-exchange-rate"
                 className="text-sm font-medium text-foreground mb-2 block"
               >
-                Exchange Rate to EUR
+                Rate to EUR
               </label>
               <Input
                 id="currency-exchange-rate"
@@ -151,7 +151,7 @@ export default function CurrencyDialog(props: any) {
                 updateCurrencyMutation.isPending
               }
             >
-              {editingCurrency ? "Update" : "Add"}
+              {editingCurrency ? "Save" : "Add currency"}
             </Button>
           </DialogFooter>
         </DialogContent>

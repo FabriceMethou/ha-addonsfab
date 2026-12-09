@@ -58,7 +58,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.56.0",
+    version="2.57.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -113,7 +113,7 @@ def read_root():
     """Root endpoint"""
     return {
         "message": "Finance Tracker API",
-        "version": "2.0.0",
+        "version": app.version,
         "docs": "/docs",
         "status": "running"
     }

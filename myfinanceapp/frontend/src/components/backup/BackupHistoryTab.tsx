@@ -1,5 +1,5 @@
-import { Card, Button, Badge, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
-import { Trash2, HardDrive, CheckCircle, Download } from "lucide-react";
+import { Card, Button, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
+import { Trash2, HardDrive, Download } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function BackupHistoryTab(props: any) {
@@ -26,24 +26,18 @@ export default function BackupHistoryTab(props: any) {
                 {backupsData.map((backup: any) => (
                   <TableRow key={backup.id}>
                     <TableCell>
-                      <Badge variant="outline">#{backup.id}</Badge>
+                      <span className="text-foreground-muted tabular-nums">#{backup.id}</span>
                     </TableCell>
                     <TableCell className="text-sm">{formatDate(backup.timestamp)}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant={backup.type === 'manual' ? 'default' : 'info'}
-                        className="flex items-center gap-1 w-fit"
-                      >
-                        {backup.type === 'auto' && <CheckCircle className="w-3 h-3" />}
-                        {backup.type}
-                      </Badge>
+                      <span className="text-foreground-muted">{backup.type === "auto" ? "Automatic" : backup.type === "manual" ? "By hand" : backup.type}</span>
                     </TableCell>
                     <TableCell className="font-medium">{formatSize(backup.size_bytes)}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{backup.stats?.transactions || '?'}</Badge>
+                      <span className="tabular-nums">{backup.stats?.transactions || '?'}</span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline">{backup.stats?.accounts || '?'}</Badge>
+                      <span className="tabular-nums">{backup.stats?.accounts || '?'}</span>
                     </TableCell>
                     <TableCell>
                       <span className="text-sm text-foreground-muted truncate max-w-[200px] block">
@@ -56,7 +50,9 @@ export default function BackupHistoryTab(props: any) {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDownloadBackup(backup)}
-                          className="text-primary hover:text-primary hover:bg-primary/10"
+                          aria-label={`Download backup ${backup.id}`}
+                          title="Download"
+                          className="text-foreground-muted hover:text-foreground"
                         >
                           <Download className="w-4 h-4" />
                         </Button>
@@ -64,7 +60,9 @@ export default function BackupHistoryTab(props: any) {
                           size="sm"
                           variant="ghost"
                           onClick={() => setDeleteConfirm(backup)}
-                          className="text-error hover:text-error hover:bg-error/10"
+                          aria-label={`Delete backup ${backup.id}`}
+                          title="Delete"
+                          className="text-foreground-muted hover:text-error"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -78,11 +76,11 @@ export default function BackupHistoryTab(props: any) {
         ) : (
           <div className="text-center py-16">
             <HardDrive className="w-20 h-20 text-foreground-muted mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-foreground-muted mb-2">No Backup History</h3>
+            <h3 className="text-lg font-semibold text-foreground-muted mb-2">No backups yet</h3>
             <p className="text-sm text-foreground-muted mb-6">
               Your backup history will appear here after creating backups
             </p>
-            <Button onClick={() => setTabValue('create')}>Create First Backup</Button>
+            <Button onClick={() => setTabValue('create')}>Create a backup</Button>
           </div>
         )}
       </div>

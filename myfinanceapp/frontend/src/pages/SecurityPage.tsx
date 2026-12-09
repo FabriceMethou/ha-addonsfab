@@ -1,21 +1,16 @@
 // Security Page - MFA, User Management, and Audit Logs
+import KPICard from "../components/KPICard";
+import PageHeader from "../components/PageHeader";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../contexts/ToastContext";
 import {
   Card,
-  Badge,
   Tabs,
   TabsList,
   TabsTrigger,
   TabsContent,
 } from "../components/shadcn";
-import {
-  Shield,
-  KeyRound,
-  User,
-  History,
-} from "lucide-react";
 import { authAPI } from "../services/api";
 import { ChangePasswordCard, SessionsCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
@@ -318,111 +313,23 @@ export default function SecurityPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">
-            Security & Access Control
-          </h1>
-          <p className="text-foreground-muted">
-            Manage authentication, user access, and security settings
-          </p>
-        </div>
-        <Badge
-          variant={user?.is_admin ? "default" : "outline"}
-          className="flex items-center gap-1"
-        >
-          <Shield className="w-3 h-3" />
-          {user?.is_admin ? "Administrator" : "User"}
-        </Badge>
-      </div>
+      <PageHeader title="Security" />
 
       {/* Your own sign-in: password, sessions, phones */}
       <ChangePasswordCard />
       <SessionsCard />
 
-      {/* KPI Summary Cards */}
+      {/* Everyone's sign-ins, for the administrator */}
       {user?.is_admin && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {/* Total Users */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-blue-500 bg-opacity-10">
-                  <User className="h-6 w-6 text-blue-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">
-                  Total Users
-                </p>
-                <p className="text-2xl font-bold text-foreground">
-                  {totalUsers}
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* MFA Enabled */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-emerald-500 bg-opacity-10">
-                  <Shield className="h-6 w-6 text-emerald-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">
-                  MFA Enabled
-                </p>
-                <p className="text-2xl font-bold text-foreground">
-                  {mfaEnabledUsers}/{totalUsers}
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Recent Logins */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-violet-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-violet-500 bg-opacity-10">
-                  <History className="h-6 w-6 text-violet-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">
-                  Last 24h Logins
-                </p>
-                <p className="text-2xl font-bold text-foreground">
-                  {recentLogins}
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Failed Logins */}
-          <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500 opacity-5 blur-3xl rounded-full" />
-            <div className="relative">
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-3 rounded-lg bg-rose-500 bg-opacity-10">
-                  <KeyRound className="h-6 w-6 text-rose-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-sm text-foreground-muted mb-1">
-                  Failed Logins
-                </p>
-                <p className="text-2xl font-bold text-foreground">
-                  {failedLogins}
-                </p>
-              </div>
-            </div>
-          </Card>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <KPICard title="Users" value={String(totalUsers)} />
+          <KPICard title="With two-factor on" value={`${mfaEnabledUsers} of ${totalUsers}`} />
+          <KPICard title="Sign-ins, last 24 hours" value={String(recentLogins)} />
+          <KPICard
+            title="Failed sign-ins"
+            value={String(failedLogins)}
+            valueClassName={failedLogins > 0 ? "text-error" : "text-foreground"}
+          />
         </div>
       )}
 
@@ -432,21 +339,10 @@ export default function SecurityPage() {
           onValueChange={(value) => setTabValue(value as string)}
         >
           <div className="border-b border-border p-2">
-            <TabsList>
-              <TabsTrigger value="mfa" className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4" />
-                Two-Factor Auth
-              </TabsTrigger>
-              <TabsTrigger value="history" className="flex items-center gap-2">
-                <History className="w-4 h-4" />
-                Login History
-              </TabsTrigger>
-              {user?.is_admin && (
-                <TabsTrigger value="users" className="flex items-center gap-2">
-                  <User className="w-4 h-4" />
-                  User Management
-                </TabsTrigger>
-              )}
+            <TabsList className="flex-nowrap overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+              <TabsTrigger value="mfa">Two-factor</TabsTrigger>
+              <TabsTrigger value="history">Login history</TabsTrigger>
+              {user?.is_admin && <TabsTrigger value="users">Users</TabsTrigger>}
             </TabsList>
           </div>
 

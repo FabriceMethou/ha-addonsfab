@@ -1,39 +1,14 @@
 import { Card } from "../shadcn";
+import { version } from "../../../package.json";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
+/** Which version is running: the same number as the add-on's. */
 export default function AppInfoCard() {
   return (
-    <>
-      {/* Application Information */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <h2 className="text-lg font-semibold text-foreground mb-4">
-          Application Information
-        </h2>
-        <div className="border-t border-border pt-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div>
-              <p className="text-sm text-foreground-muted">Version</p>
-              <p className="font-semibold text-foreground">
-                2.0.0 (React + FastAPI)
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Database</p>
-              <p className="font-semibold text-foreground">SQLite</p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Frontend</p>
-              <p className="font-semibold text-foreground">
-                React 18 + Shadcn + TypeScript
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Backend</p>
-              <p className="font-semibold text-foreground">FastAPI + Python</p>
-            </div>
-          </div>
-        </div>
-      </Card>
-    </>
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
+      <h2 className="text-lg font-semibold text-foreground mb-1">About</h2>
+      <p className="text-sm text-foreground-muted">
+        MyFinance <span className="tabular-nums text-foreground">{version}</span>, on SQLite
+      </p>
+    </Card>
   );
 }

@@ -1,9 +1,10 @@
 // The phone app, served by this server: download it (to install it on a new
 // phone), and, for an administrator, upload a new version that the phones
 // then offer to install by themselves (app/backend/api/phone_app.py).
+import { formatDate } from "../lib/utils";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Smartphone, Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { Button, Card } from "./shadcn";
 import { phoneAppAPI } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
@@ -59,14 +60,11 @@ export default function PhoneAppCard() {
   };
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      <div className="flex items-center gap-2 mb-1">
-        <Smartphone className="w-5 h-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">Phone app (Android)</h2>
-      </div>
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
+      <h2 className="text-lg font-semibold text-foreground mb-1">Phone app (Android)</h2>
       <p className="text-sm text-foreground-muted mb-4">
         {latest?.available
-          ? `Version ${latest.version_name}, uploaded ${new Date(latest.uploaded_at).toLocaleDateString()}. ` +
+          ? `Version ${latest.version_name}, uploaded ${formatDate(latest.uploaded_at)}. ` +
             "Phones with the app offer each new version by themselves."
           : "No phone app uploaded yet."}
       </p>
@@ -74,7 +72,7 @@ export default function PhoneAppCard() {
         {latest?.available && (
           <Button variant="outline" onClick={download} disabled={downloading}>
             <Download className="w-4 h-4 mr-2" />
-            {downloading ? "Downloading..." : `Download ${latest.version_name}`}
+            {downloading ? "Downloading…" : `Download ${latest.version_name}`}
           </Button>
         )}
         {user?.is_admin && (
@@ -90,9 +88,9 @@ export default function PhoneAppCard() {
                 e.target.value = "";
               }}
             />
-            <Button onClick={() => input.current?.click()} disabled={upload.isPending}>
+            <Button variant={latest?.available ? "outline" : "default"} onClick={() => input.current?.click()} disabled={upload.isPending}>
               <Upload className="w-4 h-4 mr-2" />
-              {upload.isPending ? "Uploading..." : "Upload a new version"}
+              {upload.isPending ? "Uploading…" : "Upload a new version"}
             </Button>
           </>
         )}

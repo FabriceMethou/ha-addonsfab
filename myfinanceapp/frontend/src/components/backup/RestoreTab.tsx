@@ -1,4 +1,4 @@
-import { Card, Button, Badge, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
+import { Card, Button, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { RotateCcw, HardDrive, AlertTriangle, Download } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -27,20 +27,18 @@ export default function RestoreTab(props: any) {
                   <TableHead>Type</TableHead>
                   <TableHead>Size</TableHead>
                   <TableHead>Description</TableHead>
-                  <TableHead className="text-center">Action</TableHead>
+                  <TableHead className="text-center"><span className="sr-only">Action</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {backupsData.map((backup: any) => (
                   <TableRow key={backup.id}>
                     <TableCell>
-                      <Badge variant="outline">#{backup.id}</Badge>
+                      <span className="text-foreground-muted tabular-nums">#{backup.id}</span>
                     </TableCell>
                     <TableCell>{formatDate(backup.timestamp)}</TableCell>
                     <TableCell>
-                      <Badge variant={backup.type === 'manual' ? 'default' : 'info'}>
-                        {backup.type}
-                      </Badge>
+                      <span className="text-foreground-muted">{backup.type === "auto" ? "Automatic" : backup.type === "manual" ? "By hand" : backup.type}</span>
                     </TableCell>
                     <TableCell>{formatSize(backup.size_bytes)}</TableCell>
                     <TableCell>
@@ -76,7 +74,7 @@ export default function RestoreTab(props: any) {
         ) : (
           <div className="text-center py-16">
             <HardDrive className="w-20 h-20 text-foreground-muted mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-foreground-muted mb-2">No Backups Available</h3>
+            <h3 className="text-lg font-semibold text-foreground-muted mb-2">No backups yet</h3>
             <p className="text-sm text-foreground-muted">
               Create your first backup in the 'Create Backup' tab
             </p>

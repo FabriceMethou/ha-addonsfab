@@ -9,12 +9,12 @@ export default function BackupSettingsTab(props: any) {
     <>
       <div className="mt-4 space-y-6">
         {/* Automation Settings */}
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <h2 className="text-lg font-semibold text-foreground mb-4">Backup Automation Settings</h2>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <h2 className="text-lg font-semibold text-foreground mb-4">Automatic backups</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Auto Backup Enabled
+                Automatic backups
               </label>
               <Select
                 value={backupSettings.auto_backup_enabled ? 'yes' : 'no'}
@@ -37,7 +37,7 @@ export default function BackupSettingsTab(props: any) {
 
             <div>
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Retention Days
+                Keep for (days)
               </label>
               <Input
                 type="number"
@@ -56,7 +56,7 @@ export default function BackupSettingsTab(props: any) {
 
             <div>
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Max Backups
+                Most backups to keep
               </label>
               <Input
                 type="number"
@@ -75,7 +75,7 @@ export default function BackupSettingsTab(props: any) {
 
             <div>
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Compress Backups
+                Compress backups
               </label>
               <Select
                 value={backupSettings.compress_backups ? 'yes' : 'no'}
@@ -97,9 +97,9 @@ export default function BackupSettingsTab(props: any) {
             </div>
           </div>
 
-          <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <p className="text-sm text-foreground">
-              <strong>Auto-Backup Schedule:</strong> Automatic backups run every 24 hours when enabled.
+          <div className="mt-4">
+            <p className="text-xs text-foreground-muted">
+              Automatic backups run every 24 hours when enabled.
               Manual backups and pre-restore backups are never deleted automatically.
             </p>
           </div>
@@ -109,15 +109,15 @@ export default function BackupSettingsTab(props: any) {
             disabled={updateSettingsMutation.isPending}
             className="w-full mt-4"
           >
-            Save Settings
+            Save
           </Button>
         </Card>
 
         {/* Statistics */}
         {settingsData?.statistics && (
-          <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+          <Card className="p-5 rounded-xl border border-border bg-card/70">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-foreground">Backup Statistics</h2>
+              <h2 className="text-lg font-semibold text-foreground">Statistics</h2>
               <Button
                 variant="outline"
                 size="sm"
@@ -125,20 +125,20 @@ export default function BackupSettingsTab(props: any) {
                 disabled={cleanupMutation.isPending}
               >
                 <Sparkles className="w-4 h-4 mr-2" />
-                Run Cleanup Now
+                Clean up now
               </Button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
               <div>
-                <p className="text-sm text-foreground-muted">Total Backups</p>
+                <p className="text-sm text-foreground-muted">Backups</p>
                 <p className="text-xl font-bold text-foreground">
                   {settingsData.statistics.total_backups}
                 </p>
               </div>
 
               <div>
-                <p className="text-sm text-foreground-muted">Total Size</p>
+                <p className="text-sm text-foreground-muted">Total size</p>
                 <p className="text-xl font-bold text-foreground">
                   {settingsData.statistics.total_size_mb} MB
                 </p>
@@ -173,10 +173,10 @@ export default function BackupSettingsTab(props: any) {
             {settingsData.statistics.oldest_backup && (
               <div className="mt-4 pt-4 border-t border-border">
                 <p className="text-sm text-foreground-muted">
-                  Oldest Backup: {format(new Date(settingsData.statistics.oldest_backup), 'MMM dd, yyyy HH:mm')}
+                  Oldest: {format(new Date(settingsData.statistics.oldest_backup), 'd MMM yyyy, HH:mm')}
                 </p>
                 <p className="text-sm text-foreground-muted">
-                  Newest Backup: {format(new Date(settingsData.statistics.newest_backup), 'MMM dd, yyyy HH:mm')}
+                  Newest: {format(new Date(settingsData.statistics.newest_backup), 'd MMM yyyy, HH:mm')}
                 </p>
               </div>
             )}

@@ -1,4 +1,4 @@
-import { Card, Button, Input, Badge, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
+import { Card, Button, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { Archive, Cloud, CloudUpload, RefreshCw } from "lucide-react";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -8,8 +8,8 @@ export default function CloudBackupTab(props: any) {
     <>
       <div className="mt-4 space-y-6">
         {/* Cloud Configuration */}
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <h2 className="text-lg font-semibold text-foreground mb-2">WebDAV Cloud Configuration</h2>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <h2 className="text-lg font-semibold text-foreground mb-2">WebDAV cloud</h2>
           <p className="text-sm text-foreground-muted mb-6">
             Configure WebDAV settings to sync your backups to cloud storage (Nextcloud, ownCloud, etc.)
           </p>
@@ -54,7 +54,7 @@ export default function CloudBackupTab(props: any) {
 
             <div>
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Remote Path
+                Remote folder
               </label>
               <Input
                 type="text"
@@ -74,7 +74,7 @@ export default function CloudBackupTab(props: any) {
 
             <div className="sm:col-span-2">
               <label className="text-sm font-medium text-foreground mb-2 block">
-                Enable Cloud Backup
+                Cloud backup
               </label>
               <Select
                 value={cloudConfig.enabled ? 'yes' : 'no'}
@@ -96,9 +96,9 @@ export default function CloudBackupTab(props: any) {
             </div>
           </div>
 
-          <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <p className="text-sm text-foreground">
-              <strong>Security Note:</strong> The password must be set via the <code className="bg-background px-2 py-1 rounded">WEBDAV_PASSWORD</code> environment variable on the backend server. This ensures credentials are never stored in the database.
+          <div className="mt-4">
+            <p className="text-xs text-foreground-muted">
+              The password must be set via the <code className="bg-background px-2 py-1 rounded">WEBDAV_PASSWORD</code> environment variable on the backend server. This ensures credentials are never stored in the database.
             </p>
           </div>
 
@@ -108,13 +108,13 @@ export default function CloudBackupTab(props: any) {
             className="w-full mt-4"
           >
             <Cloud className="w-4 h-4 mr-2" />
-            Save Cloud Configuration
+            Save
           </Button>
         </Card>
 
         {/* Cloud Backup Actions */}
-        <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-          <h2 className="text-lg font-semibold text-foreground mb-2">Cloud Backup Operations</h2>
+        <Card className="p-5 rounded-xl border border-border bg-card/70">
+          <h2 className="text-lg font-semibold text-foreground mb-2">On the cloud</h2>
           <p className="text-sm text-foreground-muted mb-6">
             View remote backups and sync local backups to the cloud
           </p>
@@ -133,15 +133,14 @@ export default function CloudBackupTab(props: any) {
 
           {cloudBackups.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-foreground mb-3">Remote Backups:</h3>
+              <h3 className="text-sm font-semibold text-foreground mb-3">Backups on the cloud</h3>
               <div className="space-y-2">
                 {cloudBackups.map((backup: string, index: number) => (
                   <div key={index} className="p-3 rounded-lg bg-background border border-border flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Cloud className="w-4 h-4 text-primary" />
+                      <Cloud className="w-4 h-4 text-foreground-muted" aria-hidden />
                       <span className="text-sm text-foreground font-medium">{backup}</span>
                     </div>
-                    <Badge variant="outline">Remote</Badge>
                   </div>
                 ))}
               </div>
@@ -158,8 +157,8 @@ export default function CloudBackupTab(props: any) {
 
         {/* Sync Local Backups */}
         {backupsData && backupsData.length > 0 && (
-          <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <h2 className="text-lg font-semibold text-foreground mb-2">Sync Local Backups to Cloud</h2>
+          <Card className="p-5 rounded-xl border border-border bg-card/70">
+            <h2 className="text-lg font-semibold text-foreground mb-2">Send local backups to the cloud</h2>
             <p className="text-sm text-foreground-muted mb-6">
               Upload your local backups to the configured WebDAV server
             </p>

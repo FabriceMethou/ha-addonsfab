@@ -8,13 +8,13 @@ export default function DeleteBackupDialog(props: any) {
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Backup</DialogTitle>
+            <DialogTitle>Delete this backup?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this backup file.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
+          <div>
             <p className="text-foreground">
               Are you sure you want to delete backup #{deleteConfirm?.id}?
             </p>

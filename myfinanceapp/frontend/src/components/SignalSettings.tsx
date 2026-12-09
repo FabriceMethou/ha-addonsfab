@@ -1,9 +1,10 @@
 // Signal: the in-app alerts sent to phones through the user's
 // signal-cli-rest-api server (see app/signal_notify.py).
+import { format } from "date-fns";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Send, ChevronDown, ChevronUp } from "lucide-react";
-import { Button, Card, Input, Switch, Badge } from "./shadcn";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button, Card, Input, Switch } from "./shadcn";
 import { notificationsAPI } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -71,15 +72,10 @@ export default function SignalSettings() {
   const status = data?.last_status;
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <MessageCircle className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Signal</h2>
-        </div>
-        <Badge variant={data?.enabled ? "success" : "outline"}>
-          {data?.enabled ? "On" : "Off"}
-        </Badge>
+        <h2 className="text-lg font-semibold text-foreground">Signal</h2>
+        <span className="text-sm text-foreground-muted">{data?.enabled ? "On" : "Off"}</span>
       </div>
       <p className="text-sm text-foreground-muted mb-4">
         The alerts under the bell are also sent to Signal, each one once.
@@ -144,19 +140,18 @@ export default function SignalSettings() {
       {status && (
         <p className={`text-xs mt-4 ${status.ok ? "text-success" : "text-destructive"}`}>
           {status.ok ? "Last sent" : "Last attempt failed"} on{" "}
-          {new Date(status.at).toLocaleString()}
+          {format(new Date(status.at), "d MMM yyyy, HH:mm")}
           {status.error ? `: ${status.error}` : ""}
         </p>
       )}
 
       {isAdmin && (
-        <div className="flex gap-2 mt-4">
-          <Button onClick={() => save.mutate()} disabled={save.isPending} className="flex-1">
-            {save.isPending ? "Saving..." : "Save"}
-          </Button>
+        <div className="flex justify-end gap-2 mt-4">
           <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}>
-            <Send className="w-4 h-4 mr-2" />
-            {test.isPending ? "Sending..." : "Send a test"}
+            {test.isPending ? "Sending…" : "Send a test"}
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
           </Button>
         </div>
       )}

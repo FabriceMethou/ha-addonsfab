@@ -14,7 +14,7 @@ export default function ResetPasswordDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reset User Password</DialogTitle>
+            <DialogTitle>Reset the password</DialogTitle>
             <DialogDescription>
               Set a new password for{" "}
               <strong>{resetPasswordTarget?.username}</strong>. The user will be
@@ -28,7 +28,7 @@ export default function ResetPasswordDialog(props: any) {
                 htmlFor="reset-password-new"
                 className="text-sm font-medium text-foreground mb-2 block"
               >
-                New Password
+                New password
               </label>
               <Input
                 id="reset-password-new"
@@ -53,7 +53,7 @@ export default function ResetPasswordDialog(props: any) {
                 htmlFor="reset-password-confirm"
                 className="text-sm font-medium text-foreground mb-2 block"
               >
-                Confirm Password
+                Confirm the password
               </label>
               <Input
                 id="reset-password-confirm"

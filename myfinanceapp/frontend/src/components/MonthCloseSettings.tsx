@@ -3,8 +3,7 @@
 // address used in the link of the review sent on Signal (app/month_close.py).
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck } from "lucide-react";
-import { Badge, Button, Card, Input, Switch } from "./shadcn";
+import { Button, Card, Input, Switch } from "./shadcn";
 import { monthCloseAPI } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -81,13 +80,10 @@ export default function MonthCloseSettings() {
   const people: string[] = data?.people || [];
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <CalendarCheck className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Month close</h2>
-        </div>
-        <Badge variant={data?.enabled ? "success" : "outline"}>{data?.enabled ? "On" : "Off"}</Badge>
+        <h2 className="text-lg font-semibold text-foreground">Month close</h2>
+        <span className="text-sm text-foreground-muted">{data?.enabled ? "On" : "Off"}</span>
       </div>
       <p className="text-sm text-foreground-muted mb-4">
         A card on the dashboard to close last month together: every account below checked, and
@@ -230,9 +226,11 @@ export default function MonthCloseSettings() {
       </fieldset>
 
       {isAdmin && (
-        <Button onClick={() => save.mutate()} disabled={save.isPending} className="w-full mt-5">
-          {save.isPending ? "Saving..." : "Save"}
-        </Button>
+        <div className="flex justify-end mt-5">
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       )}
     </Card>
   );

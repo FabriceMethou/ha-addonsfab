@@ -1,5 +1,4 @@
-import { Card, Badge, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
-import { History } from "lucide-react";
+import { Card, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { format } from "date-fns";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
@@ -8,9 +7,8 @@ export default function LoginHistoryTab(props: any) {
   return (
     <>
       <div className="flex items-center gap-2 mb-4">
-        <History className="w-5 h-5 text-primary" />
         <h2 className="text-lg font-semibold text-foreground">
-          Login History
+          Login history
         </h2>
       </div>
 
@@ -23,10 +21,10 @@ export default function LoginHistoryTab(props: any) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date & Time</TableHead>
+                <TableHead>When</TableHead>
                 <TableHead>Username</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>IP Address</TableHead>
+                <TableHead>IP address</TableHead>
                 <TableHead>Details</TableHead>
               </TableRow>
             </TableHeader>
@@ -36,19 +34,16 @@ export default function LoginHistoryTab(props: any) {
                   <TableCell>
                     {format(
                       new Date(log.timestamp),
-                      "MMM dd, yyyy HH:mm:ss",
+                      "d MMM yyyy, HH:mm:ss",
                     )}
                   </TableCell>
                   <TableCell>{log.username}</TableCell>
                   <TableCell>
-                    <Badge
-                      variant={log.success ? "success" : "error"}
-                      size="sm"
-                    >
-                      {log.success ? "Success" : "Failed"}
-                    </Badge>
+                    <span className={log.success ? "text-foreground-muted" : "text-error"}>
+                      {log.success ? "Signed in" : "Failed"}
+                    </span>
                   </TableCell>
-                  <TableCell>{log.ip_address || "N/A"}</TableCell>
+                  <TableCell>{log.ip_address || "-"}</TableCell>
                   <TableCell>
                     <span className="text-xs text-foreground-muted">
                       {log.failure_reason || log.user_agent || "-"}

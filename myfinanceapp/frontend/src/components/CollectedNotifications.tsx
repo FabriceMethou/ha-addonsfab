@@ -1,15 +1,16 @@
 // The payment-app notifications the phone app collected (Google and Samsung
 // Wallet, Trade Republic), shown as they came. Step 1: they are only kept,
 // so their real wording can be read before they become lines.
+import { format } from "date-fns";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Smartphone, Trash2 } from "lucide-react";
-import { Badge, Button, Card } from "./shadcn";
+import { Trash2 } from "lucide-react";
+import { Button, Card } from "./shadcn";
 import { captureAPI } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
 import { useAuth } from "../contexts/AuthContext";
 
-const when = (utc: string) => new Date(utc.replace(" ", "T") + "Z").toLocaleString();
+const when = (utc: string) => format(new Date(utc.replace(" ", "T") + "Z"), "d MMM yyyy, HH:mm");
 
 export default function CollectedNotifications() {
   const { user } = useAuth();
@@ -43,13 +44,10 @@ export default function CollectedNotifications() {
   const items: any[] = data || [];
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <Smartphone className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">Payments seen by the phones</h2>
-        </div>
-        <Badge variant="outline">{items.length}</Badge>
+        <h2 className="text-lg font-semibold text-foreground">Payments seen by the phones</h2>
+        <span className="text-sm text-foreground-muted tabular-nums">{items.length}</span>
       </div>
       <p className="text-sm text-foreground-muted mb-4">
         The notifications of Google Wallet, Samsung Wallet and Trade Republic, as the phone app
@@ -65,7 +63,7 @@ export default function CollectedNotifications() {
             <div key={n.id} className="p-3 flex items-start gap-3">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-foreground-muted mb-1">
-                  <Badge variant="secondary" size="sm">{n.app}</Badge>
+                  <span className="font-medium text-foreground">{n.app}</span>
                   <span>{when(n.posted_at)}</span>
                   <span>· {n.username}</span>
                 </div>

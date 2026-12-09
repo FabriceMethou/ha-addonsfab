@@ -11,7 +11,7 @@ export default function DisableMfaDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Disable Two-Factor Authentication</DialogTitle>
+            <DialogTitle>Turn off two-factor sign-in?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm that you want to disable two-factor authentication.
             </DialogDescription>

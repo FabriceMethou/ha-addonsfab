@@ -1,149 +1,44 @@
-import { Card, Badge, Switch, Label } from "../shadcn";
-import { Bug, Terminal } from "lucide-react";
+import { Card, Switch, Label } from "../shadcn";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
+const OPTIONS = [
+  ["debug_auto_recalculate", "Recalculate balances on page load", "Account balances are recomputed every time a page opens"],
+  ["debug_show_logs", "Show debug logs", "Debug information in the browser console"],
+  ["debug_log_api_calls", "Log API calls", "Every request and response in the console"],
+  ["debug_log_transactions", "Log transaction changes", "Each add, change and delete of a line in the console"],
+] as const;
+
+/** For troubleshooting; administrators only. */
 export default function DebugCard(props: any) {
   const { settings, updateDebugSettingMutation, user } = props;
+  if (!user?.is_admin) return null;
+  const set = (key: string, value: boolean) => updateDebugSettingMutation.mutate({ key, value });
   return (
-    <>
-      {/* Debug Settings: for development, administrators only */}
-      {user?.is_admin && (
-      <Card className="p-6 rounded-xl border border-warning/50 bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Bug className="w-5 h-5 text-warning" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Debug Settings
-          </h2>
-          <Badge
-            variant="outline"
-            className="ml-auto border-warning text-warning"
-          >
-            Development
-          </Badge>
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground"><label htmlFor="debug-mode">
+            Debug mode
+          </label></h2>
+          <p className="text-sm text-foreground-muted">
+            For troubleshooting. Turning it on shows the options below.
+          </p>
         </div>
-        <div className="border-t border-border pt-4 space-y-4">
-          <div className="p-4 rounded-lg bg-warning/10 border border-warning/20">
-            <p className="text-sm text-foreground-muted">
-              Debug settings are intended for development and troubleshooting.
-              Enable the master debug mode to access individual debug options.
-            </p>
-          </div>
+        <Switch id="debug-mode" checked={!!settings?.debug_mode} onChange={(c) => set("debug_mode", c)} />
+      </div>
 
-          {/* Master Debug Toggle */}
-          <div className="flex items-center justify-between py-3 px-4 rounded-lg bg-card hover:bg-muted/50 transition-colors">
-            <div className="flex items-center gap-3">
-              <Terminal className="w-5 h-5 text-warning" />
+      {settings?.debug_mode && (
+        <div className="mt-4 pt-4 border-t border-border space-y-3">
+          {OPTIONS.map(([key, label, help]) => (
+            <div key={key} className="flex items-center justify-between gap-4">
               <div>
-                <Label className="text-base font-medium text-foreground">
-                  Enable Debug Mode
-                </Label>
-                <p className="text-sm text-foreground-muted">
-                  Master toggle for all debug features
-                </p>
+                <Label htmlFor={key} className="text-sm font-medium text-foreground">{label}</Label>
+                <p className="text-xs text-foreground-muted">{help}</p>
               </div>
+              <Switch id={key} checked={!!settings?.[key]} onChange={(c) => set(key, c)} />
             </div>
-            <Switch
-              checked={!!settings?.debug_mode}
-              onChange={(checked) => {
-                updateDebugSettingMutation.mutate({
-                  key: "debug_mode",
-                  value: checked,
-                });
-              }}
-            />
-          </div>
-
-          {/* Debug Options - Only visible when debug mode is enabled */}
-          {settings?.debug_mode && (
-            <div className="ml-4 pl-4 border-l-2 border-warning/30 space-y-3">
-              {/* Auto-recalculate balances */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Auto-Recalculate Balances
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Automatically recalculate account balances on page load
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_auto_recalculate}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_auto_recalculate",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Show debug logs */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Show Debug Logs
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Display debug information in browser console
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_show_logs}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_show_logs",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Log API calls */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Log API Calls
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Log all API requests and responses to console
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_log_api_calls}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_log_api_calls",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Log transaction operations */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Log Transaction Operations
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Log transaction create/update/delete operations
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_log_transactions}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_log_transactions",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-            </div>
-          )}
+          ))}
         </div>
-      </Card>
       )}
-    </>
+    </Card>
   );
 }

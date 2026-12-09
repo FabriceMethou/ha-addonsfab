@@ -11,7 +11,7 @@ export default function MfaSetupDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Setup Two-Factor Authentication</DialogTitle>
+            <DialogTitle>Turn on two-factor sign-in</DialogTitle>
             <DialogDescription>
               Add an extra layer of security to your account using an
               authenticator app.
@@ -40,7 +40,7 @@ export default function MfaSetupDialog(props: any) {
 
               <div className="w-full">
                 <label className="text-xs text-foreground-muted">
-                  Manual Entry Code:
+                  Or type this code:
                 </label>
                 <div className="mt-1 p-2 rounded-lg bg-surface border border-border text-center font-mono text-sm">
                   {mfaSecret}
@@ -49,7 +49,7 @@ export default function MfaSetupDialog(props: any) {
 
               <div className="w-full">
                 <label className="text-sm font-medium text-foreground mb-2 block">
-                  Verification Code
+                  Code from the app
                 </label>
                 <Input
                   value={mfaVerifyToken}

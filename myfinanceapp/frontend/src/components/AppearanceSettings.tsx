@@ -25,7 +25,7 @@ export default function AppearanceSettings() {
   const current = THEMES.find((t) => t.id === theme) ?? THEMES[0];
 
   return (
-    <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+    <Card className="p-5 rounded-xl border border-border bg-card/70">
       <h2 className="text-lg font-semibold text-foreground">Appearance</h2>
       <p className="text-sm text-foreground-muted mt-1 mb-5">
         Each of you chooses your own. It is saved with your account, so it follows you on every

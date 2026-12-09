@@ -12,7 +12,7 @@ export default function DeleteUserDialog(props: any) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete User</DialogTitle>
+            <DialogTitle>Delete this user?</DialogTitle>
             <DialogDescription className="sr-only">
               Confirm deletion of this user account.
             </DialogDescription>
@@ -41,7 +41,7 @@ export default function DeleteUserDialog(props: any) {
               onClick={() => deleteUserMutation.mutate(deleteUserConfirm.id)}
               disabled={deleteUserMutation.isPending}
             >
-              Delete User
+              Delete user
             </Button>
           </DialogFooter>
         </DialogContent>
