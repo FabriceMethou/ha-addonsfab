@@ -4,42 +4,31 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../contexts/ToastContext";
 import {
   Card,
-  Button,
-  Input,
   Badge,
-  Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
   TabsContent,
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
 } from "../components/shadcn";
 import {
   Shield,
   KeyRound,
-  QrCode,
   User,
   History,
-  UserPlus,
-  Pencil,
-  Trash2,
-  KeyRound as KeyRoundIcon,
 } from "lucide-react";
 import { authAPI } from "../services/api";
 import { ChangePasswordCard, SessionsCard } from "../components/AccountSecurity";
 import { useAuth } from "../contexts/AuthContext";
-import { format } from "date-fns";
+
+import TwoFactorTab from "../components/security/TwoFactorTab";
+import LoginHistoryTab from "../components/security/LoginHistoryTab";
+import UsersTab from "../components/security/UsersTab";
+import MfaSetupDialog from "../components/security/MfaSetupDialog";
+import AddUserDialog from "../components/security/AddUserDialog";
+import EditUserDialog from "../components/security/EditUserDialog";
+import ResetPasswordDialog from "../components/security/ResetPasswordDialog";
+import DeleteUserDialog from "../components/security/DeleteUserDialog";
+import DisableMfaDialog from "../components/security/DisableMfaDialog";
 
 export default function SecurityPage() {
   const { user } = useAuth();
@@ -463,747 +452,95 @@ export default function SecurityPage() {
 
           {/* Two-Factor Authentication Tab */}
           <TabsContent value="mfa" className="p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <KeyRound className="w-5 h-5 text-primary" />
-              <h2 className="text-lg font-semibold text-foreground">
-                Two-Factor Authentication (2FA)
-              </h2>
-            </div>
-
-            {setupMFAMutation.isSuccess && (
-              <div className="mb-4 p-4 rounded-lg bg-success/10 border border-success/20">
-                <p className="text-success">
-                  MFA setup successful! Scan the QR code with your authenticator
-                  app.
-                </p>
-              </div>
-            )}
-
-            {enableMFAMutation.isSuccess && (
-              <div className="mb-4 p-4 rounded-lg bg-success/10 border border-success/20">
-                <p className="text-success">
-                  Two-Factor Authentication is now enabled for your account!
-                </p>
-              </div>
-            )}
-
-            {disableMFAMutation.isSuccess && (
-              <div className="mb-4 p-4 rounded-lg bg-warning/10 border border-warning/20">
-                <p className="text-warning">
-                  Two-Factor Authentication has been disabled.
-                </p>
-              </div>
-            )}
-
-            <p className="text-sm text-foreground-muted mb-6">
-              Two-factor authentication adds an extra layer of security to your
-              account by requiring a verification code from your mobile device
-              in addition to your password.
-            </p>
-
-            <Card className="p-4 border border-border">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="font-semibold text-foreground">
-                    Status: {user?.mfa_enabled ? "Enabled" : "Disabled"}
-                  </p>
-                  <p className="text-sm text-foreground-muted">
-                    {user?.mfa_enabled
-                      ? "Your account is protected with 2FA"
-                      : "Enable 2FA to secure your account"}
-                  </p>
-                </div>
-                <div>
-                  {!user?.mfa_enabled ? (
-                    <Button
-                      onClick={handleSetupMFA}
-                      disabled={setupMFAMutation.isPending}
-                    >
-                      <QrCode className="w-4 h-4 mr-2" />
-                      Setup 2FA
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      onClick={handleDisableMFA}
-                      disabled={disableMFAMutation.isPending}
-                      className="text-error border-error hover:bg-error/10"
-                    >
-                      Disable 2FA
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </Card>
-
-            <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-sm text-foreground">
-                <strong>Recommended Apps:</strong>
-              </p>
-              <ul className="text-sm text-foreground-muted mt-2 space-y-1">
-                <li>- Google Authenticator (iOS, Android)</li>
-                <li>- Microsoft Authenticator (iOS, Android)</li>
-                <li>- Authy (iOS, Android, Desktop)</li>
-              </ul>
-            </div>
+            <TwoFactorTab
+              disableMFAMutation={disableMFAMutation}
+              enableMFAMutation={enableMFAMutation}
+              handleDisableMFA={handleDisableMFA}
+              handleSetupMFA={handleSetupMFA}
+              setupMFAMutation={setupMFAMutation}
+              user={user}
+            />
           </TabsContent>
 
           {/* Login History Tab */}
           <TabsContent value="history" className="p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <History className="w-5 h-5 text-primary" />
-              <h2 className="text-lg font-semibold text-foreground">
-                Login History
-              </h2>
-            </div>
-
-            <p className="text-sm text-foreground-muted mb-4">
-              View recent login attempts and activity for your account
-            </p>
-
-            {Array.isArray(loginHistoryData) && loginHistoryData.length > 0 ? (
-              <Card className="overflow-hidden border border-border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date & Time</TableHead>
-                      <TableHead>Username</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>IP Address</TableHead>
-                      <TableHead>Details</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {loginHistoryData.map((log: any, index: number) => (
-                      <TableRow key={index}>
-                        <TableCell>
-                          {format(
-                            new Date(log.timestamp),
-                            "MMM dd, yyyy HH:mm:ss",
-                          )}
-                        </TableCell>
-                        <TableCell>{log.username}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={log.success ? "success" : "error"}
-                            size="sm"
-                          >
-                            {log.success ? "Success" : "Failed"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{log.ip_address || "N/A"}</TableCell>
-                        <TableCell>
-                          <span className="text-xs text-foreground-muted">
-                            {log.failure_reason || log.user_agent || "-"}
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-            ) : (
-              <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-                <p className="text-foreground-muted">
-                  No login history available
-                </p>
-              </div>
-            )}
+            <LoginHistoryTab loginHistoryData={loginHistoryData} />
           </TabsContent>
 
           {/* User Management Tab (Admin Only) */}
           {user?.is_admin && (
             <TabsContent value="users" className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <User className="w-5 h-5 text-primary" />
-                  <h2 className="text-lg font-semibold text-foreground">
-                    User Management
-                  </h2>
-                </div>
-                <Button
-                  onClick={() => {
-                    setNewUserForm({
-                      username: "",
-                      email: "",
-                      password: "",
-                      is_admin: false,
-                    });
-                    setUserDialog(true);
-                  }}
-                >
-                  <UserPlus className="w-4 h-4 mr-2" />
-                  Add User
-                </Button>
-              </div>
-
-              <p className="text-sm text-foreground-muted mb-4">
-                Manage user accounts and their roles
-              </p>
-
-              {usersLoading ? (
-                <div className="flex justify-center p-6">
-                  <Spinner />
-                </div>
-              ) : Array.isArray(usersData) && usersData.length > 0 ? (
-                <Card className="overflow-hidden border border-border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Username</TableHead>
-                        <TableHead>Email</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead className="text-center">Status</TableHead>
-                        <TableHead className="text-center">MFA</TableHead>
-                        <TableHead>Last Login</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {usersData.map((userData: any) => (
-                        <TableRow key={userData.id}>
-                          <TableCell className="font-semibold">
-                            {userData.username}
-                          </TableCell>
-                          <TableCell>{userData.email}</TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1">
-                              {userData.role === "admin" && (
-                                <Shield className="w-3 h-3 text-primary" />
-                              )}
-                              <span
-                                className={
-                                  userData.role === "admin"
-                                    ? "text-primary font-semibold"
-                                    : ""
-                                }
-                              >
-                                {userData.role === "admin"
-                                  ? "Administrator"
-                                  : "User"}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Badge
-                              variant={
-                                userData.is_active ? "success" : "outline"
-                              }
-                              size="sm"
-                            >
-                              {userData.is_active ? "Active" : "Inactive"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <Badge
-                              variant={
-                                userData.mfa_enabled ? "success" : "outline"
-                              }
-                              size="sm"
-                            >
-                              {userData.mfa_enabled ? "Enabled" : "Disabled"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            {userData.last_login
-                              ? new Date(userData.last_login).toLocaleString()
-                              : "Never"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => handleEditUser(userData)}
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  handleOpenResetPassword(userData)
-                                }
-                                title="Reset password"
-                              >
-                                <KeyRoundIcon className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setDeleteUserConfirm(userData)}
-                                disabled={userData.username === user?.username}
-                                className="text-error hover:text-error hover:bg-error/10"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </Card>
-              ) : (
-                <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-                  <p className="text-foreground-muted">No users found</p>
-                </div>
-              )}
+              <UsersTab
+                usersData={usersData}
+                handleEditUser={handleEditUser}
+                handleOpenResetPassword={handleOpenResetPassword}
+                setDeleteUserConfirm={setDeleteUserConfirm}
+                setNewUserForm={setNewUserForm}
+                setUserDialog={setUserDialog}
+                user={user}
+                usersLoading={usersLoading}
+              />
             </TabsContent>
           )}
         </Tabs>
       </Card>
 
       {/* MFA Setup Dialog */}
-      <Dialog
-        open={mfaSetupDialog}
-        onOpenChange={() => setMfaSetupDialog(false)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Setup Two-Factor Authentication</DialogTitle>
-            <DialogDescription>
-              Add an extra layer of security to your account using an
-              authenticator app.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 mb-4">
-            <p className="text-foreground">
-              Scan this QR code with your authenticator app
-            </p>
-          </div>
-
-          {mfaQRCode && (
-            <div className="flex flex-col items-center gap-4">
-              <img
-                src={mfaQRCode}
-                alt="MFA QR Code"
-                className="max-w-[250px]"
-              />
-
-              <div className="w-full flex items-center gap-4">
-                <div className="flex-1 h-px bg-border" />
-                <span className="text-sm text-foreground-muted">OR</span>
-                <div className="flex-1 h-px bg-border" />
-              </div>
-
-              <div className="w-full">
-                <label className="text-xs text-foreground-muted">
-                  Manual Entry Code:
-                </label>
-                <div className="mt-1 p-2 rounded-lg bg-surface border border-border text-center font-mono text-sm">
-                  {mfaSecret}
-                </div>
-              </div>
-
-              <div className="w-full">
-                <label className="text-sm font-medium text-foreground mb-2 block">
-                  Verification Code
-                </label>
-                <Input
-                  value={mfaVerifyToken}
-                  onChange={(e) =>
-                    setMfaVerifyToken(
-                      e.target.value.replace(/\D/g, "").slice(0, 6),
-                    )
-                  }
-                  placeholder="Enter 6-digit code"
-                  maxLength={6}
-                />
-                <p className="text-xs text-foreground-muted mt-1">
-                  Enter the 6-digit code from your authenticator app
-                </p>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setMfaSetupDialog(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleEnableMFA}
-              disabled={
-                mfaVerifyToken.length !== 6 || enableMFAMutation.isPending
-              }
-            >
-              {enableMFAMutation.isPending ? "Verifying..." : "Enable 2FA"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MfaSetupDialog
+        enableMFAMutation={enableMFAMutation}
+        handleEnableMFA={handleEnableMFA}
+        mfaQRCode={mfaQRCode}
+        mfaSecret={mfaSecret}
+        mfaSetupDialog={mfaSetupDialog}
+        mfaVerifyToken={mfaVerifyToken}
+        setMfaSetupDialog={setMfaSetupDialog}
+        setMfaVerifyToken={setMfaVerifyToken}
+      />
 
       {/* Add User Dialog */}
-      <Dialog open={userDialog} onOpenChange={() => setUserDialog(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New User</DialogTitle>
-            <DialogDescription>
-              Create a new user account with specified permissions.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="new-username"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Username
-              </label>
-              <Input
-                id="new-username"
-                value={newUserForm.username}
-                onChange={(e) =>
-                  setNewUserForm({ ...newUserForm, username: e.target.value })
-                }
-                placeholder="Enter username"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="new-user-email"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Email
-              </label>
-              <Input
-                id="new-user-email"
-                type="email"
-                value={newUserForm.email}
-                onChange={(e) =>
-                  setNewUserForm({ ...newUserForm, email: e.target.value })
-                }
-                placeholder="user@example.com (optional)"
-              />
-              <p className="text-xs text-foreground-muted mt-1">
-                Optional - defaults to username@local.app
-              </p>
-            </div>
-            <div>
-              <label
-                htmlFor="new-user-password"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Password
-              </label>
-              <Input
-                id="new-user-password"
-                type="password"
-                value={newUserForm.password}
-                onChange={(e) =>
-                  setNewUserForm({ ...newUserForm, password: e.target.value })
-                }
-                placeholder="Enter password (min 6 characters)"
-              />
-              <p className="text-xs text-foreground-muted mt-1">
-                Minimum 6 characters
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="is_admin"
-                checked={newUserForm.is_admin}
-                onChange={(e) =>
-                  setNewUserForm({ ...newUserForm, is_admin: e.target.checked })
-                }
-                className="w-4 h-4"
-              />
-              <label
-                htmlFor="is_admin"
-                className="text-sm font-medium text-foreground cursor-pointer"
-              >
-                Administrator Role
-              </label>
-            </div>
-            <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-xs text-foreground">
-                <strong>Note:</strong> Administrators can manage users,
-                currencies, and all application settings. Regular users can only
-                manage their own data and change their password.
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUserDialog(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCreateUser}
-              disabled={createUserMutation.isPending}
-            >
-              Create User
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AddUserDialog
+        createUserMutation={createUserMutation}
+        handleCreateUser={handleCreateUser}
+        newUserForm={newUserForm}
+        setNewUserForm={setNewUserForm}
+        setUserDialog={setUserDialog}
+        userDialog={userDialog}
+      />
 
       {/* Edit User Dialog */}
-      <Dialog
-        open={editUserDialog}
-        onOpenChange={() => setEditUserDialog(false)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit User</DialogTitle>
-            <DialogDescription>
-              Update the user's email and permissions.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="edit-user-email"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Email
-              </label>
-              <Input
-                id="edit-user-email"
-                type="email"
-                value={editUserForm.email}
-                onChange={(e) =>
-                  setEditUserForm({ ...editUserForm, email: e.target.value })
-                }
-                placeholder="user@example.com"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="edit_is_admin"
-                checked={editUserForm.is_admin}
-                onChange={(e) =>
-                  setEditUserForm({
-                    ...editUserForm,
-                    is_admin: e.target.checked,
-                  })
-                }
-                className="w-4 h-4"
-              />
-              <label
-                htmlFor="edit_is_admin"
-                className="text-sm font-medium text-foreground cursor-pointer"
-              >
-                Administrator Role
-              </label>
-            </div>
-            <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-xs text-foreground">
-                <strong>Note:</strong> You cannot edit the username. To change
-                passwords, users must use the "Change Password" section.
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditUserDialog(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSubmitUserUpdate}
-              disabled={updateUserMutation.isPending}
-            >
-              Update User
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EditUserDialog
+        editUserDialog={editUserDialog}
+        editUserForm={editUserForm}
+        handleSubmitUserUpdate={handleSubmitUserUpdate}
+        setEditUserDialog={setEditUserDialog}
+        setEditUserForm={setEditUserForm}
+        updateUserMutation={updateUserMutation}
+      />
 
       {/* Reset Password Dialog (Admin) */}
-      <Dialog
-        open={!!resetPasswordTarget}
-        onOpenChange={(open) => {
-          if (!open) setResetPasswordTarget(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reset User Password</DialogTitle>
-            <DialogDescription>
-              Set a new password for{" "}
-              <strong>{resetPasswordTarget?.username}</strong>. The user will be
-              able to sign in with this password immediately.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="reset-password-new"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                New Password
-              </label>
-              <Input
-                id="reset-password-new"
-                type="password"
-                value={resetPasswordForm.newPassword}
-                onChange={(e) =>
-                  setResetPasswordForm({
-                    ...resetPasswordForm,
-                    newPassword: e.target.value,
-                  })
-                }
-                placeholder="Enter new password"
-                autoComplete="new-password"
-              />
-              <p className="text-xs text-foreground-muted mt-1">
-                Minimum 8 characters, must include uppercase, lowercase and a
-                digit.
-              </p>
-            </div>
-            <div>
-              <label
-                htmlFor="reset-password-confirm"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Confirm Password
-              </label>
-              <Input
-                id="reset-password-confirm"
-                type="password"
-                value={resetPasswordForm.confirmPassword}
-                onChange={(e) =>
-                  setResetPasswordForm({
-                    ...resetPasswordForm,
-                    confirmPassword: e.target.value,
-                  })
-                }
-                placeholder="Re-enter new password"
-                autoComplete="new-password"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="require-change-on-login"
-                checked={resetPasswordForm.requireChangeOnLogin}
-                onChange={(e) =>
-                  setResetPasswordForm({
-                    ...resetPasswordForm,
-                    requireChangeOnLogin: e.target.checked,
-                  })
-                }
-                className="w-4 h-4"
-              />
-              <label
-                htmlFor="require-change-on-login"
-                className="text-sm font-medium text-foreground cursor-pointer"
-              >
-                Require user to change password on next login
-              </label>
-            </div>
-            <div className="p-4 rounded-lg bg-warning/10 border border-warning/20">
-              <p className="text-xs text-foreground">
-                <strong>Note:</strong> This will also clear any account lockout
-                and failed-attempt counters so the user can sign in right away.
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setResetPasswordTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSubmitResetPassword}
-              disabled={resetUserPasswordMutation.isPending}
-            >
-              {resetUserPasswordMutation.isPending
-                ? "Resetting..."
-                : "Reset Password"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ResetPasswordDialog
+        handleSubmitResetPassword={handleSubmitResetPassword}
+        resetPasswordForm={resetPasswordForm}
+        resetPasswordTarget={resetPasswordTarget}
+        resetUserPasswordMutation={resetUserPasswordMutation}
+        setResetPasswordForm={setResetPasswordForm}
+        setResetPasswordTarget={setResetPasswordTarget}
+      />
 
       {/* Delete User Confirmation Dialog */}
-      <Dialog
-        open={!!deleteUserConfirm}
-        onOpenChange={() => setDeleteUserConfirm(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete User</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this user account.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-4 rounded-lg bg-warning/10 border border-warning/20 mb-4">
-            <p className="text-foreground">
-              Are you sure you want to delete user{" "}
-              <strong>{deleteUserConfirm?.username}</strong>?
-            </p>
-          </div>
-          <p className="text-sm text-foreground-muted">
-            This action cannot be undone. All user data and sessions will be
-            permanently removed.
-          </p>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteUserConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteUserMutation.mutate(deleteUserConfirm.id)}
-              disabled={deleteUserMutation.isPending}
-            >
-              Delete User
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteUserDialog
+        deleteUserConfirm={deleteUserConfirm}
+        deleteUserMutation={deleteUserMutation}
+        setDeleteUserConfirm={setDeleteUserConfirm}
+      />
 
       {/* Disable MFA Confirmation Dialog */}
-      <Dialog
-        open={disableMfaConfirm}
-        onOpenChange={() => setDisableMfaConfirm(false)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Disable Two-Factor Authentication</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm that you want to disable two-factor authentication.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4">
-            <p className="text-foreground-muted">
-              Are you sure you want to disable Two-Factor Authentication? This
-              will make your account less secure.
-            </p>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDisableMfaConfirm(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDisableMFA}
-              disabled={disableMFAMutation.isPending}
-            >
-              {disableMFAMutation.isPending ? "Disabling..." : "Disable 2FA"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DisableMfaDialog
+        confirmDisableMFA={confirmDisableMFA}
+        disableMFAMutation={disableMFAMutation}
+        disableMfaConfirm={disableMfaConfirm}
+        setDisableMfaConfirm={setDisableMfaConfirm}
+      />
     </div>
   );
 }

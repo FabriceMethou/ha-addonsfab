@@ -1,57 +1,24 @@
 // Debts Page - Debt Tracking and Payment History
 import { useState } from "react";
-import { AccountOptions } from "../components/AccountOptions";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Plus,
-  Pencil,
-  Trash2,
   CreditCard,
-  Wallet,
   AlertTriangle,
-  ExternalLink,
   DollarSign,
   TrendingUp,
-  Calendar,
 } from "lucide-react";
 import {
   Button,
   Card,
-  Input,
-  Badge,
-  Spinner,
   Progress,
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
-  Textarea,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  FormField,
   DebtsSkeleton,
 } from "../components/shadcn";
 import { debtsAPI, accountsAPI, currenciesAPI } from "../services/api";
 import { useNavigate } from "react-router-dom";
-import DebtPayments from "../components/DebtPayments";
 import { format, parseISO } from "date-fns";
 import { useToast } from "../contexts/ToastContext";
 import {
@@ -61,70 +28,13 @@ import {
   PaymentFormData,
 } from "../lib/validations";
 import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
-
-// KPI Card Component
-interface KPICardProps {
-  title: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ReactNode;
-  iconColor: string;
-  loading?: boolean;
-}
-
-function KPICard({
-  title,
-  value,
-  subtitle,
-  icon,
-  iconColor,
-  loading,
-}: KPICardProps) {
-  return (
-    <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-4">
-          <div className={`p-3 rounded-lg ${iconColor} bg-opacity-10`}>
-            {icon}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-sm text-foreground-muted mb-1">{title}</p>
-          {loading ? (
-            <div className="h-8 flex items-center">
-              <Spinner className="w-5 h-5" />
-            </div>
-          ) : (
-            <>
-              <p className="text-2xl font-bold text-foreground">{value}</p>
-              {subtitle && (
-                <p className="text-xs text-foreground-muted mt-1">{subtitle}</p>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-// Helper function to safely format dates
-const formatDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return "Invalid Date";
-  try {
-    const date = parseISO(dateString);
-    if (isNaN(date.getTime())) return "Invalid Date";
-    return format(date, "MMM dd, yyyy");
-  } catch {
-    return "Invalid Date";
-  }
-};
+import ActiveDebts from "../components/debts/ActiveDebts";
+import ClosedDebts from "../components/debts/ClosedDebts";
+import DebtDialog from "../components/debts/DebtDialog";
+import PaymentDialog from "../components/debts/PaymentDialog";
+import DeleteDebtDialog from "../components/debts/DeleteDebtDialog";
+import ScheduleDialog from "../components/debts/ScheduleDialog";
+import { KPICard } from "../components/debts/shared";
 
 export default function DebtsPage() {
   const toast = useToast();
@@ -548,873 +458,78 @@ export default function DebtsPage() {
       )}
 
       {/* Active Debts List */}
-      {activeDebts && activeDebts.length > 0 ? (
-        <>
-          <h2 className="text-lg font-semibold text-foreground">
-            Active Debts
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {activeDebts.map((debt: any) => {
-              const progress =
-                debt.original_amount > 0
-                  ? ((debt.original_amount - debt.current_balance) /
-                      debt.original_amount) *
-                    100
-                  : 0;
-
-              return (
-                <Card
-                  key={debt.id}
-                  className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm"
-                >
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1">
-                      <h3 className="text-lg font-semibold text-foreground">
-                        {debt.creditor}
-                      </h3>
-                      {debt.notes && (
-                        <p className="text-sm text-foreground-muted mt-1">
-                          {debt.notes}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge
-                        variant={getStatusBadgeVariant(debt.status)}
-                        size="sm"
-                      >
-                        {debt.status.replace("_", " ")}
-                      </Badge>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleEdit(debt)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteConfirm(debt)}
-                        className="text-error hover:text-error"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <span className="text-xs text-foreground-muted">
-                        Current Balance
-                      </span>
-                      <p className="text-lg font-bold text-error">
-                        {formatCurrency(debt.current_balance, debt.currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-foreground-muted">
-                        Original Amount
-                      </span>
-                      <p className="text-lg font-bold text-foreground">
-                        {formatCurrency(debt.original_amount, debt.currency)}
-                      </p>
-                    </div>
-                  </div>
-                  {/* Money received from it ("Loan received" lines) */}
-                  <p className="text-xs text-foreground-muted mb-4">
-                    Received: {formatCurrency(debt.received || 0, debt.currency)} of{" "}
-                    {formatCurrency(debt.original_amount, debt.currency)}
-                    {!(debt.received > 0) &&
-                      " — record it with Add transaction › Loan received"}
-                  </p>
-
-                  {/* Linked Account */}
-                  {debt.account_id &&
-                    (() => {
-                      const linkedAccount = accountsData?.find(
-                        (a: any) => a.id === debt.account_id,
-                      );
-                      if (linkedAccount) {
-                        return (
-                          <div className="mb-4 p-2 rounded-lg bg-surface flex items-center justify-between">
-                            <span className="text-xs text-foreground-muted">
-                              Linked Account:
-                            </span>
-                            <button
-                              onClick={() => navigate("/accounts")}
-                              className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                            >
-                              {linkedAccount.bank_name} -{" "}
-                              {linkedAccount.account_type}
-                              <ExternalLink className="h-3 w-3" />
-                            </button>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
-
-                  <div className="mb-4">
-                    <div className="flex justify-between mb-1">
-                      <span className="text-xs text-foreground-muted">
-                        Progress
-                      </span>
-                      <span className="text-xs font-semibold">
-                        {progress.toFixed(1)}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={Math.min(progress, 100)}
-                      variant={
-                        progress >= 75
-                          ? "success"
-                          : progress >= 50
-                            ? "info"
-                            : "warning"
-                      }
-                      className="h-2"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    {debt.interest_rate > 0 && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Interest Rate
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {debt.interest_rate}%
-                        </p>
-                      </div>
-                    )}
-                    {debt.minimum_payment > 0 && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Min. Payment
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {formatCurrency(debt.minimum_payment, debt.currency)}
-                        </p>
-                      </div>
-                    )}
-                    {debt.due_date && (
-                      <div>
-                        <span className="text-xs text-foreground-muted">
-                          Due Date
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {format(parseISO(debt.due_date), "MMM dd, yyyy")}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Payoff Timeline */}
-                  {(() => {
-                    const timeline = calculatePayoffTimeline(debt);
-                    if (timeline.months && timeline.payoffDate) {
-                      const years = Math.floor(timeline.months / 12);
-                      const remainingMonths = timeline.months % 12;
-                      const timeDisplay =
-                        years > 0
-                          ? `${years}y ${remainingMonths}m`
-                          : `${remainingMonths} months`;
-
-                      return (
-                        <div className="mb-4 p-3 rounded-lg bg-surface border-l-4 border-info">
-                          <div className="grid grid-cols-2 gap-4">
-                            <div>
-                              <span className="text-xs text-foreground-muted">
-                                Payments Left
-                              </span>
-                              <p className="text-lg font-bold text-info">
-                                {timeline.months}{" "}
-                                {timeline.months === 1 ? "payment" : "payments"}
-                              </p>
-                              <p className="text-xs text-foreground-muted mt-0.5">
-                                ({timeDisplay})
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-xs text-foreground-muted">
-                                Final Payment
-                              </span>
-                              <p className="text-lg font-bold text-success">
-                                {format(timeline.payoffDate, "MMM dd, yyyy")}
-                              </p>
-                              <p className="text-xs text-foreground-muted mt-0.5">
-                                {format(timeline.payoffDate, "EEEE")}
-                              </p>
-                            </div>
-                            {timeline.totalInterest > 0 && (
-                              <div className="col-span-2 pt-2 border-t border-border">
-                                <span className="text-xs text-foreground-muted">
-                                  Total Interest to Pay:
-                                </span>
-                                <span className="text-xs font-semibold text-warning ml-2">
-                                  {formatCurrency(
-                                    timeline.totalInterest,
-                                    debt.currency,
-                                  )}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setSelectedDebt(debt);
-                        setScheduleDialog(true);
-                      }}
-                    >
-                      <Calendar className="h-4 w-4 mr-2" />
-                      View Schedule
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setSelectedDebt(debt);
-                        resetPaymentForm(defaultPaymentValues);
-                        setPaymentDialog(true);
-                      }}
-                      disabled={debt.status === "paid_off"}
-                    >
-                      <Wallet className="h-4 w-4 mr-2" />
-                      Add Payment
-                    </Button>
-                  </div>
-
-                  {/* Payment History Accordion */}
-                  <Accordion className="mt-4">
-                    <AccordionItem className="border-0 bg-transparent">
-                      <AccordionTrigger className="px-0 py-2 hover:bg-transparent">
-                        <span className="text-sm text-foreground-muted">
-                          Payment History
-                        </span>
-                      </AccordionTrigger>
-                      <AccordionContent className="px-0">
-                        <DebtPayments
-                          debtId={debt.id}
-                          currency={debt.currency}
-                        />
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
-                </Card>
-              );
-            })}
-          </div>
-        </>
-      ) : (
-        !showInactive && (
-          <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-            <div className="flex flex-col items-center justify-center min-h-[300px]">
-              <CreditCard className="h-20 w-20 text-foreground-muted mb-4 opacity-50" />
-              <h2 className="text-xl font-semibold text-foreground-muted mb-2">
-                No Active Debts
-              </h2>
-              <p className="text-sm text-foreground-muted mb-6">
-                Add your first debt to start tracking payments
-              </p>
-              <Button
-                onClick={() => {
-                  setEditingDebt(null);
-                  resetDebtForm();
-                  setDebtDialog(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Add Debt
-              </Button>
-            </div>
-          </Card>
-        )
-      )}
+      <ActiveDebts
+        resetDebtForm={resetDebtForm}
+        resetPaymentForm={resetPaymentForm}
+        accountsData={accountsData}
+        activeDebts={activeDebts}
+        calculatePayoffTimeline={calculatePayoffTimeline}
+        defaultPaymentValues={defaultPaymentValues}
+        formatCurrency={formatCurrency}
+        getStatusBadgeVariant={getStatusBadgeVariant}
+        handleEdit={handleEdit}
+        navigate={navigate}
+        setDebtDialog={setDebtDialog}
+        setDeleteConfirm={setDeleteConfirm}
+        setEditingDebt={setEditingDebt}
+        setPaymentDialog={setPaymentDialog}
+        setScheduleDialog={setScheduleDialog}
+        setSelectedDebt={setSelectedDebt}
+        showInactive={showInactive}
+      />
 
       {/* Inactive/Closed Debts List */}
-      {showInactive && inactiveDebts && inactiveDebts.length > 0 && (
-        <>
-          <h2 className="text-lg font-semibold text-foreground mt-8">
-            Closed/Paid Off Debts
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {inactiveDebts.map((debt: any) => {
-              const progress =
-                debt.original_amount > 0
-                  ? ((debt.original_amount - debt.current_balance) /
-                      debt.original_amount) *
-                    100
-                  : 0;
-
-              return (
-                <Card
-                  key={debt.id}
-                  className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm opacity-70"
-                >
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1">
-                      <h3 className="text-lg font-semibold text-foreground">
-                        {debt.creditor}
-                      </h3>
-                      {debt.notes && (
-                        <p className="text-sm text-foreground-muted mt-1">
-                          {debt.notes}
-                        </p>
-                      )}
-                    </div>
-                    <Badge
-                      variant={
-                        debt.current_balance <= 0 ? "success" : "outline"
-                      }
-                      size="sm"
-                    >
-                      {debt.current_balance <= 0 ? "PAID OFF" : "INACTIVE"}
-                    </Badge>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <span className="text-xs text-foreground-muted">
-                        Final Balance
-                      </span>
-                      <p className="text-lg font-bold text-foreground">
-                        {formatCurrency(debt.current_balance, debt.currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-foreground-muted">
-                        Original Amount
-                      </span>
-                      <p className="text-lg font-bold text-foreground">
-                        {formatCurrency(debt.original_amount, debt.currency)}
-                      </p>
-                    </div>
-                  </div>
-                  {/* Money received from it ("Loan received" lines) */}
-                  <p className="text-xs text-foreground-muted mb-4">
-                    Received: {formatCurrency(debt.received || 0, debt.currency)} of{" "}
-                    {formatCurrency(debt.original_amount, debt.currency)}
-                    {!(debt.received > 0) &&
-                      " — record it with Add transaction › Loan received"}
-                  </p>
-
-                  <div className="mb-4">
-                    <div className="flex justify-between mb-1">
-                      <span className="text-xs text-foreground-muted">
-                        Progress
-                      </span>
-                      <span className="text-xs font-semibold">
-                        {progress.toFixed(1)}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={Math.min(progress, 100)}
-                      variant="success"
-                      className="h-2"
-                    />
-                  </div>
-
-                  {/* Payment History Accordion */}
-                  <Accordion className="mt-4">
-                    <AccordionItem className="border-0 bg-transparent">
-                      <AccordionTrigger className="px-0 py-2 hover:bg-transparent">
-                        <span className="text-sm text-foreground-muted">
-                          Payment History
-                        </span>
-                      </AccordionTrigger>
-                      <AccordionContent className="px-0">
-                        <DebtPayments
-                          debtId={debt.id}
-                          currency={debt.currency}
-                        />
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
-                </Card>
-              );
-            })}
-          </div>
-        </>
-      )}
+      <ClosedDebts
+        formatCurrency={formatCurrency}
+        inactiveDebts={inactiveDebts}
+        showInactive={showInactive}
+      />
 
       {/* Add/Edit Debt Dialog */}
-      <Dialog open={debtDialog} onOpenChange={setDebtDialog}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle>{editingDebt ? "Edit Debt" : "Add Debt"}</DialogTitle>
-            <DialogDescription>
-              {editingDebt
-                ? "Update debt details below."
-                : "Enter the details for your new debt."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleDebtSubmit(onSubmitDebt)}>
-            <div className="space-y-4 py-4">
-              <FormField
-                label="Debt Name"
-                error={debtErrors.creditor?.message}
-                required
-              >
-                <Input
-                  {...debtRegister("creditor")}
-                  placeholder="e.g., Credit Card, Car Loan, Mortgage"
-                />
-              </FormField>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField
-                  label="Original Amount"
-                  error={debtErrors.original_amount?.message}
-                  required={!editingDebt}
-                >
-                  <Input
-                    {...debtRegister("original_amount")}
-                    type="number"
-                    step="0.01"
-                    disabled={!!editingDebt}
-                  />
-                  {editingDebt && (
-                    <p className="text-xs text-foreground-muted mt-1">
-                      Original amount cannot be modified
-                    </p>
-                  )}
-                </FormField>
-                <FormField
-                  label="Current Balance (Optional)"
-                  error={debtErrors.current_balance?.message}
-                >
-                  <Input
-                    {...debtRegister("current_balance")}
-                    type="number"
-                    step="0.01"
-                  />
-                  <p className="text-xs text-foreground-muted mt-1">
-                    Leave empty to default to original amount.
-                  </p>
-                </FormField>
-              </div>
-
-              <FormField
-                label="Currency"
-                error={debtErrors.currency?.message}
-                required
-              >
-                <Controller
-                  name="currency"
-                  control={debtControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select currency" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {currenciesData?.map((currency: any) => (
-                          <SelectItem key={currency.code} value={currency.code}>
-                            {currency.code} - {currency.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-
-              <FormField
-                label="Link to Account (Optional)"
-                error={debtErrors.account_id?.message}
-              >
-                <Controller
-                  name="account_id"
-                  control={debtControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select an account" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="">None</SelectItem>
-                        <AccountOptions accounts={accountsData} />
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                <p className="text-xs text-foreground-muted mt-1">
-                  Link this debt to an account for tracking purposes.
-                </p>
-              </FormField>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField
-                  label="Interest Rate (%)"
-                  error={debtErrors.interest_rate?.message}
-                >
-                  <Input
-                    {...debtRegister("interest_rate")}
-                    type="number"
-                    step="0.01"
-                  />
-                </FormField>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField
-                  label="Monthly Payment"
-                  error={debtErrors.minimum_payment?.message}
-                >
-                  <Input
-                    {...debtRegister("minimum_payment")}
-                    type="number"
-                    step="0.01"
-                  />
-                </FormField>
-                <FormField
-                  label="Payment Due Day of Month"
-                  error={debtErrors.payment_day?.message}
-                >
-                  <Input
-                    {...debtRegister("payment_day")}
-                    type="number"
-                    min={1}
-                    max={28}
-                  />
-                  <p className="text-xs text-foreground-muted mt-1">
-                    Day of month (1-28)
-                  </p>
-                </FormField>
-              </div>
-
-              <FormField
-                label="Start Date"
-                error={debtErrors.due_date?.message}
-                required
-              >
-                <Input {...debtRegister("due_date")} type="date" />
-                <p className="text-xs text-foreground-muted mt-1">
-                  Date when debt starts or first payment is due
-                </p>
-              </FormField>
-
-              <FormField
-                label="Notes (Optional)"
-                error={debtErrors.notes?.message}
-              >
-                <Textarea {...debtRegister("notes")} rows={2} />
-              </FormField>
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => setDebtDialog(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={createMutation.isPending || updateMutation.isPending}
-                disabled={!isDebtValid}
-              >
-                {editingDebt ? "Update" : "Add"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DebtDialog
+        accountsData={accountsData}
+        createMutation={createMutation}
+        currenciesData={currenciesData}
+        debtControl={debtControl}
+        debtDialog={debtDialog}
+        debtErrors={debtErrors}
+        debtRegister={debtRegister}
+        editingDebt={editingDebt}
+        handleDebtSubmit={handleDebtSubmit}
+        isDebtValid={isDebtValid}
+        onSubmitDebt={onSubmitDebt}
+        setDebtDialog={setDebtDialog}
+        updateMutation={updateMutation}
+      />
 
       {/* Add Payment Dialog */}
-      <Dialog open={paymentDialog} onOpenChange={setPaymentDialog}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Add Payment to {selectedDebt?.creditor}</DialogTitle>
-            <DialogDescription>
-              Record a payment toward this debt to update the balance.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handlePaymentSubmit(onSubmitPayment)}>
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FormField
-                  label="Payment Amount"
-                  error={paymentErrors.amount?.message}
-                  required
-                >
-                  <Input
-                    {...paymentRegister("amount")}
-                    type="number"
-                    step="0.01"
-                  />
-                </FormField>
-                <FormField
-                  label="Payment Date"
-                  error={paymentErrors.payment_date?.message}
-                  required
-                >
-                  <Input {...paymentRegister("payment_date")} type="date" />
-                </FormField>
-              </div>
-
-              <FormField
-                label="Payment Type"
-                error={paymentErrors.payment_type?.message}
-              >
-                <Controller
-                  name="payment_type"
-                  control={paymentControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="monthly">Monthly Payment</SelectItem>
-                        <SelectItem value="extra">Extra Payment</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                <p className="text-xs text-foreground-muted mt-1">
-                  {watchPaymentType === "monthly"
-                    ? "Regular monthly payment (includes interest + principal)"
-                    : "Extra payment (goes entirely to principal, reduces interest)"}
-                </p>
-              </FormField>
-
-              <FormField
-                label="Notes (Optional)"
-                error={paymentErrors.notes?.message}
-              >
-                <Input {...paymentRegister("notes")} />
-              </FormField>
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => setPaymentDialog(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={addPaymentMutation.isPending}
-                disabled={!isPaymentValid}
-              >
-                Add Payment
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <PaymentDialog
+        addPaymentMutation={addPaymentMutation}
+        handlePaymentSubmit={handlePaymentSubmit}
+        isPaymentValid={isPaymentValid}
+        onSubmitPayment={onSubmitPayment}
+        paymentControl={paymentControl}
+        paymentDialog={paymentDialog}
+        paymentErrors={paymentErrors}
+        paymentRegister={paymentRegister}
+        selectedDebt={selectedDebt}
+        setPaymentDialog={setPaymentDialog}
+        watchPaymentType={watchPaymentType}
+      />
 
       {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={!!deleteConfirm}
-        onOpenChange={() => setDeleteConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this debt and all associated payment history.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4">
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-warning/10 text-warning border border-warning/20">
-              <AlertTriangle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              <p className="text-sm">
-                Are you sure you want to delete the debt "
-                {deleteConfirm?.creditor}"? This will also delete all payment
-                history for this debt.
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteMutation.mutate(deleteConfirm.id)}
-              loading={deleteMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteDebtDialog
+        deleteConfirm={deleteConfirm}
+        deleteMutation={deleteMutation}
+        setDeleteConfirm={setDeleteConfirm}
+      />
 
       {/* Amortization Schedule Dialog */}
-      <Dialog open={scheduleDialog} onOpenChange={setScheduleDialog}>
-        <DialogContent size="xl">
-          <DialogHeader>
-            <DialogTitle>
-              Amortization Schedule - {selectedDebt?.creditor}
-            </DialogTitle>
-            <DialogDescription>
-              Month-by-month breakdown of payments, interest, and principal.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4">
-            <AmortizationSchedule
-              debtId={selectedDebt?.id}
-              currency={selectedDebt?.currency}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button onClick={() => setScheduleDialog(false)}>Close</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-// Debt Payments Component
-function AmortizationSchedule({
-  debtId,
-  currency = "EUR",
-}: {
-  debtId: number | undefined;
-  currency?: string;
-}) {
-  const {
-    data: scheduleData,
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: ["debt-schedule", debtId],
-    queryFn: async () => {
-      if (!debtId) return null;
-      const response = await debtsAPI.getSchedule(debtId);
-      return response.data.schedule;
-    },
-    enabled: !!debtId,
-  });
-
-  const formatCurrency = (amount: number) => {
-    return formatCurrencyUtil(amount, currency);
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center p-8">
-        <Spinner />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-4 rounded-lg bg-error/10 text-error border border-error/20">
-        <p className="text-sm">
-          Failed to load amortization schedule. Please try again.
-        </p>
-      </div>
-    );
-  }
-
-  if (!scheduleData || scheduleData.length === 0) {
-    return (
-      <p className="text-sm text-foreground-muted text-center py-8">
-        No payment schedule available
-      </p>
-    );
-  }
-
-  // Calculate totals
-  const totalPayment = scheduleData.reduce(
-    (sum: number, item: any) => sum + item.payment,
-    0,
-  );
-  const totalPrincipal = scheduleData.reduce(
-    (sum: number, item: any) => sum + item.principal,
-    0,
-  );
-  const totalInterest = scheduleData.reduce(
-    (sum: number, item: any) => sum + item.interest,
-    0,
-  );
-
-  return (
-    <div className="space-y-4">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Payments</span>
-          <p className="text-lg font-bold text-foreground mt-1">
-            {formatCurrency(totalPayment)}
-          </p>
-        </Card>
-        <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Principal</span>
-          <p className="text-lg font-bold text-success mt-1">
-            {formatCurrency(totalPrincipal)}
-          </p>
-        </Card>
-        <Card className="p-4 rounded-lg border border-border bg-card/50">
-          <span className="text-xs text-foreground-muted">Total Interest</span>
-          <p className="text-lg font-bold text-warning mt-1">
-            {formatCurrency(totalInterest)}
-          </p>
-        </Card>
-      </div>
-
-      {/* Schedule Table */}
-      <div className="rounded-lg border border-border overflow-hidden max-h-[500px] overflow-y-auto">
-        <Table>
-          <TableHeader className="sticky top-0 bg-surface z-10">
-            <TableRow>
-              <TableHead className="text-center">#</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead className="text-right">Payment</TableHead>
-              <TableHead className="text-right">Principal</TableHead>
-              <TableHead className="text-right">Interest</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {scheduleData.map((item: any) => (
-              <TableRow key={item.payment_number}>
-                <TableCell className="text-center text-sm text-foreground-muted">
-                  {item.payment_number}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {formatDate(item.date)}
-                </TableCell>
-                <TableCell className="text-right font-semibold">
-                  {formatCurrency(item.payment)}
-                </TableCell>
-                <TableCell className="text-right text-success">
-                  {formatCurrency(item.principal)}
-                </TableCell>
-                <TableCell className="text-right text-warning">
-                  {formatCurrency(item.interest)}
-                </TableCell>
-                <TableCell className="text-right font-semibold">
-                  {formatCurrency(item.balance)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <ScheduleDialog
+        scheduleDialog={scheduleDialog}
+        selectedDebt={selectedDebt}
+        setScheduleDialog={setScheduleDialog}
+      />
     </div>
   );
 }

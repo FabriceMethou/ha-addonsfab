@@ -5,37 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Card,
   Button,
-  Input,
-  Badge,
-  Spinner,
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  Switch,
-  Label,
 } from "../components/shadcn";
 import {
-  Save,
-  Plus,
-  Pencil,
-  Trash2,
-  Euro,
-  Brain,
-  CheckCircle,
-  AlertTriangle,
   LogOut,
-  Bug,
-  Terminal,
-  RefreshCw,
 } from "lucide-react";
 import {
   currenciesAPI,
@@ -43,12 +15,20 @@ import {
   settingsAPI,
 } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
-import PhoneAppCard from "../components/PhoneAppCard";
 import AppearanceSettings from "../components/AppearanceSettings";
-import { reciprocalRate } from "../lib/money";
+import { rateText } from "../components/settings/shared";
 
 /** A rate to EUR as the edit form shows it: six significant digits. */
-const rateText = (rate: number) => String(Number(rate.toPrecision(6)));
+
+import AccountInfoCard from "../components/settings/AccountInfoCard";
+import DisplayCurrencyCard from "../components/settings/DisplayCurrencyCard";
+import CurrenciesCard from "../components/settings/CurrenciesCard";
+import CategorySuggestionsCard from "../components/settings/CategorySuggestionsCard";
+import AppInfoCard from "../components/settings/AppInfoCard";
+import PriceRefreshCard from "../components/settings/PriceRefreshCard";
+import DebugCard from "../components/settings/DebugCard";
+import CurrencyDialog from "../components/settings/CurrencyDialog";
+import DeleteCurrencyDialog from "../components/settings/DeleteCurrencyDialog";
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
@@ -329,88 +309,17 @@ export default function SettingsPage() {
       {/* Appearance: Classic or New look, chosen by each person */}
       <AppearanceSettings />
 
-      {/* Account Information */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <h2 className="text-lg font-semibold text-foreground mb-4">
-          Account Information
-        </h2>
-        <div className="border-t border-border pt-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <p className="text-sm text-foreground-muted">Username</p>
-              <p className="font-semibold text-foreground">{user?.username}</p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Role</p>
-              <p className="font-semibold text-foreground">
-                {user?.is_admin ? "Administrator" : "User"}
-              </p>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <AccountInfoCard
+        user={user}
+      />
 
-      <PhoneAppCard />
-
-      {/* Display Currency Preference */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Euro className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Display Currency
-          </h2>
-        </div>
-        <div className="border-t border-border pt-4">
-          <p className="text-sm text-foreground-muted mb-4">
-            Select the currency to use for displaying all amounts in the
-            dashboard and reports. All amounts will be automatically converted
-            from their original currency to your selected display currency.
-          </p>
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <label
-                htmlFor="display-currency"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Display Currency
-              </label>
-              <select
-                id="display-currency"
-                value={displayCurrency}
-                onChange={(e) => setDisplayCurrency(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                {currenciesData
-                  .filter((c: any) => c.is_active)
-                  .map((currency: any) => (
-                    <option
-                      key={currency.code}
-                      value={currency.code}
-                      className="bg-surface text-foreground"
-                    >
-                      {currency.code} - {currency.name}{" "}
-                      {currency.symbol ? `(${currency.symbol})` : ""}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div className="pt-7">
-              <Button
-                onClick={() =>
-                  updateDisplayCurrencyMutation.mutate(displayCurrency)
-                }
-                disabled={
-                  updateDisplayCurrencyMutation.isPending ||
-                  displayCurrency === (settings as any)?.display_currency
-                }
-              >
-                <Save className="w-4 h-4 mr-2" />
-                {updateDisplayCurrencyMutation.isPending ? "Saving..." : "Save"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <DisplayCurrencyCard
+        currenciesData={currenciesData}
+        displayCurrency={displayCurrency}
+        setDisplayCurrency={setDisplayCurrency}
+        settings={settings}
+        updateDisplayCurrencyMutation={updateDisplayCurrencyMutation}
+      />
 
       {/* Password and backups have their own pages */}
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
@@ -422,458 +331,39 @@ export default function SettingsPage() {
         </p>
       </Card>
 
-      {/* Currency Management */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Euro className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">
-              Currency Management
-            </h2>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => {
-              setEditingCurrency(null);
-              resetCurrencyForm();
-              setCurrencyDialog(true);
-            }}
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Add Currency
-          </Button>
-        </div>
-        <div className="border-t border-border pt-4">
-          <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
-            <div className="min-w-0">
-              <Label className="text-base font-medium text-foreground">
-                Update the rates every day
-              </Label>
-              <p className="text-sm text-foreground-muted">
-                Rates from the European Central Bank, which publishes them on
-                working days. Each transaction is converted at the rate of its
-                own date; balances at the latest rate. This sends only currency
-                codes and dates to api.frankfurter.dev.
-                {rateStatus?.rates_date && ` Latest rates: ${rateStatus.rates_date}.`}
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              {user?.is_admin && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={refreshRatesMutation.isPending}
-                  onClick={() => refreshRatesMutation.mutate()}
-                >
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Refresh now
-                </Button>
-              )}
-              <Switch
-                checked={autoRates}
-                onChange={(checked) => autoRatesMutation.mutate(checked)}
-              />
-            </div>
-          </div>
+      <CurrenciesCard
+        autoRates={autoRates}
+        autoRatesMutation={autoRatesMutation}
+        currenciesData={currenciesData}
+        currenciesLoading={currenciesLoading}
+        handleEditCurrency={handleEditCurrency}
+        rateStatus={rateStatus}
+        refreshRatesMutation={refreshRatesMutation}
+        resetCurrencyForm={resetCurrencyForm}
+        setCurrencyDialog={setCurrencyDialog}
+        setDeleteCurrencyConfirm={setDeleteCurrencyConfirm}
+        setEditingCurrency={setEditingCurrency}
+        user={user}
+      />
 
-          {currenciesLoading ? (
-            <div className="flex justify-center p-6">
-              <Spinner />
-            </div>
-          ) : (
-            <Card className="overflow-hidden border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Symbol</TableHead>
-                    <TableHead className="text-right">Exchange Rate</TableHead>
-                    <TableHead className="text-center">Source</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {Array.isArray(currenciesData) &&
-                    currenciesData.map((currency: any) => (
-                      <TableRow key={currency.code}>
-                        <TableCell className="font-semibold">
-                          {currency.code}
-                        </TableCell>
-                        <TableCell>{currency.name}</TableCell>
-                        <TableCell>{currency.symbol || "-"}</TableCell>
-                        <TableCell className="text-right">
-                          1 € ={" "}
-                          {currency.exchange_rate_to_eur === 1
-                            ? "1.00"
-                            : reciprocalRate(
-                                currency.exchange_rate_to_eur,
-                              )}{" "}
-                          {currency.code}
-                        </TableCell>
-                        <TableCell className="text-center text-sm text-foreground-muted">
-                          {currency.rate_source === "ecb"
-                            ? "ECB"
-                            : currency.rate_source === "base"
-                              ? "Base"
-                              : "Manual"}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Badge
-                            variant={currency.is_active ? "success" : "outline"}
-                            size="sm"
-                          >
-                            {currency.is_active ? "Active" : "Inactive"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => handleEditCurrency(currency)}
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setDeleteCurrencyConfirm(currency)}
-                              disabled={currency.code === "EUR"}
-                              className="text-error hover:text-error hover:bg-error/10"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                </TableBody>
-              </Table>
-            </Card>
-          )}
+      <CategorySuggestionsCard
+        categorizerStatus={categorizerStatus}
+        trainCategorizerMutation={trainCategorizerMutation}
+      />
 
-          <div className="mt-4 p-4 rounded-lg bg-primary/10 border border-primary/20">
-            <p className="text-sm text-foreground">
-              <strong>Note:</strong> Exchange rates represent how many units of
-              EUR equal 1 unit of the currency. For example, if 1 € = 7.5 DKK,
-              the exchange rate is 0.134 (1/7.5). A currency the ECB does not
-              publish keeps the rate you type here.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <AppInfoCard
+      />
 
-      {/* ML Model Training */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Brain className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Auto-Categorization ML Model
-          </h2>
-        </div>
-        <div className="border-t border-border pt-4">
-          {categorizerStatus && (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-                <div>
-                  <p className="text-sm text-foreground-muted">Model Status:</p>
-                  <div className="flex items-center gap-1">
-                    {categorizerStatus.is_trained ? (
-                      <>
-                        <CheckCircle className="w-4 h-4 text-success" />
-                        <span className="font-semibold text-success">
-                          Trained
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-4 h-4 text-warning" />
-                        <span className="font-semibold text-warning">
-                          Not Trained
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
+      <PriceRefreshCard
+        settings={settings}
+        updateDebugSettingMutation={updateDebugSettingMutation}
+      />
 
-                {categorizerStatus.last_trained && (
-                  <div>
-                    <p className="text-sm text-foreground-muted">
-                      Last Trained:
-                    </p>
-                    <p className="font-semibold text-foreground">
-                      {new Date(
-                        categorizerStatus.last_trained,
-                      ).toLocaleString()}
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <p className="text-sm text-foreground-muted">
-                    Total Transactions:
-                  </p>
-                  <p className="font-semibold text-foreground">
-                    {categorizerStatus.total_transactions}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-sm text-foreground-muted">Categorized:</p>
-                  <p className="font-semibold text-foreground">
-                    {categorizerStatus.categorized_transactions}
-                  </p>
-                </div>
-              </div>
-
-              {/* Staleness warning */}
-              {categorizerStatus.is_trained &&
-                (categorizerStatus.new_since_training ?? 0) > 50 && (
-                  <div className="p-4 rounded-lg mb-4 bg-warning/10 border border-warning/30 flex items-start gap-2">
-                    <span className="text-warning mt-0.5">⚠</span>
-                    <p className="text-sm text-foreground">
-                      <span className="font-semibold text-warning">
-                        Model may be stale.
-                      </span>{" "}
-                      {categorizerStatus.new_since_training} new categorized
-                      transactions have been added since the last training.
-                      Retrain to improve suggestion accuracy.
-                    </p>
-                  </div>
-                )}
-
-              <div
-                className={`p-4 rounded-lg mb-4 ${
-                  categorizerStatus.ready_to_train
-                    ? "bg-primary/10 border border-primary/20"
-                    : "bg-warning/10 border border-warning/20"
-                }`}
-              >
-                <p className="text-sm text-foreground">
-                  {categorizerStatus.ready_to_train
-                    ? "You have enough categorized transactions to train the model. Training will use your existing transaction categorizations to learn and suggest categories for new transactions."
-                    : `You need at least 10 categorized transactions to train the model (currently ${categorizerStatus.categorized_transactions}). Add more transactions with categories first.`}
-                </p>
-              </div>
-
-              <Button
-                onClick={() => trainCategorizerMutation.mutate()}
-                disabled={
-                  !categorizerStatus.ready_to_train ||
-                  trainCategorizerMutation.isPending
-                }
-                className="w-full"
-              >
-                <Brain className="w-4 h-4 mr-2" />
-                {trainCategorizerMutation.isPending
-                  ? "Training Model..."
-                  : categorizerStatus.is_trained
-                    ? "Retrain Model"
-                    : "Train Model"}
-              </Button>
-            </>
-          )}
-        </div>
-      </Card>
-
-      {/* Application Information */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <h2 className="text-lg font-semibold text-foreground mb-4">
-          Application Information
-        </h2>
-        <div className="border-t border-border pt-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div>
-              <p className="text-sm text-foreground-muted">Version</p>
-              <p className="font-semibold text-foreground">
-                2.0.0 (React + FastAPI)
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Database</p>
-              <p className="font-semibold text-foreground">SQLite</p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Frontend</p>
-              <p className="font-semibold text-foreground">
-                React 18 + Shadcn + TypeScript
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-foreground-muted">Backend</p>
-              <p className="font-semibold text-foreground">FastAPI + Python</p>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* Daily price refresh */}
-      <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <Label className="text-base font-medium text-foreground">
-              Refresh investment prices every day
-            </Label>
-            <p className="text-sm text-foreground-muted">
-              Fetches a price once a day and keeps it in the price history behind
-              past values. This sends the symbols of your holdings to Yahoo
-              Finance. Turned off, prices only change when you update them.
-              {(settings as any)?.last_price_refresh &&
-                ` Last refresh: ${(settings as any).last_price_refresh}.`}
-            </p>
-          </div>
-          <Switch
-            checked={!!(settings as any)?.auto_refresh_prices}
-            onChange={(checked) =>
-              updateDebugSettingMutation.mutate({
-                key: "auto_refresh_prices",
-                value: checked,
-              })
-            }
-          />
-        </div>
-      </Card>
-
-      {/* Debug Settings: for development, administrators only */}
-      {user?.is_admin && (
-      <Card className="p-6 rounded-xl border border-warning/50 bg-card/50 backdrop-blur-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Bug className="w-5 h-5 text-warning" />
-          <h2 className="text-lg font-semibold text-foreground">
-            Debug Settings
-          </h2>
-          <Badge
-            variant="outline"
-            className="ml-auto border-warning text-warning"
-          >
-            Development
-          </Badge>
-        </div>
-        <div className="border-t border-border pt-4 space-y-4">
-          <div className="p-4 rounded-lg bg-warning/10 border border-warning/20">
-            <p className="text-sm text-foreground-muted">
-              Debug settings are intended for development and troubleshooting.
-              Enable the master debug mode to access individual debug options.
-            </p>
-          </div>
-
-          {/* Master Debug Toggle */}
-          <div className="flex items-center justify-between py-3 px-4 rounded-lg bg-card hover:bg-muted/50 transition-colors">
-            <div className="flex items-center gap-3">
-              <Terminal className="w-5 h-5 text-warning" />
-              <div>
-                <Label className="text-base font-medium text-foreground">
-                  Enable Debug Mode
-                </Label>
-                <p className="text-sm text-foreground-muted">
-                  Master toggle for all debug features
-                </p>
-              </div>
-            </div>
-            <Switch
-              checked={!!settings?.debug_mode}
-              onChange={(checked) => {
-                updateDebugSettingMutation.mutate({
-                  key: "debug_mode",
-                  value: checked,
-                });
-              }}
-            />
-          </div>
-
-          {/* Debug Options - Only visible when debug mode is enabled */}
-          {settings?.debug_mode && (
-            <div className="ml-4 pl-4 border-l-2 border-warning/30 space-y-3">
-              {/* Auto-recalculate balances */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Auto-Recalculate Balances
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Automatically recalculate account balances on page load
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_auto_recalculate}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_auto_recalculate",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Show debug logs */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Show Debug Logs
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Display debug information in browser console
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_show_logs}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_show_logs",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Log API calls */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Log API Calls
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Log all API requests and responses to console
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_log_api_calls}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_log_api_calls",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-
-              {/* Log transaction operations */}
-              <div className="flex items-center justify-between py-2">
-                <div>
-                  <Label className="text-sm font-medium text-foreground">
-                    Log Transaction Operations
-                  </Label>
-                  <p className="text-xs text-foreground-muted">
-                    Log transaction create/update/delete operations
-                  </p>
-                </div>
-                <Switch
-                  checked={!!settings?.debug_log_transactions}
-                  onChange={(checked) => {
-                    updateDebugSettingMutation.mutate({
-                      key: "debug_log_transactions",
-                      value: checked,
-                    });
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </Card>
-      )}
+      <DebugCard
+        settings={settings}
+        updateDebugSettingMutation={updateDebugSettingMutation}
+        user={user}
+      />
 
       {/* Session Management */}
       <div className="flex justify-center">
@@ -888,202 +378,25 @@ export default function SettingsPage() {
         </Button>
       </div>
 
-      {/* Add/Edit Currency Dialog */}
-      <Dialog
-        open={currencyDialog}
-        onOpenChange={() => {
-          setCurrencyDialog(false);
-          setEditingCurrency(null);
-          resetCurrencyForm();
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {editingCurrency ? "Edit Currency" : "Add Currency"}
-            </DialogTitle>
-            <DialogDescription>
-              {editingCurrency
-                ? "Update the currency details."
-                : "Add a new currency to your available options."}
-            </DialogDescription>
-          </DialogHeader>
+      <CurrencyDialog
+        autoRates={autoRates}
+        createCurrencyMutation={createCurrencyMutation}
+        currencyDialog={currencyDialog}
+        currencyForm={currencyForm}
+        editingCurrency={editingCurrency}
+        handleSubmitCurrency={handleSubmitCurrency}
+        resetCurrencyForm={resetCurrencyForm}
+        setCurrencyDialog={setCurrencyDialog}
+        setCurrencyForm={setCurrencyForm}
+        setEditingCurrency={setEditingCurrency}
+        updateCurrencyMutation={updateCurrencyMutation}
+      />
 
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="currency-code"
-                  className="text-sm font-medium text-foreground mb-2 block"
-                >
-                  Currency Code
-                </label>
-                <Input
-                  id="currency-code"
-                  value={currencyForm.code}
-                  onChange={(e) =>
-                    setCurrencyForm({
-                      ...currencyForm,
-                      code: e.target.value.toUpperCase(),
-                    })
-                  }
-                  placeholder="e.g., USD, GBP"
-                  disabled={!!editingCurrency}
-                  maxLength={3}
-                />
-                <p className="text-xs text-foreground-muted mt-1">
-                  3-letter ISO code
-                </p>
-              </div>
-              <div>
-                <label
-                  htmlFor="currency-symbol"
-                  className="text-sm font-medium text-foreground mb-2 block"
-                >
-                  Symbol
-                </label>
-                <Input
-                  id="currency-symbol"
-                  value={currencyForm.symbol}
-                  onChange={(e) =>
-                    setCurrencyForm({ ...currencyForm, symbol: e.target.value })
-                  }
-                  placeholder="e.g., $, £, kr"
-                />
-                <p className="text-xs text-foreground-muted mt-1">
-                  Currency symbol (optional)
-                </p>
-              </div>
-            </div>
-            <div>
-              <label
-                htmlFor="currency-name"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Currency Name
-              </label>
-              <Input
-                id="currency-name"
-                value={currencyForm.name}
-                onChange={(e) =>
-                  setCurrencyForm({ ...currencyForm, name: e.target.value })
-                }
-                placeholder="e.g., US Dollar, British Pound"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="currency-exchange-rate"
-                className="text-sm font-medium text-foreground mb-2 block"
-              >
-                Exchange Rate to EUR
-              </label>
-              <Input
-                id="currency-exchange-rate"
-                type="number"
-                value={currencyForm.exchange_rate_to_eur}
-                onChange={(e) =>
-                  setCurrencyForm({
-                    ...currencyForm,
-                    exchange_rate_to_eur: e.target.value,
-                  })
-                }
-                step="0.0001"
-                min="0"
-              />
-              <p className="text-xs text-foreground-muted mt-1">
-                How many EUR equals 1 unit of this currency (e.g., 0.134 means 1
-                DKK = 0.134 EUR)
-              </p>
-              {editingCurrency?.rate_source === "ecb" && autoRates && (
-                <p className="text-xs text-warning mt-1">
-                  This rate comes from the European Central Bank: the next daily
-                  update replaces what you type.
-                </p>
-              )}
-            </div>
-            <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-              <p className="text-xs text-foreground">
-                <strong>Example:</strong> If 1 € = 7.5 DKK, then 1 DKK = 0.134
-                EUR
-                <br />
-                So the exchange rate should be:{" "}
-                {currencyForm.exchange_rate_to_eur !== ""
-                  ? `1 € = ${reciprocalRate(parseFloat(currencyForm.exchange_rate_to_eur || "1"))} ${currencyForm.code || "XXX"}`
-                  : "Enter rate to see conversion"}
-              </p>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCurrencyDialog(false);
-                setEditingCurrency(null);
-                resetCurrencyForm();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSubmitCurrency}
-              disabled={
-                createCurrencyMutation.isPending ||
-                updateCurrencyMutation.isPending
-              }
-            >
-              {editingCurrency ? "Update" : "Add"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Currency Confirmation Dialog */}
-      <Dialog
-        open={!!deleteCurrencyConfirm}
-        onOpenChange={() => setDeleteCurrencyConfirm(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Currency</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this currency from your available options.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="p-4 rounded-lg bg-warning/10 border border-warning/20 mb-4">
-            <p className="text-foreground">
-              Are you sure you want to delete{" "}
-              <strong>{deleteCurrencyConfirm?.code}</strong> -{" "}
-              {deleteCurrencyConfirm?.name}?
-            </p>
-          </div>
-          <p className="text-sm text-foreground-muted">
-            This currency will be deactivated and no longer available for new
-            accounts. Existing accounts using this currency will not be
-            affected.
-          </p>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteCurrencyConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                deleteCurrencyMutation.mutate(deleteCurrencyConfirm.code)
-              }
-              disabled={deleteCurrencyMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DeleteCurrencyDialog
+        deleteCurrencyConfirm={deleteCurrencyConfirm}
+        deleteCurrencyMutation={deleteCurrencyMutation}
+        setDeleteCurrencyConfirm={setDeleteCurrencyConfirm}
+      />
     </div>
   );
 }
