@@ -382,10 +382,10 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `alerts.py` sends budget alerts by SMTP only (apprise was removed in
   2.29.2), and nothing schedules it: `POST /api/alerts/check` runs the checks.
 - `scripts/` — `check_integrity.py` (run on a copy before an upgrade:
-  `--db` on a backup copy), `recalculate_balances.py [--dry-run]`, and repairs
-  that report only unless `--apply` (`fix_dividend_totals.py`,
-  `fix_refund_owners.py`, `normalise_recipients.py`). Most others are one-off
-  migrations from early versions. `tools/` — old balance diagnostics.
+  `--db` on a backup copy) and `normalise_recipients.py` (reports unless
+  `--apply`). Repairs live in the Data check (`integrity.py`, Backup page);
+  the old one-off migrations and repairs were removed once a copy of the
+  live data showed nothing left for them (9 Dec. 2026, git history keeps them). `tools/` — old balance diagnostics.
 
 **Schema changes:** in `_init_database()`. Migrations are `PRAGMA table_info`
 guarded ALTERs, idempotent; bump `SCHEMA_VERSION` (stamped into

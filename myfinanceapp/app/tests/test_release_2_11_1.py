@@ -690,30 +690,6 @@ def test_integrity_command_warns_to_delete_left_over_gains_first(
     assert "before recalculating" in out
 
 
-def test_refund_repair_command_reports_until_told_to_apply(api, monkeypatch, capsys):
-    from scripts import fix_refund_owners
-
-    db = api.db
-    other = db.add_owner("Other")
-    cash = add_account(db)
-    expense = add_expense(db, cash, owner_id=other)
-    type_id, subtype_id = expense_type(db)
-    with db.db_connection(commit=True) as conn:
-        refund = conn.execute("""
-            INSERT INTO transactions (account_id, transaction_date, amount, currency, destinataire,
-                                      type_id, subtype_id, confirmed, refund_of_id)
-            VALUES (?, '2026-03-02', 10, 'EUR', 'Shop', ?, ?, 1, ?)
-        """, (cash, type_id, subtype_id, expense)).lastrowid
-
-    _, out = run_script(monkeypatch, capsys, fix_refund_owners, "--db", db.db_path)
-    assert "Report only" in out
-    assert "#" in out
-
-    _, out = run_script(monkeypatch, capsys, fix_refund_owners, "--db", db.db_path, "--apply")
-    assert "Repaired 1" in out
-    assert refund_owner(db, refund) == other
-
-
 # ── Found in review ──────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("balance,rate,amount", [(204.0, 3.5, 204.60), (108.0, 1.5, 108.13)])

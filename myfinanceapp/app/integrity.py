@@ -160,7 +160,7 @@ def upgrade_notes(conn):
     refunds = len(conn.execute(REFUNDS_MISSING_OWNER).fetchall())
     if refunds:
         notes.append(f"{refunds} refund(s) count for the wrong owner: "
-                     f"scripts/fix_refund_owners.py repairs them.")
+                     f"the Data check on the Backup page repairs them.")
     return notes
 
 

@@ -7,8 +7,8 @@ the investment account draws from. The two must agree in sign and magnitude, or
 deleting the investment reverses the cash the wrong way.
 
 CLAUDE.md records this exact failure ("using abs(cash_impact) when storing
-linked transactions causes balance reversals to go in the wrong direction") and
-scripts/fix_investment_transaction_signs.py exists to repair it after the fact.
+linked transactions causes balance reversals to go in the wrong direction"); a
+one-off script repaired the old rows (removed 9 Dec. 2026: nothing left to fix).
 These tests pin the property so it cannot come back silently.
 
 Run:

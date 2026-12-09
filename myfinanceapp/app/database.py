@@ -5814,8 +5814,8 @@ class FinanceDatabase:
 
         Each debt gets its own subtype under both, plus an "(extra)" sibling, so
         reports show per-loan figures instead of one shared 'Payment' bucket.
-        The legacy 'Debt' type is left alone; scripts/split_debt_payments.py
-        moves old rows across.
+        The legacy 'Debt' type is left alone; the Data check's "Old loan
+        payments counted as spending" moves old rows across.
         """
         type_name, category = (
             ('Debt Interest', 'expense') if part == 'interest'

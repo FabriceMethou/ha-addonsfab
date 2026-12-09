@@ -14,8 +14,7 @@ Run this against a live database before deploying the change:
     python3 scripts/check_integrity.py --fix           # delete orphaned rows
     python3 scripts/check_integrity.py --db /path.db   # explicit database
 
---fix deletes orphans; take a backup first. The Backups page or
-scripts/auto_backup.py both produce one.
+--fix deletes orphans; take a backup first (the Backup page makes one).
 
 It also reports loan payments and trades whose ledger rows no longer match them,
 and what the next upgrade changes in the data. Point --db at a copy of a backup
@@ -98,7 +97,7 @@ def report_stale_historical_flags(db_path, fix):
         return 1
 
     cleared = db.clear_stale_historical_flags()
-    print(f"\n  Cleared {cleared} flag(s). Run scripts/recalculate_balances.py next.")
+    print(f"\n  Cleared {cleared} flag(s). Then run \"Balances that disagree\" in the Data check (Backup page).")
     return 0
 
 
@@ -181,7 +180,8 @@ def report_balance_drift(db_path):
         print(f"  {d['name']:<{width}}  stored {d['stored_balance']:>12,.2f} "
               f"vs ledger {d['ledger_balance']:>12,.2f} "
               f"{d['currency']}  (off by {d['difference']:+,.2f})")
-    print("\nRun scripts/recalculate_balances.py to rebuild them from the ledger.")
+    print("\nThe Data check on the Backup page rebuilds them from the ledger "
+          "(\"Balances that disagree with their transactions\").")
     return 1
 
 
