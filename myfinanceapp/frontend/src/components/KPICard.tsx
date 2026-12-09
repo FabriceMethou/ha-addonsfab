@@ -75,7 +75,7 @@ export default function KPICard({
             </p>
           )}
           {subtitle && (
-            <p className="text-xs text-foreground-muted mt-1 truncate" title={subtitle}>
+            <p className="text-xs text-foreground-muted mt-1">
               {subtitle}
             </p>
           )}

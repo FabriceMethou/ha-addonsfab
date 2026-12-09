@@ -290,7 +290,7 @@ export default function ReviewReport({
           {money(totals.savings)}
         </strong>
         {totals.savings_rate != null && (
-          <>, {totals.savings_rate} % of what came in</>
+          <>, {totals.savings_rate}% of what came in</>
         )}
         {against.lines > 0 && Math.abs(savedMore) >= 1 && (
           <>
@@ -479,7 +479,7 @@ export default function ReviewReport({
           <p
             className={`text-2xl font-semibold tabular-nums mt-1 ${tone(totals.savings_rate)}`}
           >
-            {totals.savings_rate == null ? "—" : `${totals.savings_rate} %`}
+            {totals.savings_rate == null ? "—" : `${totals.savings_rate}%`}
           </p>
           <p className="text-xs text-foreground-muted mb-3">
             Saved, out of every 100 that came in
@@ -492,7 +492,7 @@ export default function ReviewReport({
                   ? "Not tracked"
                   : c.savings_rate == null
                     ? "—"
-                    : `${c.savings_rate} %`}
+                    : `${c.savings_rate}%`}
               </span>
             </p>
           ))}
@@ -784,16 +784,16 @@ export default function ReviewReport({
                   {b.by_month ? (
                     <BudgetSquares statuses={b.by_month} year={reviewedYear} />
                   ) : (
-                    <Progress
-                      value={b.spent}
-                      max={b.budget || 1}
-                      size="sm"
-                      variant={b.spent > b.budget ? "error" : "success"}
-                      className="mt-1 print-keep"
-                    />
+                    // As on the Budgets page: grey, red only once over.
+                    <div className="mt-1 h-1.5 rounded-full bg-border print-keep">
+                      <div
+                        className={`h-full rounded-full ${b.spent > b.budget ? "bg-error" : "bg-foreground-subtle/50"}`}
+                        style={{ width: `${Math.min(100, b.budget > 0 ? (b.spent / b.budget) * 100 : 0)}%` }}
+                      />
+                    </div>
                   )}
                   <p
-                    className={`text-xs mt-1 ${over ? "text-error" : "text-success"}`}
+                    className={`text-xs mt-1 ${over ? "text-error" : "text-foreground-muted"}`}
                   >
                     {b.period === "monthly" && budgets.kind === "year"
                       ? b.months === 0
@@ -803,8 +803,8 @@ export default function ReviewReport({
                             ? `, over in ${b.months_over.join(", ")}`
                             : "")
                       : b.kept
-                        ? `Kept: ${money(b.difference)} left`
-                        : `Over by ${money(-b.difference)}`}
+                        ? `${money(b.difference)} left`
+                        : `${money(-b.difference)} over`}
                   </p>
                 </div>
               );
@@ -854,9 +854,9 @@ export default function ReviewReport({
                 className={`text-lg font-semibold tabular-nums ${tone(data.investments.yearly_return_pct ?? data.investments.period_return_pct)}`}
               >
                 {data.investments.yearly_return_pct != null
-                  ? `${data.investments.yearly_return_pct > 0 ? "+" : ""}${data.investments.yearly_return_pct} % a year`
+                  ? `${data.investments.yearly_return_pct > 0 ? "+" : ""}${data.investments.yearly_return_pct}% a year`
                   : data.investments.period_return_pct != null
-                    ? `${data.investments.period_return_pct > 0 ? "+" : ""}${data.investments.period_return_pct} % in this period`
+                    ? `${data.investments.period_return_pct > 0 ? "+" : ""}${data.investments.period_return_pct}% in this period`
                     : "—"}
               </p>
             </div>

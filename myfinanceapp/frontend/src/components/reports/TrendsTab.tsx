@@ -1,13 +1,16 @@
-import CategorySunburst from "../CategorySunburst";
+import { axisProps, useChartColors } from "./ReviewCharts";
+import CategoryBreakdown from "../CategoryBreakdown";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Badge, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Autocomplete } from "../shadcn";
 import { Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
-import { MONTH_PRESETS, SUBCATEGORY_COLORS, CHANGE_LABELS, Sparkline } from "./shared";
+import { MONTH_PRESETS, useSeriesColors, CHANGE_LABELS, Sparkline , ChartTooltip } from "./shared";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function TrendsTab(props: any) {
   const { debtLabel, formatCurrency, navigateToTransactions, owners, selectedOwner, setSelectedOwner, setTrendCategory, spendingTrendsData, trendCategory, trendChartRows, trendInProgress, trendPeriod, trendSlices, trendsLoading } = props;
+  const series = useSeriesColors();
+  const colors = useChartColors();
   return (
     <>
       <div className="space-y-6 mt-4">
@@ -16,10 +19,10 @@ export default function TrendsTab(props: any) {
           <Select value={selectedOwner} onValueChange={setSelectedOwner}>
             <SelectTrigger className="w-full sm:w-[150px]">
               <Users className="w-4 h-4 mr-2" />
-              <SelectValue placeholder="All Owners" />
+              <SelectValue placeholder="All owners" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Owners</SelectItem>
+              <SelectItem value="">All owners</SelectItem>
               {owners?.map((owner: any) => (
                 <SelectItem key={owner.id} value={String(owner.id)}>
                   {owner.name}
@@ -34,7 +37,7 @@ export default function TrendsTab(props: any) {
             options={spendingTrendsData?.all_categories || []}
             value={trendCategory}
             onChange={(value) => setTrendCategory(value)}
-            placeholder="Filter by Category"
+            placeholder="Filter by category"
             className="w-full sm:w-[250px]"
           />
         </div>
@@ -50,7 +53,7 @@ export default function TrendsTab(props: any) {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card className="p-5 rounded-xl border border-border bg-card/50">
                   <p className="text-sm text-foreground-muted">Usual month</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">
+                  <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">
                     {formatCurrency(spendingTrendsData.analysis.summary.usual)}
                   </p>
                   <p className="text-xs text-foreground-muted mt-1">
@@ -64,7 +67,7 @@ export default function TrendsTab(props: any) {
                   <p className="text-sm text-foreground-muted">
                     {spendingTrendsData.analysis.summary.last_month}
                   </p>
-                  <p className="text-2xl font-bold text-foreground mt-1">
+                  <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">
                     {formatCurrency(spendingTrendsData.analysis.summary.last)}
                   </p>
                   <p
@@ -93,7 +96,7 @@ export default function TrendsTab(props: any) {
                       ? `${trendInProgress.month} so far`
                       : "Month in progress"}
                   </p>
-                  <p className="text-2xl font-bold text-foreground mt-1">
+                  <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">
                     {trendInProgress
                       ? formatCurrency(trendInProgress.total_expenses)
                       : "—"}
@@ -125,25 +128,13 @@ export default function TrendsTab(props: any) {
               </div>
               <ResponsiveContainer width="100%" height={360}>
                 <BarChart data={trendChartRows}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#2a2a2a"
-                    opacity={0.2}
-                    horizontal={true}
-                    vertical={false}
-                  />
+                  <CartesianGrid vertical={false} stroke={colors.grid} />
                   <XAxis
                     dataKey="label"
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
+                    {...axisProps(colors)}
                   />
                   <YAxis
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
+                    {...axisProps(colors)}
                     tickFormatter={(value) =>
                       Math.abs(value) >= 1000
                         ? `${(value / 1000).toFixed(1)}k`
@@ -152,20 +143,9 @@ export default function TrendsTab(props: any) {
                   />
                   <Tooltip
                     cursor={false}
-                    contentStyle={{
-                      backgroundColor: "#0a0a0a",
-                      border: "1px solid #2a2a2a",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                    }}
-                    labelStyle={{ color: "#888888" }}
-                    itemStyle={{ color: "#e5e5e5" }}
-                    formatter={(value: any) => formatCurrency(value)}
+                    content={<ChartTooltip format={formatCurrency} />}
                   />
-                  <Legend
-                    iconType="circle"
-                    wrapperStyle={{ paddingTop: "10px", fontSize: "12px" }}
-                  />
+                  <Legend wrapperStyle={{ paddingTop: 8, fontSize: 12, color: colors.muted }} />
                   {(spendingTrendsData.series || []).map(
                     (name: string, idx: number) => (
                       <Bar
@@ -175,8 +155,8 @@ export default function TrendsTab(props: any) {
                         stackId="spending"
                         fill={
                           name.startsWith("Other ")
-                            ? "#6b7280"
-                            : SUBCATEGORY_COLORS[idx % SUBCATEGORY_COLORS.length]
+                            ? colors.compared
+                            : series[idx % series.length]
                         }
                       >
                         {trendChartRows.map((row: any, i: number) => (
@@ -301,16 +281,15 @@ export default function TrendsTab(props: any) {
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
                 <div className="flex items-baseline justify-between mb-4">
                   <h3 className="text-lg font-semibold text-foreground">
-                    Spending Distribution
+                    Spending by category
                   </h3>
                   <span className="text-xs text-foreground-muted">
-                    Hover a category for its subcategory split
+                    Click a name to see its lines
                   </span>
                 </div>
-                <CategorySunburst
+                <CategoryBreakdown
                   slices={trendSlices}
                   formatValue={formatCurrency}
-                  height={400}
                   onSelect={({ category }) =>
                     // The API echoes back the range it actually covered,
                     // which is correct for both presets and custom ranges.

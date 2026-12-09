@@ -43,6 +43,11 @@ foundation: spacing, sizes and the rest come from `src/index.css` and
   list of bars only the one that matters takes `bg-primary`, the rest
   `bg-foreground-subtle/50`. Labels and headings are sentence case, never
   uppercase with wide tracking.
+- **Charts in Reports** (2.55.0): take colours from `useChartColors()` (money
+  in, money out, compared, grid) and `axisProps`, with `ChartTooltip` for the
+  hover panel; several series use `useSeriesColors()`, which has no red or
+  green. A share by category is `CategoryBreakdown` (a list with bars), never
+  a pie or a donut.
 - **One sentence first**: a screen opens with the answer to its question
   ("Left in this month's budgets"), details below.
 - **Words for her**: say what a figure means ("What you own, minus debts"),

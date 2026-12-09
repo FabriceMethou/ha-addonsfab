@@ -33,7 +33,7 @@ import {
   TableRow,
 } from "../shadcn";
 import KPICard from "../KPICard";
-import CategorySunburst from "../CategorySunburst";
+import CategoryBreakdown from "../CategoryBreakdown";
 import PeriodFilter from "../PeriodFilter";
 import QueryError from "../QueryError";
 import { accountsAPI, reportsAPI, investmentsAPI } from "../../services/api";
@@ -45,7 +45,7 @@ const YEAR_TO_DATE = "ytd";
 const ALL_TIME = "all";
 const PERIODS = [
   { value: YEAR_TO_DATE, label: "Year to date" },
-  { value: "12", label: "12 Months" },
+  { value: "12", label: "12 months" },
   { value: "36", label: "3 Years" },
   { value: ALL_TIME, label: "All time" },
 ];
@@ -107,14 +107,14 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
       ).data,
   });
 
-  // "+12.3 %", or "—" when there is nothing to compare with.
+  // "+12.3%", or "—" when there is nothing to compare with.
   const pct = (value: number | null | undefined, signed = true) =>
     value == null
       ? "—"
       : `${signed && value > 0 ? "+" : ""}${value.toLocaleString(undefined, {
           maximumFractionDigits: 1,
           minimumFractionDigits: 1,
-        })} %`;
+        })}%`;
   // The value chart in euros or as a return in percent.
   const [chartInPercent, setChartInPercent] = useState(false);
 
@@ -155,10 +155,10 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
       >
         <SelectTrigger className="w-full sm:w-[150px]">
           <Users className="w-4 h-4 mr-2" />
-          <SelectValue placeholder="All Owners" />
+          <SelectValue placeholder="All owners" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="">All Owners</SelectItem>
+          <SelectItem value="">All owners</SelectItem>
           {owners?.map((owner: any) => (
             <SelectItem key={owner.id} value={String(owner.id)}>
               {owner.name}
@@ -310,7 +310,7 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                 <YAxis
                   tick={{ fontSize: 12 }}
                   width={70}
-                  tickFormatter={chartInPercent ? (v: number) => `${v} %` : undefined}
+                  tickFormatter={chartInPercent ? (v: number) => `${v}%` : undefined}
                 />
                 <Tooltip
                   formatter={(value: number) =>
@@ -450,14 +450,9 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
               <h3 className="text-lg font-semibold text-foreground mb-4">
                 Allocation at period end
               </h3>
-              <CategorySunburst
+              <CategoryBreakdown
                 slices={allocationSlices}
-                formatValue={(value: number) =>
-                  summary.end_value > 0
-                    ? `${money(value)} · ${pct((value / summary.end_value) * 100, false)}`
-                    : money(value)
-                }
-                height={320}
+                formatValue={money}
               />
             </Card>
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
@@ -513,7 +508,7 @@ function Breakdown({
           {rows.map((row) => (
             <div key={row.name ?? "-"} className="grid items-center gap-3 text-sm"
                  style={{ gridTemplateColumns: "minmax(90px, 160px) minmax(0, 1fr) auto" }}>
-              <span className={`truncate ${row.name ? "text-foreground" : "text-foreground-muted italic"}`}>
+              <span className={`truncate ${row.name ? "text-foreground" : "text-foreground-muted"}`}>
                 {row.name ?? notSet}
               </span>
               <div className="h-2 rounded-full bg-surface-hover overflow-hidden">

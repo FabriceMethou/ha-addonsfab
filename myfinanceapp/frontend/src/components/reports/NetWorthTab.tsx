@@ -1,12 +1,22 @@
+import { axisProps, shortMoney, useChartColors } from "./ReviewCharts";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
-import { NET_WORTH_PRESETS } from "./shared";
+import { NET_WORTH_PRESETS, ChartTooltip } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
+/** Reports › Net worth history. Every prop is the page's own. */
 export default function NetWorthTab(props: any) {
-  const { extendedNetWorthData, extendedNetWorthLoading, formatCurrency, netWorthPeriod, owners, selectedOwner, setSelectedOwner } = props;
+  const { displayCurrency, extendedNetWorthData, extendedNetWorthLoading, formatCurrency, netWorthPeriod, owners, selectedOwner, setSelectedOwner } = props;
+  const colors = useChartColors();
+  // Months before the first account are all zero: start where the money does.
+  const all: any[] = extendedNetWorthData?.trend ?? [];
+  const first = all.findIndex((row) => row.assets !== 0 || row.debts !== 0);
+  // The API ends with today's value after the month-end ones: name it so the
+  // current month does not show twice.
+  const trend = (first === -1 ? [] : all.slice(first)).map((row, i, rows) =>
+    i > 0 && row.month === rows[i - 1].month ? { ...row, month: "Today" } : row,
+  );
   return (
     <>
       <div className="space-y-6 mt-4">
@@ -15,10 +25,10 @@ export default function NetWorthTab(props: any) {
           <Select value={selectedOwner} onValueChange={setSelectedOwner}>
             <SelectTrigger className="w-full sm:w-[150px]">
               <Users className="w-4 h-4 mr-2" />
-              <SelectValue placeholder="All Owners" />
+              <SelectValue placeholder="All owners" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Owners</SelectItem>
+              <SelectItem value="">All owners</SelectItem>
               {owners?.map((owner: any) => (
                 <SelectItem key={owner.id} value={String(owner.id)}>
                   {owner.name}
@@ -42,75 +52,52 @@ export default function NetWorthTab(props: any) {
             {/* Net Worth Trend Chart */}
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
               <h3 className="text-lg font-semibold text-foreground mb-4">
-                Net Worth Trend
+                Net worth over time
               </h3>
               <ResponsiveContainer width="100%" height={400}>
-                <LineChart data={extendedNetWorthData.trend}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#2a2a2a"
-                    opacity={0.2}
-                    horizontal={true}
-                    vertical={false}
-                  />
+                <LineChart data={trend}>
+                  <CartesianGrid vertical={false} stroke={colors.grid} />
                   <XAxis
                     dataKey="month"
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
+                    {...axisProps(colors)}
                   />
                   <YAxis
-                    stroke="#888888"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(value) =>
-                      `${(value / 1000).toFixed(0)}k`
-                    }
+                    {...axisProps(colors)}
+                    tickFormatter={(value) => shortMoney(value, displayCurrency)}
+                    width={56}
                   />
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0a0a0a",
-                      border: "1px solid #2a2a2a",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                    }}
-                    labelStyle={{ color: "#888888" }}
-                    itemStyle={{ color: "#e5e5e5" }}
-                    formatter={(value: any) => formatCurrency(value)}
+                    content={<ChartTooltip format={formatCurrency} />}
                   />
-                  <Legend
-                    iconType="circle"
-                    wrapperStyle={{ paddingTop: "10px" }}
-                  />
+                  <Legend wrapperStyle={{ paddingTop: 8, fontSize: 12, color: colors.muted }} />
                   <Line
                     type="monotone"
                     dataKey="cash"
-                    stroke="#10b981"
+                    stroke={colors.compared}
                     strokeWidth={2}
                     name="Cash"
                   />
                   <Line
                     type="monotone"
                     dataKey="investments"
-                    stroke="#f59e0b"
+                    stroke={colors.compared}
+                    strokeDasharray="4 3"
                     strokeWidth={2}
                     name="Investments"
                   />
                   <Line
                     type="monotone"
                     dataKey="debts"
-                    stroke="#ef4444"
+                    stroke={colors.bad}
                     strokeWidth={2}
                     name="Debts"
                   />
                   <Line
                     type="monotone"
                     dataKey="net_worth"
-                    stroke="#3b82f6"
+                    stroke={colors.in}
                     strokeWidth={3}
-                    name="Net Worth"
+                    name="Net worth"
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -119,7 +106,7 @@ export default function NetWorthTab(props: any) {
             {/* Net Worth History Table */}
             <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
               <h3 className="text-lg font-semibold text-foreground mb-4">
-                Monthly Breakdown
+                Month by month
               </h3>
               <div className="max-h-[400px] overflow-auto">
                 <Card className="overflow-hidden border border-border rounded-lg">
@@ -129,41 +116,36 @@ export default function NetWorthTab(props: any) {
                         <TableHead>Month</TableHead>
                         <TableHead className="text-right">Assets</TableHead>
                         <TableHead className="text-right">Debts</TableHead>
-                        <TableHead className="text-right">
-                          Net Worth
-                        </TableHead>
+                        <TableHead className="text-right">Net worth</TableHead>
                         <TableHead className="text-right">Change</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {extendedNetWorthData.trend.map(
+                      {trend.map(
                         (row: any, idx: number) => {
-                          const prevRow =
-                            idx > 0
-                              ? extendedNetWorthData.trend[idx - 1]
-                              : null;
+                          const prevRow = idx > 0 ? trend[idx - 1] : null;
                           const change = prevRow
                             ? row.net_worth - prevRow.net_worth
                             : 0;
                           return (
                             <TableRow key={row.date}>
                               <TableCell>{row.month}</TableCell>
-                              <TableCell className="text-right">
+                              <TableCell className="text-right tabular-nums">
                                 {formatCurrency(row.assets)}
                               </TableCell>
-                              <TableCell className="text-right">
+                              <TableCell className="text-right tabular-nums">
                                 {formatCurrency(row.debts)}
                               </TableCell>
-                              <TableCell className="text-right font-bold">
+                              <TableCell className="text-right font-semibold tabular-nums">
                                 {formatCurrency(row.net_worth)}
                               </TableCell>
                               <TableCell
-                                className={`text-right font-bold ${change >= 0 ? "text-success" : "text-error"}`}
+                                className={`text-right tabular-nums ${change > 0 ? "text-success" : change < 0 ? "text-error" : "text-foreground-muted"}`}
                               >
                                 {idx > 0
-                                  ? (change >= 0 ? "+" : "") +
+                                  ? (change > 0 ? "+" : "") +
                                     formatCurrency(change)
-                                  : "-"}
+                                  : ""}
                               </TableCell>
                             </TableRow>
                           );
@@ -178,7 +160,7 @@ export default function NetWorthTab(props: any) {
         ) : (
           <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
             <p className="text-foreground-muted">
-              No net worth history available
+              No net worth history yet
             </p>
           </div>
         )}

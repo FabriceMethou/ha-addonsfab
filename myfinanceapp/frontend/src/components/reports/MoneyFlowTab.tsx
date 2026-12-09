@@ -1,14 +1,19 @@
 import React from "react";
 import PeriodFilter from "../PeriodFilter";
-import { Card, Badge, Spinner, Input, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Autocomplete } from "../shadcn";
-import { Tag, Wallet, ArrowUpCircle, ArrowDownCircle, Search, Users, ChevronDown, ChevronRight } from "lucide-react";
+import { Card, Badge, Spinner, Input, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
+import { Search, ChevronDown, ChevronRight } from "lucide-react";
 import { ResponsiveSankey } from "@nivo/sankey";
 import WhereMoneyWent from "./WhereMoneyWent";
-import { KPICard } from "./shared";
+import KPICard from "../KPICard";
+import { useChartColors } from "./ReviewCharts";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
+/** Reports › Money flow. Every prop is the page's own. */
 export default function MoneyFlowTab(props: any) {
   const { expandedExpenseCategories, expandedIncomeCategories, filteredExpenseCategories, filteredExpenseEntities, filteredExpenseTags, filteredIncomeCategories, filteredIncomeEntities, filteredIncomeTags, formatCurrency, isMobile, moneyFlowPeriod, monthOptions, setExpandedExpenseCategories, setExpandedIncomeCategories, setYearByYearSearch, setYearByYearSelected, yearByYearData, yearByYearLoading, yearByYearOptions, yearByYearSearch, yearByYearSelected } = props;
+  const colors = useChartColors();
+  // Money in, money out, and what stays or moves on: the Review colours.
+  const flowColor = (type?: string) =>
+    type === "income" ? colors.in : type === "expense" ? colors.out : colors.compared;
   return (
     <>
       <div className="space-y-6 mt-4">
@@ -16,18 +21,21 @@ export default function MoneyFlowTab(props: any) {
         <div className="flex flex-wrap gap-2 items-center">
           {/* The year only applies when not using an explicit range */}
           {!moneyFlowPeriod.isCustom && (
-            <Autocomplete
-              options={yearByYearOptions}
-              value={yearByYearSelected}
-              onChange={(value) => setYearByYearSelected(value)}
-              placeholder="Select year"
-              className="w-full sm:w-[150px]"
-            />
+            <Select value={yearByYearSelected} onValueChange={setYearByYearSelected}>
+              <SelectTrigger className="w-full sm:w-[120px]" aria-label="Year">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {yearByYearOptions.map((year: string) => (
+                  <SelectItem key={year} value={year}>{year}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
           <PeriodFilter
             period={moneyFlowPeriod}
             options={monthOptions}
-            placeholder="All Year"
+            placeholder="All year"
           />
           <span className="text-foreground-muted text-sm">
             {moneyFlowPeriod.isCustom
@@ -47,47 +55,26 @@ export default function MoneyFlowTab(props: any) {
             {/* Summary KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <KPICard
-                title="Total Income"
+                title="Income"
                 value={formatCurrency(yearByYearData.summary.total_income)}
-                icon={
-                  <ArrowUpCircle size={24} className="text-emerald-500" />
-                }
-                iconColor="bg-emerald-500"
-                colorClass="text-success"
+                valueClassName="text-success"
               />
               <KPICard
-                title="Total Expenses"
+                title="Expenses"
                 value={formatCurrency(
                   yearByYearData.summary.total_expenses,
                 )}
-                icon={
-                  <ArrowDownCircle size={24} className="text-rose-500" />
-                }
-                iconColor="bg-rose-500"
-                colorClass="text-error"
+                valueClassName="text-error"
               />
               <KPICard
-                title="Net Savings"
+                title="Net savings"
                 value={formatCurrency(yearByYearData.summary.net)}
-                icon={
-                  <Wallet
-                    size={24}
-                    className={
-                      yearByYearData.summary.net >= 0
-                        ? "text-emerald-500"
-                        : "text-rose-500"
-                    }
-                  />
-                }
-                iconColor={
-                  yearByYearData.summary.net >= 0
-                    ? "bg-emerald-500"
-                    : "bg-rose-500"
-                }
-                colorClass={
-                  yearByYearData.summary.net >= 0
+                valueClassName={
+                  yearByYearData.summary.net > 0
                     ? "text-success"
-                    : "text-error"
+                    : yearByYearData.summary.net < 0
+                      ? "text-error"
+                      : "text-foreground-muted"
                 }
               />
             </div>
@@ -105,7 +92,7 @@ export default function MoneyFlowTab(props: any) {
               yearByYearData.sankey.links.length > 0 && (
                 <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
                   <h3 className="text-lg font-semibold text-foreground mb-4">
-                    Money Flow
+                    Where the money flowed
                   </h3>
                   <div className="h-[400px]">
                     <ResponsiveSankey
@@ -113,12 +100,7 @@ export default function MoneyFlowTab(props: any) {
                         nodes: yearByYearData.sankey.nodes.map(
                           (node: any) => ({
                             id: node.id,
-                            nodeColor:
-                              node.type === "income"
-                                ? "#10b981"
-                                : node.type === "expense"
-                                  ? "#ef4444"
-                                  : "#3b82f6",
+                            nodeColor: flowColor(node.type),
                           }),
                         ),
                         links: yearByYearData.sankey.links,
@@ -134,9 +116,7 @@ export default function MoneyFlowTab(props: any) {
                         const nodeData = yearByYearData.sankey.nodes.find(
                           (n: any) => n.id === node.id,
                         );
-                        if (nodeData?.type === "income") return "#10b981";
-                        if (nodeData?.type === "expense") return "#ef4444";
-                        return "#3b82f6";
+                        return flowColor(nodeData?.type);
                       }}
                       nodeOpacity={1}
                       nodeHoverOpacity={1}
@@ -144,14 +124,14 @@ export default function MoneyFlowTab(props: any) {
                       nodeSpacing={24}
                       nodeBorderWidth={0}
                       nodeBorderRadius={3}
-                      linkOpacity={0.5}
-                      linkHoverOpacity={0.8}
+                      linkOpacity={0.25}
+                      linkHoverOpacity={0.45}
                       linkContract={3}
-                      enableLinkGradient={true}
+                      enableLinkGradient={false}
                       labelPosition="outside"
                       labelOrientation="horizontal"
                       labelPadding={16}
-                      labelTextColor="#888888"
+                      labelTextColor={colors.muted}
                       label={(node: any) => {
                         const nodeData = yearByYearData.sankey.nodes.find(
                           (n: any) => n.id === node.id,
@@ -159,10 +139,11 @@ export default function MoneyFlowTab(props: any) {
                         return nodeData?.label || node.id;
                       }}
                       theme={{
+                        text: { fill: colors.muted, fontSize: 12 },
                         tooltip: {
                           container: {
-                            background: "#0a0a0a",
-                            border: "1px solid #2a2a2a",
+                            background: colors.tooltip,
+                            color: colors.ink,
                             borderRadius: "8px",
                             fontSize: "12px",
                           },
@@ -178,7 +159,7 @@ export default function MoneyFlowTab(props: any) {
             <div className="flex items-center gap-2">
               <Search className="w-4 h-4 text-foreground-muted" />
               <Input
-                placeholder="Search categories, vendors, or tags..."
+                placeholder="Search categories, shops or tags"
                 value={yearByYearSearch}
                 onChange={(e) => setYearByYearSearch(e.target.value)}
                 className="max-w-sm"
@@ -187,11 +168,10 @@ export default function MoneyFlowTab(props: any) {
 
             {/* 6 Tables in 2-column grid */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Income by Category with Subcategories */}
+              {/* Income by category with Subcategories */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <ArrowUpCircle className="w-5 h-5 text-emerald-500" />
-                  Income by Category
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Income by category
                 </h3>
                 <div className="max-h-[400px] overflow-y-auto">
                   <Table>
@@ -242,7 +222,7 @@ export default function MoneyFlowTab(props: any) {
                                   {item.name}
                                 </span>
                               </TableCell>
-                              <TableCell className="text-right text-success font-medium">
+                              <TableCell className="text-right tabular-nums font-medium">
                                 {formatCurrency(item.amount)}
                               </TableCell>
                             </TableRow>
@@ -255,7 +235,7 @@ export default function MoneyFlowTab(props: any) {
                                   <TableCell className="pl-10 text-foreground-muted">
                                     {sub.name}
                                   </TableCell>
-                                  <TableCell className="text-right text-success/80">
+                                  <TableCell className="text-right tabular-nums text-foreground-muted">
                                     {formatCurrency(sub.amount)}
                                   </TableCell>
                                 </TableRow>
@@ -278,11 +258,10 @@ export default function MoneyFlowTab(props: any) {
                 </div>
               </Card>
 
-              {/* Expenses by Category with Subcategories */}
+              {/* Expenses by category with Subcategories */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <ArrowDownCircle className="w-5 h-5 text-rose-500" />
-                  Expenses by Category
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Expenses by category
                 </h3>
                 <div className="max-h-[400px] overflow-y-auto">
                   <Table>
@@ -333,7 +312,7 @@ export default function MoneyFlowTab(props: any) {
                                   {item.name}
                                 </span>
                               </TableCell>
-                              <TableCell className="text-right text-error font-medium">
+                              <TableCell className="text-right tabular-nums font-medium">
                                 {formatCurrency(item.amount)}
                               </TableCell>
                             </TableRow>
@@ -346,7 +325,7 @@ export default function MoneyFlowTab(props: any) {
                                   <TableCell className="pl-10 text-foreground-muted">
                                     {sub.name}
                                   </TableCell>
-                                  <TableCell className="text-right text-error/80">
+                                  <TableCell className="text-right tabular-nums text-foreground-muted">
                                     {formatCurrency(sub.amount)}
                                   </TableCell>
                                 </TableRow>
@@ -369,17 +348,16 @@ export default function MoneyFlowTab(props: any) {
                 </div>
               </Card>
 
-              {/* Income by Vendor */}
+              {/* Income by payer */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-emerald-500" />
-                  Income by Vendor
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Income by payer
                 </h3>
                 <div className="max-h-[300px] overflow-y-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Vendor</TableHead>
+                        <TableHead>Payer</TableHead>
                         <TableHead className="text-right">Amount</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -388,7 +366,7 @@ export default function MoneyFlowTab(props: any) {
                         (item: any, index: number) => (
                           <TableRow key={item.name + index}>
                             <TableCell>{item.name}</TableCell>
-                            <TableCell className="text-right text-success">
+                            <TableCell className="text-right tabular-nums">
                               {formatCurrency(item.amount)}
                             </TableCell>
                           </TableRow>
@@ -409,17 +387,16 @@ export default function MoneyFlowTab(props: any) {
                 </div>
               </Card>
 
-              {/* Expenses by Vendor */}
+              {/* Expenses by shop or payee */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-rose-500" />
-                  Expenses by Vendor
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Expenses by shop or payee
                 </h3>
                 <div className="max-h-[300px] overflow-y-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Vendor</TableHead>
+                        <TableHead>Shop or payee</TableHead>
                         <TableHead className="text-right">Amount</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -428,7 +405,7 @@ export default function MoneyFlowTab(props: any) {
                         (item: any, index: number) => (
                           <TableRow key={item.name + index}>
                             <TableCell>{item.name}</TableCell>
-                            <TableCell className="text-right text-error">
+                            <TableCell className="text-right tabular-nums">
                               {formatCurrency(item.amount)}
                             </TableCell>
                           </TableRow>
@@ -449,11 +426,10 @@ export default function MoneyFlowTab(props: any) {
                 </div>
               </Card>
 
-              {/* Income by Tag */}
+              {/* Income by tag */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <Tag className="w-5 h-5 text-emerald-500" />
-                  Income by Tag
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Income by tag
                 </h3>
                 <div className="max-h-[300px] overflow-y-auto">
                   <Table>
@@ -470,7 +446,7 @@ export default function MoneyFlowTab(props: any) {
                             <TableCell>
                               <Badge variant="secondary">{item.name}</Badge>
                             </TableCell>
-                            <TableCell className="text-right text-success">
+                            <TableCell className="text-right tabular-nums">
                               {formatCurrency(item.amount)}
                             </TableCell>
                           </TableRow>
@@ -491,11 +467,10 @@ export default function MoneyFlowTab(props: any) {
                 </div>
               </Card>
 
-              {/* Expenses by Tag */}
+              {/* Expenses by tag */}
               <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-                <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                  <Tag className="w-5 h-5 text-rose-500" />
-                  Expenses by Tag
+                <h3 className="text-lg font-semibold text-foreground mb-4">
+                  Expenses by tag
                 </h3>
                 <div className="max-h-[300px] overflow-y-auto">
                   <Table>
@@ -512,7 +487,7 @@ export default function MoneyFlowTab(props: any) {
                             <TableCell>
                               <Badge variant="secondary">{item.name}</Badge>
                             </TableCell>
-                            <TableCell className="text-right text-error">
+                            <TableCell className="text-right tabular-nums">
                               {formatCurrency(item.amount)}
                             </TableCell>
                           </TableRow>

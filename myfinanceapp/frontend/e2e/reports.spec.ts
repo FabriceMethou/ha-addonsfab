@@ -51,11 +51,11 @@ test("Reports opens on the Review, and every other tab is still there", async ({
   // Under Loans (its interest is also among the biggest expenses).
   await expect(page.locator("p").filter({ hasText: /^E2E Loan$/ })).toBeVisible();
 
-  for (const tab of ["Overview", "Spending Trends", "Monthly Summary", "Net Worth History",
-                     "Investments", "By Category", "Money Flow", "Tag Reports"]) {
+  for (const tab of ["Overview", "Spending trends", "Monthly summary", "Net worth history",
+                     "Investments", "By category", "Money flow", "Tag reports"]) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
   }
   await page.getByRole("tab", { name: "Overview" }).click();
-  await expect(page.getByText("Income vs Expenses")).toBeVisible();
+  await expect(page.getByText("Income and expenses")).toBeVisible();
 });

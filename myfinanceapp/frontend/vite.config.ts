@@ -28,7 +28,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-query': ['@tanstack/react-query'],
           'vendor-recharts': ['recharts'],
-          'vendor-nivo': ['@nivo/core', '@nivo/pie', '@nivo/sunburst', '@nivo/sankey'],
+          'vendor-nivo': ['@nivo/core', '@nivo/sankey'],
           'vendor-ui': [
             '@radix-ui/react-dialog',
             '@radix-ui/react-select',

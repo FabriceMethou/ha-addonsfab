@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
-import type { SunburstSlice } from "../components/CategorySunburst";
+import type { CategorySlice } from "../components/CategoryBreakdown";
 import { usePeriodFilter } from "../hooks/usePeriodFilter";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import { useQuery } from "@tanstack/react-query";
@@ -13,12 +13,6 @@ import {
   TabsContent,
   ReportsSkeleton,
 } from "../components/shadcn";
-import {
-  Tag,
-  Calendar,
-  Layers,
-  ClipboardCheck,
-} from "lucide-react";
 import {
   reportsAPI,
   transactionsAPI,
@@ -54,7 +48,7 @@ import ByCategoryTab from "../components/reports/ByCategoryTab";
 import MoneyFlowTab from "../components/reports/MoneyFlowTab";
 import TagsTab from "../components/reports/TagsTab";
 
-import { trendMonthLabel, toSunburstSlices } from "../components/reports/shared";
+import { trendMonthLabel, toCategorySlices } from "../components/reports/shared";
 
 export default function ReportsPage() {
   const isMobile = useIsMobile();
@@ -91,7 +85,7 @@ export default function ReportsPage() {
 
   // Time filters: each offers presets plus a custom start/end range. For the
   // Monthly Summary and Money Flow tabs the preset is a month rather than a
-  // duration, so "Custom Range" sits at the end of their month dropdown.
+  // duration, so "Custom range" sits at the end of their month dropdown.
   const trendPeriod = usePeriodFilter("6", 6);
   const netWorthPeriod = usePeriodFilter("12", 12);
   const categoryPeriod = usePeriodFilter("6", 6);
@@ -108,9 +102,6 @@ export default function ReportsPage() {
     Set<string>
   >(new Set());
   const [expandedExpenseCategories, setExpandedExpenseCategories] = useState<
-    Set<string>
-  >(new Set());
-  const [expandedSummaryCategories, setExpandedSummaryCategories] = useState<
     Set<string>
   >(new Set());
   const [selectedOwner, setSelectedOwner] = useState<string>(""); // Empty = all owners
@@ -439,7 +430,7 @@ export default function ReportsPage() {
 
   // Month options for year-by-year filter
   const monthOptions = [
-    { value: "", label: "All Year" },
+    { value: "", label: "All year" },
     { value: "1", label: "January" },
     { value: "2", label: "February" },
     { value: "3", label: "March" },
@@ -525,10 +516,9 @@ export default function ReportsPage() {
   const calculatePercentageChange = (
     current: number,
     previous: number,
-  ): number => {
-    if (previous === 0) {
-      return current > 0 ? 100 : 0;
-    }
+  ): number | undefined => {
+    // Nothing to compare with: no figure rather than a made-up +100%.
+    if (previous === 0) return undefined;
     return percentChange(current, previous);
   };
 
@@ -537,21 +527,9 @@ export default function ReportsPage() {
     () =>
       incomeExpensesData
         ? [
-            {
-              name: "Income",
-              amount: incomeExpensesData.income,
-              fill: "#10b981",
-            },
-            {
-              name: "Expenses",
-              amount: incomeExpensesData.expenses,
-              fill: "#ef4444",
-            },
-            {
-              name: "Net",
-              amount: incomeExpensesData.net,
-              fill: incomeExpensesData.net >= 0 ? "#3b82f6" : "#f59e0b",
-            },
+            { name: "Income", amount: incomeExpensesData.income },
+            { name: "Expenses", amount: incomeExpensesData.expenses },
+            { name: "Net", amount: incomeExpensesData.net },
           ]
         : [],
     [incomeExpensesData],
@@ -559,7 +537,7 @@ export default function ReportsPage() {
 
   // Prepare data for the spending by category sunburst (category -> subcategory)
   const spendingSlices = useMemo(
-    () => toSunburstSlices(spendingData?.categories, "total"),
+    () => toCategorySlices(spendingData?.categories, "total"),
     [spendingData],
   );
 
@@ -592,7 +570,7 @@ export default function ReportsPage() {
                   if (isNaN(transactionDate.getTime())) return acc;
                   // Use ISO date substring as key to avoid merging dates across years
                   const dateKey = transaction.transaction_date.substring(0, 10);
-                  const displayDate = format(transactionDate, "MMM dd");
+                  const displayDate = format(transactionDate, "d MMM");
 
                   if (!acc[dateKey]) {
                     acc[dateKey] = {
@@ -638,7 +616,7 @@ export default function ReportsPage() {
 
   // Memoize sunburst data for spending trends tab (category -> subcategory,
   // totalled across every month in the selected range)
-  const trendSlices = useMemo((): SunburstSlice[] => {
+  const trendSlices = useMemo((): CategorySlice[] => {
     if (!spendingTrendsData?.all_categories?.length) return [];
     return spendingTrendsData.all_categories
       .slice(0, 8)
@@ -666,7 +644,7 @@ export default function ReportsPage() {
           }),
         ),
       }))
-      .filter((slice: SunburstSlice) => slice.value > 0);
+      .filter((slice: CategorySlice) => slice.value > 0);
   }, [spendingTrendsData]);
 
   // Spending trends: one chart row per month, its top categories stacked
@@ -687,7 +665,7 @@ export default function ReportsPage() {
   // Memoize monthly summary sunburst data (top categories with subcategories)
   const monthlySummarySlices = useMemo(
     () =>
-      toSunburstSlices(
+      toCategorySlices(
         monthlySummaryData?.spending_by_category?.slice(0, 8),
         "amount",
       ),
@@ -696,19 +674,8 @@ export default function ReportsPage() {
 
   // Memoize tag report sunburst data
   const tagCategorySlices = useMemo(
-    () => toSunburstSlices(tagReportData?.spending_by_category, "amount"),
+    () => toCategorySlices(tagReportData?.spending_by_category, "amount"),
     [tagReportData],
-  );
-
-  // "By Category" tab: the selected category's subcategories become the slices,
-  // so the chart is a single ring of subcategories.
-  const categoryReportSlices = useMemo(
-    (): SunburstSlice[] =>
-      (categoryReportData?.subcategories || []).map((sub: any) => ({
-        name: sub.name,
-        value: sliceMoney(sub.amount ?? 0),
-      })),
-    [categoryReportData],
   );
 
   // Subcategories charted as stacked monthly series (top 8 by total)
@@ -799,37 +766,23 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Reports"
-        description="Financial analytics and trends"
-      />
+      <PageHeader title="Reports" />
 
       <Tabs
         value={currentTab}
         onValueChange={(value) => setCurrentTab(value as string)}
       >
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="review" className="flex items-center gap-1">
-            <ClipboardCheck className="w-4 h-4" />
-            Review
-          </TabsTrigger>
+        {/* One row: on a phone it scrolls sideways instead of wrapping. */}
+        <TabsList className="flex-nowrap overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+          <TabsTrigger value="review">Review</TabsTrigger>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="trends">Spending Trends</TabsTrigger>
-          <TabsTrigger value="monthly">Monthly Summary</TabsTrigger>
-          <TabsTrigger value="networth">Net Worth History</TabsTrigger>
+          <TabsTrigger value="trends">Spending trends</TabsTrigger>
+          <TabsTrigger value="monthly">Monthly summary</TabsTrigger>
+          <TabsTrigger value="networth">Net worth history</TabsTrigger>
           <TabsTrigger value="investments">Investments</TabsTrigger>
-          <TabsTrigger value="bycategory" className="flex items-center gap-1">
-            <Layers className="w-4 h-4" />
-            By Category
-          </TabsTrigger>
-          <TabsTrigger value="yearbyyear" className="flex items-center gap-1">
-            <Calendar className="w-4 h-4" />
-            Money Flow
-          </TabsTrigger>
-          <TabsTrigger value="tags" className="flex items-center gap-1">
-            <Tag className="w-4 h-4" />
-            Tag Reports
-          </TabsTrigger>
+          <TabsTrigger value="bycategory">By category</TabsTrigger>
+          <TabsTrigger value="yearbyyear">Money flow</TabsTrigger>
+          <TabsTrigger value="tags">Tag reports</TabsTrigger>
         </TabsList>
 
         <TabsContent value="review">
@@ -839,6 +792,7 @@ export default function ReportsPage() {
         {/* Overview Tab */}
         <TabsContent value="overview">
           <OverviewTab
+            displayCurrency={displayCurrency}
             calculatePercentageChange={calculatePercentageChange}
             cashFlowData={cashFlowData}
             dateRange={dateRange}
@@ -894,14 +848,12 @@ export default function ReportsPage() {
         {/* Monthly Summary Tab */}
         <TabsContent value="monthly">
           <MonthlySummaryTab
-            expandedSummaryCategories={expandedSummaryCategories}
             formatCurrency={formatCurrency}
             monthlySummaryData={monthlySummaryData}
             monthlySummarySlices={monthlySummarySlices}
             navigateToTransactions={navigateToTransactions}
             owners={owners}
             selectedOwner={selectedOwner}
-            setExpandedSummaryCategories={setExpandedSummaryCategories}
             setSelectedOwner={setSelectedOwner}
             setSummaryYear={setSummaryYear}
             summaryLoading={summaryLoading}
@@ -913,6 +865,7 @@ export default function ReportsPage() {
         {/* Net Worth History Tab */}
         <TabsContent value="networth">
           <NetWorthTab
+            displayCurrency={displayCurrency}
             extendedNetWorthData={extendedNetWorthData}
             extendedNetWorthLoading={extendedNetWorthLoading}
             formatCurrency={formatCurrency}
@@ -926,12 +879,12 @@ export default function ReportsPage() {
         {/* By Category Tab */}
         <TabsContent value="bycategory">
           <ByCategoryTab
+            displayCurrency={displayCurrency}
             categoryOptions={categoryOptions}
             categoryPeriod={categoryPeriod}
             categoryReportData={categoryReportData}
             categoryReportLoading={categoryReportLoading}
             categoryReportSeries={categoryReportSeries}
-            categoryReportSlices={categoryReportSlices}
             categoryReportTrend={categoryReportTrend}
             categoryReportType={categoryReportType}
             formatCurrency={formatCurrency}
@@ -977,12 +930,12 @@ export default function ReportsPage() {
         {/* Tag Reports Tab */}
         <TabsContent value="tags">
           <TagsTab
+            displayCurrency={displayCurrency}
             allTags={allTags}
             dateRange={dateRange}
             endDateInput={endDateInput}
             formatCurrency={formatCurrency}
             handleDateRangeChange={handleDateRangeChange}
-            isMobile={isMobile}
             selectedTag={selectedTag}
             setEndDateInput={setEndDateInput}
             setSelectedTag={setSelectedTag}

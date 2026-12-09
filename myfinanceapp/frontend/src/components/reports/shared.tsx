@@ -1,83 +1,28 @@
 // Reports: helpers the tabs share.
-import type { SunburstSlice } from "../CategorySunburst";
-import { Card, Spinner } from "../shadcn";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import type { CategorySlice } from "../CategoryBreakdown";
+import { TooltipBox } from "./ReviewCharts";
+import { useAppearance } from "../../contexts/AppearanceContext";
 import { format } from "date-fns";
 import { sliceMoney } from "../../lib/money";
 
-// Enhanced KPI Card with percentage changes (matching Dashboard style)
-export function KPICard({
-  title,
-  value,
-  change,
-  changeLabel,
-  icon,
-  iconColor,
-  colorClass,
-  loading,
-}: any) {
-  const isPositive = change && change > 0;
-  const isNegative = change && change < 0;
-
+/** A chart's hover panel in the app's style, for recharts' `content`. */
+export function ChartTooltip({ active, payload, label, format: fmt }: any) {
+  if (!active || !payload?.length) return null;
   return (
-    <Card className="relative overflow-hidden p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
-      {/* Background gradient effect */}
-      <div
-        className={`absolute top-0 right-0 w-32 h-32 ${iconColor} opacity-5 blur-3xl rounded-full`}
-      />
-
-      <div className="relative">
-        <div className="flex items-start justify-between mb-4">
-          <div className={`p-3 rounded-lg ${iconColor} bg-opacity-10`}>
-            {icon}
-          </div>
-          {change !== undefined && (
-            <div
-              className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium ${
-                isPositive
-                  ? "bg-success/10 text-success"
-                  : isNegative
-                    ? "bg-error/10 text-error"
-                    : "bg-foreground-muted/10 text-foreground-muted"
-              }`}
-            >
-              {isPositive && <TrendingUp size={12} />}
-              {isNegative && <TrendingDown size={12} />}
-              {change > 0 ? "+" : ""}
-              {change.toFixed(1)}%
-            </div>
-          )}
-        </div>
-
-        <div>
-          <p className="text-sm text-foreground-muted mb-1">{title}</p>
-          {loading ? (
-            <div className="h-8 flex items-center">
-              <Spinner className="w-5 h-5" />
-            </div>
-          ) : (
-            <p
-              className={`text-2xl font-bold ${colorClass || "text-foreground"}`}
-            >
-              {value}
-            </p>
-          )}
-          {changeLabel && (
-            <p className="text-xs text-foreground-muted mt-1">{changeLabel}</p>
-          )}
-        </div>
-      </div>
-    </Card>
+    <TooltipBox
+      title={String(label ?? payload[0]?.payload?.name ?? "")}
+      rows={payload.map((p: any) => ({ label: p.name, value: fmt(p.value), color: p.color }))}
+    />
   );
 }
 
-// Duration presets for the period filters ("Custom Range" is appended by the
+// Duration presets for the period filters ("Custom range" is appended by the
 // PeriodFilter component itself)
 export const MONTH_PRESETS = [
-  { value: "3", label: "3 Months" },
-  { value: "6", label: "6 Months" },
-  { value: "12", label: "12 Months" },
-  { value: "24", label: "24 Months" },
+  { value: "3", label: "3 months" },
+  { value: "6", label: "6 months" },
+  { value: "12", label: "12 months" },
+  { value: "24", label: "24 months" },
 ];
 
 export const MONTH_NAMES = [
@@ -96,24 +41,23 @@ export const MONTH_NAMES = [
 ].map((label, idx) => ({ value: (idx + 1).toString(), label }));
 
 export const NET_WORTH_PRESETS = [
-  { value: "6", label: "6 Months" },
-  { value: "12", label: "12 Months" },
-  { value: "24", label: "2 Years" },
-  { value: "36", label: "3 Years" },
-  { value: "60", label: "5 Years" },
+  { value: "6", label: "6 months" },
+  { value: "12", label: "12 months" },
+  { value: "24", label: "2 years" },
+  { value: "36", label: "3 years" },
+  { value: "60", label: "5 years" },
 ];
 
-// Series colors for the stacked monthly subcategory chart
-export const SUBCATEGORY_COLORS = [
-  "#ef4444",
-  "#f59e0b",
-  "#10b981",
-  "#3b82f6",
-  "#8b5cf6",
-  "#ec4899",
-  "#06b6d4",
-  "#84cc16",
-];
+// Colours for charts with several series (categories, tags), per theme.
+// No red or green: in this app they mean money out / over and money in.
+const SERIES_COLORS = {
+  light: ["#3a5fc0", "#c4621c", "#7a5bb5", "#2f8a9c", "#a8862c", "#a3507f", "#5a6b8c", "#8a93a3"],
+  dark: ["#5b8def", "#dd7f30", "#a48be0", "#5bb3c4", "#cfae4f", "#cf7fae", "#8fa0c2", "#7c8597"],
+};
+
+export function useSeriesColors(): string[] {
+  return SERIES_COLORS[useAppearance().resolvedTheme];
+}
 
 // ── Spending trends ──────────────────────────────────────────────────────────
 
@@ -168,10 +112,10 @@ export function Sparkline({ values }: { values: number[] }) {
 
 // Category/subcategory breakdowns come back from the API as
 // [{ category, <amountKey>, subcategories: [{ category, <amountKey> }] }]
-export function toSunburstSlices(
+export function toCategorySlices(
   categories: any[] | undefined,
   amountKey: "total" | "amount",
-): SunburstSlice[] {
+): CategorySlice[] {
   return (categories || []).map((cat: any) => ({
     name: cat.category,
     value: sliceMoney(cat[amountKey] ?? 0),

@@ -1,4 +1,4 @@
-// Duration preset dropdown with a "Custom Range" option that reveals two date
+// Duration preset dropdown with a "Custom range" option that reveals two date
 // inputs. Pairs with the usePeriodFilter hook, which owns the state.
 import {
   Input,
@@ -18,7 +18,7 @@ export interface PeriodOption {
 
 interface PeriodFilterProps {
   period: PeriodFilterState;
-  /** Duration presets; "Custom Range" is appended automatically */
+  /** Duration presets; "Custom range" is appended automatically */
   options: PeriodOption[];
   /** Width class for the preset dropdown */
   className?: string;
@@ -44,7 +44,7 @@ export default function PeriodFilter({
               {option.label}
             </SelectItem>
           ))}
-          <SelectItem value={CUSTOM_PERIOD}>Custom Range</SelectItem>
+          <SelectItem value={CUSTOM_PERIOD}>Custom range</SelectItem>
         </SelectContent>
       </Select>
 

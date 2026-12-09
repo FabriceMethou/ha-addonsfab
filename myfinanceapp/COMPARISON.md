@@ -188,6 +188,8 @@ Each step waits for the user's go and ships as its own release. Proposed order:
 
 **Not decided:** splitting the large files and running the browser tests in CI; settling the supported processor types.
 
+**To come back to later (noted on 2026-12-09): fewer Reports tabs.** Three tabs repeat the same figures. Monthly summary and Money flow both show income, expenses, net savings, invested, loan capital repaid, kept in cash and realised gains. Review already covers a month or a whole year. Overview's "Income vs expenses" chart repeats the three cards above it. Merging them would bring Reports from 9 tabs to about 6. The user chose to keep all the tabs for now, because a merge changes where the household looks for things.
+
 Not chased on purpose (ruled out by `CLAUDE.md`): local-first sync, iOS or desktop apps, a code core shared with the phone app.
 
 ### Design decisions (agreed on 2026-12-02)

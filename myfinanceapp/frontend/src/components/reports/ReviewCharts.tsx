@@ -29,6 +29,8 @@ type Colors = {
   good: string;
   bad: string;
   idle: string;
+  /** A hover panel drawn by the chart library itself (nivo). */
+  tooltip: string;
 };
 
 const COLORS: Record<"light" | "dark", Colors> = {
@@ -42,6 +44,7 @@ const COLORS: Record<"light" | "dark", Colors> = {
     good: "rgb(42, 125, 93)",
     bad: "rgb(181, 71, 60)",
     idle: "rgba(15, 23, 42, 0.1)",
+    tooltip: "rgb(255, 255, 255)",
   },
   dark: {
     in: "#5b8def",
@@ -53,6 +56,7 @@ const COLORS: Record<"light" | "dark", Colors> = {
     good: "rgb(122, 207, 164)",
     bad: "rgb(238, 154, 146)",
     idle: "rgba(255, 255, 255, 0.1)",
+    tooltip: "rgb(22, 27, 37)",
   },
 };
 

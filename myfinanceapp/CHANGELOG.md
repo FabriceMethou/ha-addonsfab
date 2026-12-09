@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.55.0
+
+**Reports, calmer on every tab**
+- The tabs sit on one row. On a phone, swipe them sideways instead of scrolling past four rows
+- The round charts are gone: spending by category is now a list from the largest to the smallest, each with a bar and its share. The arrow opens the subcategories, and a click on the name shows its lines
+- Bars and curves are solid, in the same colours as the Review tab (blue for money in, orange for money out)
+- The figure cards on Overview, Monthly summary, Money flow, By category and Tag reports are plainer, without the coloured icon tiles
+- Labels use ordinary capitals (**Spending trends**, **All owners**, **Current month**), and dates read *1 Dec*
+
+**Fixed**
+- Overview no longer shows *000.0%* when nothing changed, nor *+100%* when there was nothing to compare with
+- Net worth history now starts at your first account instead of months of €0.00, and the last row reads **Today** instead of the current month twice
+- By category says **Choose a category** in its empty box
+
+**Smaller changes**
+- Monthly summary shows one category list instead of a table and a chart side by side
+- Money flow: the tables are in plain text (their titles already say income or expenses), and the year box no longer has a button that empties it
+- Review: budget bars are grey and turn red only when over, as on the Budgets page (*€90.03 left*)
+- Percentages read *61.5%* everywhere, without a space
+- Investments: card explanations show in full instead of being cut off
+
 ## 2.54.0
 
 **Budgets**
