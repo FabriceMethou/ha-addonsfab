@@ -1,0 +1,376 @@
+import { PiggyBank, TrendingUp } from "lucide-react";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "../shadcn";
+import { AccountOptions } from "../AccountOptions";
+import { emptyGoalForm } from "../goals/shared";
+import { GrowthField, InvestFields } from "../goals/GoalFields";
+
+/** Moved out of the page unchanged; every prop is the page's own. */
+export default function GoalDialog(props: any) {
+  const { accountsIn, currencies, displayCurrency, goalDialog, goalForm, goalFormError, investmentAccounts, noTarget, owners, saveGoal, setGoalDialog, setGoalForm, submitGoal } = props;
+  return (
+    <>
+      {/* New / edit goal */}
+      <Dialog
+        open={!!goalDialog}
+        onOpenChange={(o) => !o && setGoalDialog(null)}
+      >
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>
+              {goalDialog?.goal
+                ? `Edit "${goalDialog.goal.name}"`
+                : goalForm.kind === "invest"
+                  ? "New monthly investment"
+                  : "New savings goal"}
+            </DialogTitle>
+            <DialogDescription>
+              {goalForm.kind === "invest"
+                ? "An amount you invest every month, in one investment account."
+                : "Something you save for, how much, and by when."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2 max-h-[65vh] overflow-y-auto pr-1">
+            {!goalDialog?.goal && (
+              <div
+                role="radiogroup"
+                aria-label="Kind of goal"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              >
+                {(
+                  [
+                    [
+                      "save",
+                      PiggyBank,
+                      "Save money",
+                      "Put money aside on an account, for something or to keep going",
+                    ],
+                    [
+                      "invest",
+                      TrendingUp,
+                      "Invest each month",
+                      "An amount that goes into an investment account every month",
+                    ],
+                  ] as const
+                ).map(([kind, Icon, title, hint]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={goalForm.kind === kind}
+                    onClick={() =>
+                      goalForm.kind !== kind &&
+                      setGoalForm({
+                        ...emptyGoalForm(displayCurrency, kind),
+                        name: goalForm.name,
+                      })
+                    }
+                    className={`text-left rounded-lg border p-3 min-h-[40px] ${
+                      goalForm.kind === kind
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:bg-surface-hover"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Icon className="h-4 w-4" /> {title}
+                    </span>
+                    <span className="block text-xs text-foreground-muted mt-1">
+                      {hint}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <FormField
+              label="Name"
+              required
+              helperText={
+                goalForm.kind === "invest"
+                  ? "What this money is for"
+                  : "What you are saving for"
+              }
+            >
+              <Input
+                value={goalForm.name}
+                onChange={(e) =>
+                  setGoalForm({ ...goalForm, name: e.target.value })
+                }
+                placeholder={
+                  goalForm.kind === "invest"
+                    ? "e.g. World fund every month"
+                    : "e.g. Summer holidays, New car"
+                }
+              />
+            </FormField>
+            {goalForm.kind === "invest" ? (
+              <InvestFields
+                form={goalForm}
+                setForm={setGoalForm}
+                accounts={investmentAccounts}
+                owners={owners || []}
+              />
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                    label="Amount to save (optional)"
+                    helperText="The total you want to reach. Leave empty to keep saving with no end"
+                  >
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={goalForm.target_amount}
+                      onChange={(e) =>
+                        setGoalForm({
+                          ...goalForm,
+                          target_amount: e.target.value,
+                        })
+                      }
+                      placeholder="0.00"
+                    />
+                  </FormField>
+                  <FormField
+                    label="By when (optional)"
+                    helperText={
+                      noTarget
+                        ? "Only with an amount to save"
+                        : "With a date, the app says what to put aside each month"
+                    }
+                  >
+                    <Input
+                      type="date"
+                      disabled={noTarget}
+                      value={noTarget ? "" : goalForm.deadline}
+                      onChange={(e) =>
+                        setGoalForm({ ...goalForm, deadline: e.target.value })
+                      }
+                    />
+                  </FormField>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField label="Whose goal">
+                    <Select
+                      value={goalForm.owner_id}
+                      onValueChange={(v) =>
+                        setGoalForm({ ...goalForm, owner_id: v })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Both of you" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">Both of you</SelectItem>
+                        {owners?.map((o: any) => (
+                          <SelectItem key={o.id} value={String(o.id)}>
+                            {o.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField
+                    label="Currency"
+                    helperText="That of the accounts the money is kept on"
+                  >
+                    <Select
+                      value={goalForm.currency}
+                      onValueChange={(v) =>
+                        setGoalForm({
+                          ...goalForm,
+                          currency: v,
+                          account_id: "",
+                        })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(currencies || [{ code: goalForm.currency }]).map(
+                          (c: any) => (
+                            <SelectItem key={c.code} value={c.code}>
+                              {c.code}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                </div>
+                <FormField
+                  label="Account the money is kept on"
+                  helperText="Where you put the money aside. Each time, you can choose another one"
+                >
+                  <Select
+                    value={goalForm.account_id}
+                    onValueChange={(v) =>
+                      setGoalForm({ ...goalForm, account_id: v })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose an account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">No account in particular</SelectItem>
+                      <AccountOptions
+                        accounts={accountsIn(goalForm.currency)}
+                        showBalance
+                      />
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                {!goalDialog?.goal && (
+                  <FormField
+                    label="Already saved (optional)"
+                    helperText="Money already set aside for this goal, on the account above"
+                  >
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={goalForm.current_amount}
+                      onChange={(e) =>
+                        setGoalForm({
+                          ...goalForm,
+                          current_amount: e.target.value,
+                        })
+                      }
+                      placeholder="0.00"
+                    />
+                  </FormField>
+                )}
+
+                <div className="rounded-lg border border-border p-4 space-y-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    Each month
+                  </p>
+                  <FormField
+                    label={
+                      noTarget
+                        ? "Amount to put aside each month"
+                        : "Amount to put aside each month (optional)"
+                    }
+                    required={noTarget}
+                    helperText={
+                      noTarget
+                        ? "With no amount to reach, the goal is this much every month"
+                        : goalForm.deadline
+                          ? "Leave empty: what is left is spread over the months until the date"
+                          : "Without a date, say how much you want to put aside each month"
+                    }
+                  >
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={goalForm.monthly_amount}
+                      onChange={(e) =>
+                        setGoalForm({
+                          ...goalForm,
+                          monthly_amount: e.target.value,
+                        })
+                      }
+                      placeholder="0.00"
+                    />
+                  </FormField>
+                  <label className="flex items-start gap-2 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={goalForm.auto_put_aside}
+                      onChange={(e) =>
+                        setGoalForm({
+                          ...goalForm,
+                          auto_put_aside: e.target.checked,
+                        })
+                      }
+                      className="w-4 h-4 mt-0.5 rounded border-border"
+                    />
+                    <span>
+                      Put it aside automatically each month
+                      <span className="block text-xs text-foreground-muted">
+                        On the day below, the app notes the month's amount as
+                        put aside on the account above (no money moves: it stays
+                        where it is).
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={goalForm.reminder && !goalForm.auto_put_aside}
+                      disabled={goalForm.auto_put_aside}
+                      onChange={(e) =>
+                        setGoalForm({ ...goalForm, reminder: e.target.checked })
+                      }
+                      className="w-4 h-4 mt-0.5 rounded border-border"
+                    />
+                    <span>
+                      Remind me when the month's amount is not put aside
+                      <span className="block text-xs text-foreground-muted">
+                        Under the bell (and on Signal, if it is set up), on the
+                        day below.
+                      </span>
+                    </span>
+                  </label>
+                  {(goalForm.auto_put_aside || goalForm.reminder) && (
+                    <FormField
+                      label="On which day of the month"
+                      helperText="1 to 28"
+                    >
+                      <Input
+                        type="number"
+                        min={1}
+                        max={28}
+                        value={goalForm.day}
+                        onChange={(e) =>
+                          setGoalForm({ ...goalForm, day: e.target.value })
+                        }
+                        className="w-24"
+                      />
+                    </FormField>
+                  )}
+                </div>
+                {noTarget && (
+                  <GrowthField form={goalForm} setForm={setGoalForm} />
+                )}
+              </>
+            )}
+
+            <FormField label="Note (optional)">
+              <Textarea
+                value={goalForm.description}
+                onChange={(e) =>
+                  setGoalForm({ ...goalForm, description: e.target.value })
+                }
+                placeholder="What it is for, where you want to go…"
+                rows={2}
+              />
+            </FormField>
+            <FormField label="Colour">
+              <input
+                type="color"
+                value={goalForm.color}
+                onChange={(e) =>
+                  setGoalForm({ ...goalForm, color: e.target.value })
+                }
+                className="w-10 h-10 rounded cursor-pointer border border-border"
+                aria-label="Colour of the goal"
+              />
+            </FormField>
+          </div>
+          {goalFormError && (
+            <p className="text-xs text-foreground-muted">{goalFormError}</p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setGoalDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={submitGoal}
+              disabled={!!goalFormError || saveGoal.isPending}
+            >
+              {goalDialog?.goal ? "Save" : "Create the goal"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

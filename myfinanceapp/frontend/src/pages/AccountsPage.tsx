@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm, Controller } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link } from "react-router-dom";
 import {
   accountsAPI,
   currenciesAPI,
@@ -30,48 +29,31 @@ import { sumMoney, roundMoney } from "../lib/money";
 import {
   Card,
   Button,
-  Badge,
   Input,
-  Label,
   Spinner,
-  Textarea,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   FormField,
   AccountsSkeleton,
 } from "../components/shadcn";
 import {
-  Plus,
-  Edit2,
-  Trash2,
   Building2,
   User,
   Wallet,
-  CheckCircle,
-  Coins,
-  History,
   AlertTriangle,
-  RefreshCw,
   Users,
   Landmark,
-  ChevronDown,
-  ChevronUp,
 } from "lucide-react";
+
+import AccountsList from "../components/accounts/AccountsList";
+import BanksList from "../components/accounts/BanksList";
+import OwnersList from "../components/accounts/OwnersList";
+import AccountDialog from "../components/accounts/AccountDialog";
+import BalanceValidationDialog from "../components/accounts/BalanceValidationDialog";
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -863,744 +845,77 @@ export default function AccountsPage() {
 
         {/* Accounts Tab */}
         <TabPanel value={tabValue} index={0}>
-          <div className="p-6">
-            <div className="flex justify-end gap-2 mb-4">
-              <Button
-                variant="outline"
-                onClick={() => recalculateBalancesMutation.mutate()}
-                disabled={recalculateBalancesMutation.isPending}
-              >
-                <RefreshCw
-                  className={`w-4 h-4 mr-2 ${recalculateBalancesMutation.isPending ? "animate-spin" : ""}`}
-                />
-                {recalculateBalancesMutation.isPending
-                  ? "Recalculating..."
-                  : "Recalculate Balances"}
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditingItem(null);
-                  resetAccountForm();
-                  setAccountDialog(true);
-                }}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Account
-              </Button>
-            </div>
-
-            {accountsData && accountsData.length > 0 ? (
-              isMobile ? (
-                /* Mobile: Card-based view */
-                <div className="space-y-2">
-                  {accountsData.map((account: any) => {
-                    const isExpanded = expandedAccount === account.id;
-                    return (
-                      <Card
-                        key={account.id}
-                        className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
-                      >
-                        <div
-                          className="p-4 cursor-pointer hover:bg-surface-hover transition-colors"
-                          onClick={() =>
-                            setExpandedAccount(isExpanded ? null : account.id)
-                          }
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="font-medium text-foreground truncate">
-                                {account.name || "-"}
-                              </p>
-                              <p className="text-xs text-foreground-muted">
-                                {account.bank_name} • {account.owner_name}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 flex-shrink-0">
-                              <span className="font-bold text-primary">
-                                {formatCurrency(
-                                  account.balance,
-                                  account.currency,
-                                )}
-                              </span>
-                              {isExpanded ? (
-                                <ChevronUp className="w-4 h-4 text-foreground-muted" />
-                              ) : (
-                                <ChevronDown className="w-4 h-4 text-foreground-muted" />
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        {isExpanded && (
-                          <div className="border-t border-border px-4 py-3">
-                            <div className="grid grid-cols-2 gap-3 mb-3">
-                              <div>
-                                <p className="text-xs text-foreground-muted">
-                                  Type
-                                </p>
-                                <Badge variant="default" size="sm">
-                                  {account.account_type}
-                                </Badge>
-                              </div>
-                              <div>
-                                <p className="text-xs text-foreground-muted">
-                                  Currency
-                                </p>
-                                <p className="text-sm font-medium">
-                                  {account.currency}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-xs text-foreground-muted">
-                                  Opened
-                                </p>
-                                <p className="text-sm">
-                                  {account.opening_date
-                                    ? new Date(
-                                        account.opening_date,
-                                      ).toLocaleDateString("de-DE")
-                                    : "-"}
-                                </p>
-                              </div>
-                            </div>
-                            {accountStatementNote(account) && (
-                              <p className="text-xs text-foreground-muted mb-3">
-                                {accountStatementNote(account)}
-                              </p>
-                            )}
-                            <div className="flex gap-1 pt-2 border-t border-border">
-                              {takesStatement(account) && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => openStatement(account)}
-                                >
-                                  <Coins className="w-4 h-4 mr-1 text-warning" />{" "}
-                                  Update value
-                                </Button>
-                              )}
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleOpenValidation(account)}
-                              >
-                                <CheckCircle className="w-4 h-4 mr-1 text-success" />{" "}
-                                Validate
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEditAccount(account)}
-                              >
-                                <Edit2 className="w-4 h-4 mr-1" /> Edit
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  setDeleteConfirm({
-                                    type: "account",
-                                    item: account,
-                                  })
-                                }
-                              >
-                                <Trash2 className="w-4 h-4 mr-1 text-error" />{" "}
-                                Delete
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </Card>
-                    );
-                  })}
-                </div>
-              ) : (
-                /* Desktop: Table view */
-                <div className="rounded-lg border border-border overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Account</TableHead>
-                        <TableHead>Bank</TableHead>
-                        <TableHead>Owner</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead className="text-right">Balance</TableHead>
-                        <TableHead>Currency</TableHead>
-                        <TableHead>Opened</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {accountsData.map((account: any) => (
-                        <TableRow key={account.id}>
-                          <TableCell className="font-medium">
-                            {account.name || "-"}
-                          </TableCell>
-                          <TableCell>{account.bank_name}</TableCell>
-                          <TableCell>{account.owner_name}</TableCell>
-                          <TableCell>
-                            <Badge variant="default" size="sm">
-                              {account.account_type}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right font-bold">
-                            {formatCurrency(account.balance, account.currency)}
-                            {accountStatementNote(account) && (
-                              <span className="block text-xs font-normal text-foreground-muted">
-                                {accountStatementNote(account)}
-                              </span>
-                            )}
-                            {goalNote(account) && (
-                              <Link
-                                to="/envelopes"
-                                className="block text-xs font-normal text-foreground-muted hover:underline"
-                                title="Money set aside for savings goals"
-                              >
-                                {formatCurrency(
-                                  goalNote(account)!.reserved,
-                                  account.currency,
-                                )}{" "}
-                                for goals ·{" "}
-                                <span
-                                  className={
-                                    goalNote(account)!.free < 0
-                                      ? "text-error"
-                                      : "text-success"
-                                  }
-                                >
-                                  {formatCurrency(
-                                    goalNote(account)!.free,
-                                    account.currency,
-                                  )}{" "}
-                                  free
-                                </span>
-                              </Link>
-                            )}
-                          </TableCell>
-                          <TableCell>{account.currency}</TableCell>
-                          <TableCell>
-                            {account.opening_date
-                              ? new Date(
-                                  account.opening_date,
-                                ).toLocaleDateString("de-DE")
-                              : "-"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex gap-1 justify-end">
-                              {takesStatement(account) && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => openStatement(account)}
-                                  title="Update value from your statement"
-                                >
-                                  <Coins className="w-4 h-4 text-warning" />
-                                </Button>
-                              )}
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleOpenValidation(account)}
-                                title="Validate Balance"
-                              >
-                                <CheckCircle className="w-4 h-4 text-success" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditAccount(account)}
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() =>
-                                  setDeleteConfirm({
-                                    type: "account",
-                                    item: account,
-                                  })
-                                }
-                              >
-                                <Trash2 className="w-4 h-4 text-error" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )
-            ) : (
-              <div className="rounded-lg border border-border p-12">
-                <div className="flex flex-col items-center justify-center text-foreground-muted">
-                  <Wallet className="h-12 w-12 mb-2 opacity-50" />
-                  <p>No accounts found</p>
-                  <Button
-                    onClick={() => {
-                      setEditingItem(null);
-                      resetAccountForm();
-                      setAccountDialog(true);
-                    }}
-                    className="mt-4"
-                    size="sm"
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add Your First Account
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
+          <AccountsList
+            accountStatementNote={accountStatementNote}
+            accountsData={accountsData}
+            expandedAccount={expandedAccount}
+            formatCurrency={formatCurrency}
+            goalNote={goalNote}
+            handleEditAccount={handleEditAccount}
+            handleOpenValidation={handleOpenValidation}
+            isMobile={isMobile}
+            openStatement={openStatement}
+            recalculateBalancesMutation={recalculateBalancesMutation}
+            resetAccountForm={resetAccountForm}
+            setAccountDialog={setAccountDialog}
+            setDeleteConfirm={setDeleteConfirm}
+            setEditingItem={setEditingItem}
+            setExpandedAccount={setExpandedAccount}
+            takesStatement={takesStatement}
+          />
         </TabPanel>
 
         {/* Banks Tab */}
         <TabPanel value={tabValue} index={1}>
-          <div className="p-6">
-            <div className="flex justify-end mb-4">
-              <Button
-                onClick={() => {
-                  setEditingBank(null);
-                  resetBankForm();
-                  setBankDialog(true);
-                }}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Bank
-              </Button>
-            </div>
-
-            <div className="rounded-lg border border-border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Bank Name</TableHead>
-                    <TableHead className="text-right">Accounts</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {banksData && banksData.length > 0 ? (
-                    banksData.map((bank: any) => {
-                      const bankAccountCount =
-                        accountsData?.filter((a: any) => a.bank_id === bank.id)
-                          .length || 0;
-                      return (
-                        <TableRow key={bank.id}>
-                          <TableCell className="font-medium">
-                            {bank.name}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Badge variant="default" size="sm">
-                              {bankAccountCount}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex gap-1 justify-end">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditBank(bank)}
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setDeleteBankConfirm(bank)}
-                                disabled={bankAccountCount > 0}
-                                title={
-                                  bankAccountCount > 0
-                                    ? "Cannot delete bank with accounts"
-                                    : "Delete bank"
-                                }
-                              >
-                                <Trash2 className="w-4 h-4 text-error" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  ) : (
-                    <TableRow>
-                      <TableCell colSpan={3} className="text-center py-12">
-                        <div className="flex flex-col items-center justify-center text-foreground-muted">
-                          <Building2 className="h-12 w-12 mb-2 opacity-50" />
-                          <p>No banks found</p>
-                          <Button
-                            onClick={() => {
-                              setEditingBank(null);
-                              resetBankForm();
-                              setBankDialog(true);
-                            }}
-                            className="mt-4"
-                            size="sm"
-                          >
-                            <Plus className="w-4 h-4 mr-2" />
-                            Add Your First Bank
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+          <BanksList
+            accountsData={accountsData}
+            banksData={banksData}
+            handleEditBank={handleEditBank}
+            resetBankForm={resetBankForm}
+            setBankDialog={setBankDialog}
+            setDeleteBankConfirm={setDeleteBankConfirm}
+            setEditingBank={setEditingBank}
+          />
         </TabPanel>
 
         {/* Owners Tab */}
         <TabPanel value={tabValue} index={2}>
-          <div className="p-6">
-            <div className="flex justify-end mb-4">
-              <Button
-                onClick={() => {
-                  setEditingOwner(null);
-                  resetOwnerForm();
-                  setOwnerDialog(true);
-                }}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Owner
-              </Button>
-            </div>
-
-            <div className="rounded-lg border border-border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Owner Name</TableHead>
-                    <TableHead className="text-right">Accounts</TableHead>
-                    <TableHead className="text-right">Total Balance</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {ownersData && ownersData.length > 0 ? (
-                    ownersData.map((owner: any) => {
-                      const ownerAccounts =
-                        accountsData?.filter(
-                          (a: any) => a.owner_id === owner.id,
-                        ) || [];
-                      // Use summaryData for total balance - it's already converted to display currency
-                      const ownerSummary = summaryData?.find(
-                        (s: any) => s.owner_id === owner.id,
-                      );
-                      const ownerTotalBalance =
-                        ownerSummary?.total_balance || 0;
-
-                      return (
-                        <TableRow key={owner.id}>
-                          <TableCell className="font-medium">
-                            {owner.name}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Badge variant="default" size="sm">
-                              {ownerAccounts.length}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right font-bold">
-                            {formatCurrency(ownerTotalBalance, displayCurrency)}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex gap-1 justify-end">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditOwner(owner)}
-                              >
-                                <Edit2 className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => setDeleteOwnerConfirm(owner)}
-                                disabled={ownerAccounts.length > 0}
-                                title={
-                                  ownerAccounts.length > 0
-                                    ? "Cannot delete owner with accounts"
-                                    : "Delete owner"
-                                }
-                              >
-                                <Trash2 className="w-4 h-4 text-error" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  ) : (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center py-12">
-                        <div className="flex flex-col items-center justify-center text-foreground-muted">
-                          <Users className="h-12 w-12 mb-2 opacity-50" />
-                          <p>No owners found</p>
-                          <Button
-                            onClick={() => {
-                              setEditingOwner(null);
-                              resetOwnerForm();
-                              setOwnerDialog(true);
-                            }}
-                            className="mt-4"
-                            size="sm"
-                          >
-                            <Plus className="w-4 h-4 mr-2" />
-                            Add Your First Owner
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
+          <OwnersList
+            accountsData={accountsData}
+            displayCurrency={displayCurrency}
+            formatCurrency={formatCurrency}
+            handleEditOwner={handleEditOwner}
+            ownersData={ownersData}
+            resetOwnerForm={resetOwnerForm}
+            setDeleteOwnerConfirm={setDeleteOwnerConfirm}
+            setEditingOwner={setEditingOwner}
+            setOwnerDialog={setOwnerDialog}
+            summaryData={summaryData}
+          />
         </TabPanel>
       </Card>
 
-      {/* Account Dialog */}
-      <Dialog open={accountDialog} onOpenChange={setAccountDialog}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingItem ? "Edit Account" : "Add Account"}
-            </DialogTitle>
-            <DialogDescription>
-              {editingItem
-                ? "Update the account details below."
-                : "Enter the details for your new account."}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleAccountSubmit(onAccountSubmit)}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
-              <FormField label="Account Name" className="sm:col-span-2">
-                <Input
-                  {...accountRegister("name")}
-                  placeholder="e.g., Main Checking"
-                />
-              </FormField>
-              <FormField
-                label="Bank"
-                error={accountErrors.bank_id?.message}
-                required
-                className="sm:col-span-2"
-              >
-                <Controller
-                  name="bank_id"
-                  control={accountControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select bank" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {banksData?.map((bank: any) => (
-                          <SelectItem key={bank.id} value={bank.id.toString()}>
-                            {bank.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField
-                label="Owner"
-                error={accountErrors.owner_id?.message}
-                required
-                className="sm:col-span-2"
-              >
-                <Controller
-                  name="owner_id"
-                  control={accountControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select owner" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {ownersData?.map((owner: any) => (
-                          <SelectItem
-                            key={owner.id}
-                            value={owner.id.toString()}
-                          >
-                            {owner.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField
-                label="Account Type"
-                error={accountErrors.account_type?.message}
-                required
-              >
-                <Controller
-                  name="account_type"
-                  control={accountControl}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {accountTypesData?.map((type: string) => (
-                          <SelectItem key={type} value={type}>
-                            {type.charAt(0).toUpperCase() + type.slice(1)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField
-                label="Currency"
-                error={accountErrors.currency?.message}
-                required
-                helperText={
-                  currencyFixed
-                    ? "Fixed: the account already has transactions in it"
-                    : undefined
-                }
-              >
-                <Controller
-                  name="currency"
-                  control={accountControl}
-                  render={({ field }) => (
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={currencyFixed}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select currency" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {currenciesData?.map((currency: any) => (
-                          <SelectItem key={currency.code} value={currency.code}>
-                            {currency.code} - {currency.name} ({currency.symbol}
-                            )
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-              <FormField
-                label="Current Balance"
-                error={accountErrors.balance?.message}
-                required
-                helperText={
-                  editingItem
-                    ? "Comes from the opening balance and the transactions"
-                    : accountFormValues.account_type !== "investment"
-                      ? "Limited to 2 decimal places"
-                      : undefined
-                }
-              >
-                <Input
-                  type="number"
-                  step={
-                    accountFormValues.account_type === "investment"
-                      ? "any"
-                      : "0.01"
-                  }
-                  // Read-only rather than disabled: the form still needs its value.
-                  readOnly={!!editingItem}
-                  className={
-                    editingItem ? "opacity-60 cursor-not-allowed" : undefined
-                  }
-                  {...accountRegister("balance")}
-                  onBlur={() => handleBalanceBlur("balance")}
-                />
-              </FormField>
-              <FormField
-                label="Opening Balance"
-                error={accountErrors.opening_balance?.message}
-                helperText={
-                  editingItem
-                    ? "Changing it, or the opening date, recalculates the balance"
-                    : undefined
-                }
-              >
-                <Input
-                  type="number"
-                  step={
-                    accountFormValues.account_type === "investment"
-                      ? "any"
-                      : "0.01"
-                  }
-                  {...accountRegister("opening_balance")}
-                  onBlur={() => handleBalanceBlur("opening_balance")}
-                  placeholder="Initial balance"
-                />
-              </FormField>
-              <FormField label="Opening Date">
-                <Input type="date" {...accountRegister("opening_date")} />
-              </FormField>
-              <FormField label="Linked Account (for investments)">
-                <Controller
-                  name="linked_account_id"
-                  control={accountControl}
-                  render={({ field }) => (
-                    <Select
-                      value={field.value || ""}
-                      onValueChange={field.onChange}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="None" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="">None</SelectItem>
-                        {accountsData
-                          ?.filter(
-                            (a: any) =>
-                              a.account_type !== "investment" &&
-                              a.id !== editingItem?.id,
-                          )
-                          .map((account: any) => (
-                            <SelectItem
-                              key={account.id}
-                              value={account.id.toString()}
-                            >
-                              {account.name ||
-                                `${account.bank_name} - ${account.account_type}`}{" "}
-                              ({account.currency})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </FormField>
-            </div>
-            <DialogFooter>
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => setAccountDialog(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                loading={
-                  createAccountMutation.isPending ||
-                  updateAccountMutation.isPending
-                }
-                disabled={!isAccountValid}
-              >
-                {editingItem ? "Update" : "Create"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <AccountDialog
+        accountControl={accountControl}
+        accountDialog={accountDialog}
+        accountErrors={accountErrors}
+        accountFormValues={accountFormValues}
+        accountRegister={accountRegister}
+        accountTypesData={accountTypesData}
+        accountsData={accountsData}
+        banksData={banksData}
+        createAccountMutation={createAccountMutation}
+        currenciesData={currenciesData}
+        currencyFixed={currencyFixed}
+        editingItem={editingItem}
+        handleAccountSubmit={handleAccountSubmit}
+        handleBalanceBlur={handleBalanceBlur}
+        isAccountValid={isAccountValid}
+        onAccountSubmit={onAccountSubmit}
+        ownersData={ownersData}
+        setAccountDialog={setAccountDialog}
+        updateAccountMutation={updateAccountMutation}
+      />
 
       {/* Bank Dialog */}
       <Dialog open={bankDialog} onOpenChange={setBankDialog}>
@@ -1818,173 +1133,18 @@ export default function AccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Balance Validation Dialog */}
-      <Dialog open={validationDialog} onOpenChange={setValidationDialog}>
-        <DialogContent size="xl">
-          <DialogHeader>
-            <DialogTitle
-              className="truncate pr-8"
-              title={`Validate Account Balance: ${validatingAccount?.name ? `${validatingAccount.name} (${validatingAccount.bank_name})` : `${validatingAccount?.bank_name} - ${validatingAccount?.account_type}`}`}
-            >
-              Validate Account Balance:{" "}
-              {validatingAccount?.name
-                ? `${validatingAccount.name} (${validatingAccount.bank_name})`
-                : `${validatingAccount?.bank_name} - ${validatingAccount?.account_type}`}
-            </DialogTitle>
-            <DialogDescription>
-              Compare the system balance with your actual account balance to
-              identify discrepancies.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4 space-y-4 max-h-[60vh] overflow-y-auto">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-4 rounded-lg bg-info/10 border border-info/20 min-w-0">
-                <p className="text-sm text-foreground-muted mb-1">
-                  System Balance:
-                </p>
-                <p className="text-xl font-bold text-foreground truncate">
-                  {validatingAccount &&
-                    formatCurrency(
-                      validatingAccount.balance,
-                      validatingAccount.currency,
-                    )}
-                </p>
-              </div>
-              <div className="space-y-1.5 min-w-0">
-                <Label htmlFor="validation-actual-balance">
-                  Actual Balance (from bank statement)
-                </Label>
-                <Input
-                  id="validation-actual-balance"
-                  type="number"
-                  step={
-                    validatingAccount?.account_type === "investment"
-                      ? "any"
-                      : "0.01"
-                  }
-                  value={validationForm.actual_balance}
-                  onChange={(e) =>
-                    setValidationForm({
-                      ...validationForm,
-                      actual_balance: e.target.value,
-                    })
-                  }
-                  onBlur={() => {
-                    if (!validationForm.actual_balance) return;
-                    const isInvestment =
-                      validatingAccount?.account_type === "investment";
-                    const formatted = formatBalanceInput(
-                      validationForm.actual_balance,
-                      isInvestment,
-                    );
-                    setValidationForm({
-                      ...validationForm,
-                      actual_balance: formatted,
-                    });
-                  }}
-                  className="w-full"
-                />
-                {validatingAccount?.account_type !== "investment" && (
-                  <p className="text-xs text-foreground-muted mt-1">
-                    Limited to 2 decimal places
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="validation-notes">Notes (optional)</Label>
-              <Textarea
-                id="validation-notes"
-                value={validationForm.notes}
-                onChange={(e) =>
-                  setValidationForm({
-                    ...validationForm,
-                    notes: e.target.value,
-                  })
-                }
-                placeholder="Add any notes about this validation..."
-                rows={3}
-              />
-            </div>
-
-            {validationHistory.length > 0 && (
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <History className="w-4 h-4" />
-                  <span className="font-semibold">Recent Validations</span>
-                </div>
-                <div className="rounded-lg border border-border overflow-hidden [&>div]:mx-0 [&>div]:px-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead className="text-right">System</TableHead>
-                        <TableHead className="text-right">Actual</TableHead>
-                        <TableHead className="text-right">Difference</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {validationHistory.map((val: any) => (
-                        <TableRow key={val.id}>
-                          <TableCell>
-                            {new Date(val.validation_date).toLocaleDateString()}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatCurrency(
-                              val.system_balance,
-                              validatingAccount?.currency,
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatCurrency(
-                              val.actual_balance,
-                              validatingAccount?.currency,
-                            )}
-                          </TableCell>
-                          <TableCell
-                            className={`text-right ${val.is_match ? "text-success" : "text-error"}`}
-                          >
-                            {val.difference >= 0 ? "+" : ""}
-                            {formatCurrency(
-                              val.difference,
-                              validatingAccount?.currency,
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={val.is_match ? "success" : "error"}
-                              size="sm"
-                            >
-                              {val.is_match ? "Match" : "Mismatch"}
-                            </Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setValidationDialog(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="success"
-              onClick={handleSaveValidation}
-              loading={createValidationMutation.isPending}
-              disabled={!validationForm.actual_balance}
-            >
-              Save Validation
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <BalanceValidationDialog
+        createValidationMutation={createValidationMutation}
+        formatBalanceInput={formatBalanceInput}
+        formatCurrency={formatCurrency}
+        handleSaveValidation={handleSaveValidation}
+        setValidationDialog={setValidationDialog}
+        setValidationForm={setValidationForm}
+        validatingAccount={validatingAccount}
+        validationDialog={validationDialog}
+        validationForm={validationForm}
+        validationHistory={validationHistory}
+      />
       <StatementValueDialog
         target={statementTarget}
         onClose={() => setStatementTarget(null)}
