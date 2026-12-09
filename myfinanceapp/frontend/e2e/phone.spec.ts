@@ -8,7 +8,7 @@ test("Phone payments opens after the new-look dashboard, and Modify adds the lin
   await page.request.put("/api/auth/appearance", { headers, data: { look: "new", theme: "light" } });
   await page.reload();
   await page.getByText("Dashboard", { exact: true }).first().click();
-  await expect(page.getByText("This month")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This month" })).toBeVisible();
   await page.getByText("Phone payments", { exact: true }).first().click();
 
   await expect(page.getByText("Expense of €12.00 at E2E Market")).toBeVisible();

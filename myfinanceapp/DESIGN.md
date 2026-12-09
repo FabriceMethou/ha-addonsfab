@@ -41,7 +41,11 @@ default, and stays until the household has reviewed the new look.
 - **Type**: semi-bold at most (`font-bold` is drawn as 600 in the new look);
   amounts use `tabular-nums` and align right.
 - **Surfaces**: `glass` (via `Card`) or `glass rounded-2xl border border-border`.
-  No glow blobs, no grow-on-hover.
+  No glow blobs, no grow-on-hover, no colour washes behind the page (2.50.0).
+- **Bars and accent** (2.50.0): progress bars are solid, never a gradient. In a
+  list of bars only the one that matters takes `bg-primary`, the rest
+  `bg-foreground-subtle/50`. Labels and headings are sentence case, never
+  uppercase with wide tracking.
 - **One sentence first**: a screen opens with the answer to its question
   ("Left in this month's budgets"), details below.
 - **Words for her**: say what a figure means ("What you own, minus debts"),

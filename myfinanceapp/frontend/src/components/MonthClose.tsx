@@ -5,6 +5,7 @@
  * added all my lines". Once everything is ticked, the month's review is sent
  * on Signal (app/month_close.py). Colours by name, so it suits both looks.
  */
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
@@ -63,8 +64,10 @@ const day = (iso: string) => format(new Date(`${iso.slice(0, 10)}T00:00:00`), 'd
 const moment = (stamp: string) => format(new Date(`${stamp.replace(' ', 'T')}Z`), 'd MMMM');
 const nameOf = (username: string) => username.charAt(0).toUpperCase() + username.slice(1);
 
-export default function MonthClose({ className = '' }: { className?: string }) {
+/** compact (the new-look dashboard): one line until opened, so a chore does not outshout the month. */
+export default function MonthClose({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const { data } = useMonthClose();
+  const [open, setOpen] = useState(!compact);
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -103,7 +106,13 @@ export default function MonthClose({ className = '' }: { className?: string }) {
       <div className="flex items-center gap-2">
         <CalendarCheck className="w-5 h-5 text-primary" />
         <h2 id="close-title" className="text-base font-semibold text-foreground">Close {state.label}</h2>
-        {!closed && <span className="ml-auto text-sm tabular-nums text-foreground-muted">{doneSteps} of {steps} done</span>}
+        {!closed && <span className="ml-auto text-sm tabular-nums text-foreground-muted whitespace-nowrap">{doneSteps} of {steps} done</span>}
+        {!closed && compact && (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="close-steps"
+                  className="h-10 px-4 rounded-lg border border-border text-sm text-foreground hover:bg-surface-hover transition-colors">
+            {open ? 'Hide' : doneSteps === 0 ? 'Start' : 'Continue'}
+          </button>
+        )}
       </div>
 
       {closed ? (
@@ -114,14 +123,14 @@ export default function MonthClose({ className = '' }: { className?: string }) {
             <Link to="/reports" className="text-primary hover:underline">Open the review</Link>
           </span>
         </p>
-      ) : (
-        <p className="text-sm text-foreground-muted">
+      ) : open && (
+        <p id="close-steps" className="text-sm text-foreground-muted">
           Check that every line of {state.label} is in, and that each account below agrees with the bank.
           When everything here is ticked, the month's review is sent on Signal.
         </p>
       )}
 
-      {!closed && state.accounts.length > 0 && (
+      {!closed && open && state.accounts.length > 0 && (
         <div>
           <div className="text-xs font-semibold text-foreground-muted mb-1.5">Accounts checked up to {day(state.month_end)}</div>
           <ul className="flex flex-col gap-2">
@@ -164,7 +173,7 @@ export default function MonthClose({ className = '' }: { className?: string }) {
         </div>
       )}
 
-      {!closed && state.people.length > 0 && (
+      {!closed && open && state.people.length > 0 && (
         <div>
           <div className="text-xs font-semibold text-foreground-muted mb-1.5">All lines added</div>
           <ul className="flex flex-col gap-2">
@@ -185,7 +194,7 @@ export default function MonthClose({ className = '' }: { className?: string }) {
         </div>
       )}
 
-      {!closed && state.reminders !== 'on' && (
+      {!closed && open && state.reminders !== 'on' && (
         <p className="text-xs text-foreground-subtle">
           {state.reminders === 'paused' && state.paused_until
             ? `Reminders are paused until ${day(state.paused_until)}.`
@@ -194,7 +203,7 @@ export default function MonthClose({ className = '' }: { className?: string }) {
         </p>
       )}
 
-      {!closed && mine && (
+      {!closed && open && mine && (
         <Button
           variant={mine.done ? 'outline' : 'default'}
           aria-pressed={mine.done}

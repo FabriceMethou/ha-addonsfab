@@ -6,7 +6,7 @@
  * - The colour utilities below come from tailwind.new.cjs: every named colour
  *   is redrawn from the --n-… variables, light or dark.
  * - Then the glass, the background and a few corrections the utilities
- *   cannot make (solid buttons, glows, chart colours, type weight).
+ *   cannot make (solid buttons, no glows, chart colours, type weight).
  *
  * Values: the approved mockup (calm glass, "medium"), see COMPARISON.md.
  */
@@ -35,9 +35,6 @@ html[data-look="new"] {
   --n-warn: 231 193 110;      --n-warn-solid: 142 91 18;
   --n-info: 110 196 206;
   --n-violet: 167 152 240;
-  --n-glow-1: rgba(59, 130, 246, 0.22);
-  --n-glow-2: rgba(168, 85, 247, 0.14);
-  --n-glow-3: rgba(20, 184, 166, 0.12);
   --n-highlight: rgba(255, 255, 255, 0.07);
   --n-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
@@ -62,9 +59,6 @@ html[data-look="new"][data-theme="light"] {
   --n-warn: 142 91 18;        --n-warn-solid: 142 91 18;
   --n-info: 30 111 124;
   --n-violet: 98 79 176;
-  --n-glow-1: rgba(59, 130, 246, 0.16);
-  --n-glow-2: rgba(168, 85, 247, 0.12);
-  --n-glow-3: rgba(20, 184, 166, 0.12);
   --n-highlight: rgba(255, 255, 255, 0.85);
   --n-shadow: 0 8px 28px rgba(15, 23, 42, 0.07);
 }
@@ -72,16 +66,12 @@ html[data-look="new"][data-theme="light"] {
 /* ── Page, glass and type ─────────────────────────────────────────────────── */
 
 html[data-look="new"] body {
-  background:
-    radial-gradient(900px 600px at 8% 0%, var(--n-glow-1), transparent 60%),
-    radial-gradient(800px 600px at 95% 25%, var(--n-glow-2), transparent 60%),
-    radial-gradient(1000px 700px at 40% 100%, var(--n-glow-3), transparent 60%),
-    rgb(var(--n-bg));
-  background-attachment: fixed;
+  /* A plain page (2.50.0): no colour washes behind the content. */
+  background: rgb(var(--n-bg));
   color: rgb(var(--n-fg));
 }
 
-/* The page wrapper paints bg-background over the body: let the glows through. */
+/* The page wrapper paints bg-background over the body: show the body's. */
 html[data-look="new"] .min-h-screen.bg-background {
   background-color: transparent;
 }

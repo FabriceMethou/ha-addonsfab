@@ -461,7 +461,7 @@ export default function BudgetsPage() {
                 return (
                   <Card
                     key={budget.id}
-                    className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-all ${
+                    className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${
                       isExpanded ? "ring-2 ring-primary/50" : ""
                     }`}
                   >

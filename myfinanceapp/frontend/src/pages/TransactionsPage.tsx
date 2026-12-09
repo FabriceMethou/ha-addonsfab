@@ -1149,7 +1149,7 @@ export default function TransactionsPage() {
             <Fragment key={transaction.id}>
             {dayHeader && <div className="tx-day">{dayHeader}</div>}
             <Card
-              className={`${isNew ? "tx-row" : "rounded-xl"} overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-all ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
+              className={`${isNew ? "tx-row" : "rounded-xl"} overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
             >
               {/* Collapsed View - Click to Expand */}
               <div

@@ -92,7 +92,7 @@ LABEL \
     io.hass.description="Personal finance management with transaction tracking and reporting" \
     io.hass.arch="aarch64|amd64" \
     io.hass.type="addon" \
-    io.hass.version="2.49.0" \
+    io.hass.version="2.50.0" \
     maintainer="Fabrice Methou" \
     org.opencontainers.image.title="Finance Tracker" \
     org.opencontainers.image.description="Personal finance management application with React frontend and FastAPI backend" \

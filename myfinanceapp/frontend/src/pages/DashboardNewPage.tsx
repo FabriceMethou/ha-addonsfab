@@ -33,7 +33,7 @@ const CHART_ACCENT = { light: "rgb(58, 95, 192)", dark: "rgb(155, 188, 243)" };
 
 type BlockId = "attention" | "close" | "bills" | "month" | "networth" | "spending" | "investments";
 const BLOCKS: { id: BlockId; label: string }[] = [
-  { id: "attention", label: "Budgets nearly used" },
+  { id: "attention", label: "Budgets nearly used or over" },
   { id: "close", label: "Close last month" },
   { id: "bills", label: "Bills coming up" },
   { id: "month", label: "This month" },
@@ -185,7 +185,7 @@ export default function DashboardNewPage() {
   const compare = (now: number, before: number, moreIsGood: boolean) => {
     // A month in progress against a whole month says nothing yet ("−100%" on
     // the 2nd): show last month's figure as a reference instead.
-    if (isCurrentMonth) return { text: `${prevName}: ${money(before)}`, tone: "muted" };
+    if (isCurrentMonth) return { text: `All of ${prevName}: ${money(before)}`, tone: "muted" };
     const diff = subtractMoney(now, before);
     if (Math.abs(diff) < 0.005) return { text: `Same as ${prevName}`, tone: "muted" };
     const more = diff > 0;
@@ -198,7 +198,12 @@ export default function DashboardNewPage() {
   const netWorthNow = isCurrentMonth ? (netWorth.data?.net_worth ?? 0) : (netWorthMonth?.end_net_worth ?? 0);
   const netWorthChange: number | undefined = netWorthMonth?.change;
   const trendData = useMemo(
-    () => (Array.isArray(trend) ? trend : []).map((p: any) => ({ month: p.month, value: p.net_worth })),
+    () => {
+      const points = (Array.isArray(trend) ? trend : []).map((p: any) => ({ month: p.month, value: p.net_worth }));
+      // Months before the first account read as 0: they are not a fall, leave them out.
+      const first = points.findIndex((p) => Math.abs(p.value) >= 0.005);
+      return first < 0 ? [] : points.slice(first);
+    },
     [trend],
   );
 
@@ -228,7 +233,7 @@ export default function DashboardNewPage() {
   const blocks: Record<BlockId, JSX.Element | null> = {
     attention: (
       <section aria-labelledby="att-title" className={`${card} p-5 flex flex-col gap-4`}>
-        <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used</h2>
+        <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used or over</h2>
         {nearlyUsed.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-foreground-muted">
             <CheckCircle2 className="w-5 h-5 text-success" />
@@ -244,7 +249,7 @@ export default function DashboardNewPage() {
                 <span className="tabular-nums text-foreground-muted">{money(b.actual)} of {money(b.budget)}</span>
               </div>
               <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden">
-                <div className={`h-full rounded-full bg-gradient-to-r ${over ? "from-error/40 to-error" : "from-warning/40 to-warning"}`}
+                <div className={`h-full rounded-full ${over ? "bg-error" : "bg-warning"}`}
                      style={{ width: `${pct}%` }} />
               </div>
               <span className={`text-xs ${over ? "text-error" : "text-warning"}`}>
@@ -260,7 +265,7 @@ export default function DashboardNewPage() {
     month: (
       <section aria-labelledby="month-title" className="flex flex-col gap-3">
         <h2 id="month-title" className="text-lg font-semibold text-foreground">This month</h2>
-        <div className={`grid gap-4 grid-cols-1 sm:grid-cols-2 ${repaidNow > 0.005 || repaidBefore > 0.005 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+        <div className={`grid gap-4 grid-cols-2 ${repaidNow > 0.005 || repaidBefore > 0.005 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
           {[
             { label: "Money in", value: income, note: compare(income, prevIncome, true), flow: "income" },
             { label: "Spent", value: spent, note: compare(spent, prevSpent, false), flow: "expense" },
@@ -274,7 +279,7 @@ export default function DashboardNewPage() {
               : []),
           ].map((k) => (
             <button key={k.label} type="button" onClick={() => showTransactions(k.flow)}
-                    className={`${card} p-5 text-left hover:bg-card-hover transition-colors`}
+                    className={`${card} p-5 text-left flex flex-col justify-start hover:bg-card-hover transition-colors [&:last-child:nth-child(odd)]:col-span-2 xl:[&:last-child:nth-child(odd)]:col-span-1`}
                     aria-label={`${k.label}: ${money(k.value)}. Show the lines`}>
               <div className="text-sm text-foreground-muted">{k.label}</div>
               <div className="text-2xl font-semibold tabular-nums text-foreground mt-1.5 mb-1">{money(k.value)}</div>
@@ -306,7 +311,7 @@ export default function DashboardNewPage() {
                 </defs>
                 <XAxis dataKey="month" hide />
                 <YAxis hide domain={["dataMin", "dataMax"]} />
-                <Tooltip formatter={(value: number) => [money(value), "Net worth"]} />
+                <Tooltip separator=": " formatter={(value: number) => [money(value), "Net worth"]} />
                 <Area type="monotone" dataKey="value" stroke={accent} strokeWidth={2}
                       fill="url(#nw-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
               </AreaChart>
@@ -328,20 +333,25 @@ export default function DashboardNewPage() {
         </div>
         {categories.length === 0 ? (
           <p className="text-sm text-foreground-muted">No spending this month yet.</p>
-        ) : categories.map((c: any) => (
-          <div key={c.category} className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(90px, 140px) minmax(0, 1fr) auto" }}>
+        ) : (
+          // One grid for all rows: the amount column fits the widest amount, so every track ends at the same place.
+          <div className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(72px, 140px) minmax(0, 1fr) auto" }}>
+          {categories.map((c: any) => (
+          <div key={c.category} className="contents">
             <span className="truncate text-foreground">{c.category || "Other"}</span>
             <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
-              <div className="h-full rounded-full bg-gradient-to-r from-primary/30 to-primary"
+              <div className={`h-full rounded-full ${c.total === topCategory ? "bg-primary" : "bg-foreground-subtle/50"}`}
                    style={{ width: `${topCategory > 0 ? Math.max(2, (c.total / topCategory) * 100) : 0}%` }} />
             </div>
             <span className="tabular-nums text-right text-foreground">{money(c.total)}</span>
           </div>
-        ))}
+          ))}
+          </div>
+        )}
       </section>
     ),
     // Nothing to close (switched off, or nothing to check): no block.
-    close: showsMonthClose(monthClose) ? <MonthClose className={`${card} p-5`} /> : null,
+    close: showsMonthClose(monthClose) ? <MonthClose compact className={`${card} p-5`} /> : null,
     bills: (
       <div className={`${card} p-5`}>
         <UpcomingBills />
@@ -414,9 +424,10 @@ export default function DashboardNewPage() {
           </button>
         )}
         <button type="button" onClick={() => setEditing(!editing)} aria-pressed={editing}
-                className="ml-auto flex items-center gap-2 h-10 px-4 rounded-xl border border-border text-sm text-foreground hover:bg-surface-hover">
+                aria-label={editing ? "Done" : "Edit dashboard"}
+                className="ml-auto flex items-center gap-2 h-10 px-3 sm:px-4 rounded-xl border border-border text-sm text-foreground hover:bg-surface-hover transition-colors">
           <SlidersHorizontal className="w-4 h-4" />
-          {editing ? "Done" : "Edit dashboard"}
+          <span className="hidden sm:inline">{editing ? "Done" : "Edit dashboard"}</span>
         </button>
       </header>
 
@@ -478,7 +489,7 @@ export default function DashboardNewPage() {
             </div>
             <div role="img" aria-label={`${money(spentInBudgets)} spent of ${money(budgeted)} budgeted`}
                  className="h-2.5 rounded-full bg-surface-hover overflow-hidden">
-              <div className="h-full rounded-full bg-gradient-to-r from-primary/40 to-primary" style={{ width: `${spentPct}%` }} />
+              <div className="h-full rounded-full bg-primary" style={{ width: `${spentPct}%` }} />
             </div>
             <div className="flex flex-wrap gap-6 text-sm text-foreground-muted">
               <span>Spent <strong className="font-semibold tabular-nums text-foreground">{money(spentInBudgets)}</strong></span>

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.50.0
+
+**A calmer dashboard in the new look**
+- **Closing last month is now one line** (*Close November 2026 · 0 of 4 done*). Press **Start** to see the steps, and **Hide** to fold them away again. It no longer takes over the top of the dashboard
+- **This month**: the cards line up, and the small line under each figure now says what it is (*All of November: €2,168.18*). On a phone, the cards sit two per row
+- **Budgets nearly used or over**: the title now says that it also lists budgets that went over
+- **Where the money went**: the biggest category is in blue and the others in grey, and all the bars end at the same place
+- **What you own**: the curve starts at your first month with money in the app, instead of a jump from zero. Its tooltip reads *Net worth: €…*
+- **Quieter everywhere**: a plain page background without coloured patches, solid progress bars, menu headings in normal letters (*Daily*, *Wealth*), and **Edit dashboard** is a small button on a phone
+- The classic look has not changed
+
 ## 2.49.0
 
 **Import bank statement: Revolut, every currency at once**

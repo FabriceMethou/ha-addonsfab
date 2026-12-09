@@ -848,7 +848,7 @@ export default function AccountsPage() {
                 <button
                   key={index}
                   onClick={() => setTabValue(index)}
-                  className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-all ${
+                  className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-[color,background-color,border-color,box-shadow] ${
                     tabValue === index
                       ? "border-primary text-primary bg-primary/5"
                       : "border-transparent text-foreground-muted hover:text-foreground hover:bg-surface-hover"
@@ -899,7 +899,7 @@ export default function AccountsPage() {
                     return (
                       <Card
                         key={account.id}
-                        className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-all ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
+                        className={`rounded-xl overflow-hidden border border-border bg-card/50 backdrop-blur-sm transition-[color,background-color,border-color,box-shadow] ${isExpanded ? "ring-2 ring-primary/50" : ""}`}
                       >
                         <div
                           className="p-4 cursor-pointer hover:bg-surface-hover transition-colors"

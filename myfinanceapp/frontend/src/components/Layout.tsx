@@ -314,7 +314,7 @@ function NavContent({
                   onClick={() => toggleGroup(group.label)}
                   aria-expanded={!folded}
                   aria-controls={groupId}
-                  className={`w-full flex items-center justify-between px-3 py-0.5 mb-1 rounded text-[10px] font-semibold uppercase tracking-widest transition-colors ${
+                  className={`w-full flex items-center justify-between px-3 py-0.5 mb-1 rounded ${isNew ? "text-xs font-medium" : "text-[10px] font-semibold uppercase tracking-widest"} transition-colors ${
                     folded && holdsActive
                       ? "text-primary"
                       : "text-foreground-subtle hover:text-foreground-muted"
@@ -339,7 +339,7 @@ function NavContent({
                       onClick={() => onNavigate(item.path)}
                       title={collapsed ? item.text : undefined}
                       aria-label={item.text}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all mb-0.5 ${
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] mb-0.5 ${
                         collapsed ? "justify-center" : ""
                       } ${
                         isActive
@@ -375,6 +375,7 @@ function NavContent({
 // ── Layout ────────────────────────────────────────────────────────────────────
 
 export default function Layout() {
+  const { isNew } = useAppearance();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     const saved = localStorage.getItem("sidebarCollapsed");
@@ -523,7 +524,7 @@ export default function Layout() {
                 variant="ghost"
                 size="sm"
                 onClick={handleLogout}
-                className="hidden sm:flex"
+                className={isNew ? "hidden sm:flex text-sm font-normal text-foreground-muted" : "hidden sm:flex"}
                 aria-label="Logout"
               >
                 <LogOut className="w-4 h-4 mr-2" />
