@@ -54,3 +54,6 @@ myfinanceapp/data/
 .DS_Store
 *.swp
 .coverage
+
+# graphify knowledge graphs (local, regenerated)
+graphify-out/
