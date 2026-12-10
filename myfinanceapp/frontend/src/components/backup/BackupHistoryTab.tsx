@@ -1,5 +1,6 @@
 import { Card, Button, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { Trash2, HardDrive, Download } from "lucide-react";
+import { backupTypeLabel } from "./backupType";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function BackupHistoryTab(props: any) {
@@ -30,7 +31,7 @@ export default function BackupHistoryTab(props: any) {
                     </TableCell>
                     <TableCell className="text-sm">{formatDate(backup.timestamp)}</TableCell>
                     <TableCell>
-                      <span className="text-foreground-muted">{backup.type === "auto" ? "Automatic" : backup.type === "manual" ? "By hand" : backup.type}</span>
+                      <span className="text-foreground-muted">{backupTypeLabel(backup.type)}</span>
                     </TableCell>
                     <TableCell className="font-medium">{formatSize(backup.size_bytes)}</TableCell>
                     <TableCell>

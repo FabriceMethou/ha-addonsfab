@@ -1670,7 +1670,7 @@ class ImportProfileIn(BaseModel):
 
 
 @router.post("/inspect")
-async def inspect_csv(
+def inspect_csv(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
 ):
@@ -1683,7 +1683,7 @@ async def inspect_csv(
     if not file.filename.endswith(".csv"):
         raise HTTPException(status_code=400, detail="File must be a CSV")
 
-    raw = await file.read()
+    raw = file.file.read()
     content = _decode_csv(raw)
 
     reader = csv.DictReader(StringIO(content))

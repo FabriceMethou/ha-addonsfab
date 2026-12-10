@@ -5,6 +5,7 @@ Main application file with JWT authentication
 import sys, os
 import logging
 import threading
+import time
 from contextlib import asynccontextmanager
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,7 +59,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.57.1",
+    version="2.58.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -79,7 +80,7 @@ app.add_middleware(
 # paths.py via deps, so a stray cwd cannot split them apart.
 from deps import DB_PATH
 db = lazy_db   # built on first use; see backend/deps.py
-backup_mgr = backups.backup_mgr   # one instance, shared with the Backup page
+BACKUP_CHECK_EVERY_SECONDS = 3600
 alert_manager = AlertManager()
 
 # Password hashing
@@ -127,23 +128,20 @@ def health_check():
         "database": "connected"
     }
 
+def _backups_forever():
+    """Thread body. Only checking at start made no backup while the add-on ran for weeks."""
+    while True:
+        try:
+            backups.daily_backup()
+        except Exception as e:
+            logger.warning("Auto backup failed: %s", e)
+        time.sleep(BACKUP_CHECK_EVERY_SECONDS)
+
 async def startup_event():
     """Run on application startup (from `lifespan`, above)"""
-    import asyncio
-
-    # Run auto backup in a background thread so it doesn't block the event loop.
-    # gzip at compresslevel=9 on a large DB can take minutes on ARM devices, which
-    # would prevent uvicorn from serving any requests and cause proxy timeouts.
-    if backup_mgr.should_auto_backup():
-        def _do_backup():
-            try:
-                result = backup_mgr.create_backup('auto', 'Daily automatic backup')
-                if result:
-                    logger.info("Auto backup created: %s", result["filename"])
-            except Exception as e:
-                logger.warning("Auto backup failed: %s", e)
-
-        asyncio.get_running_loop().run_in_executor(None, _do_backup)
+    # The daily automatic backup: checked now, then every hour, in its own
+    # thread so the gzip of a large database never holds up a request.
+    threading.Thread(target=_backups_forever, daemon=True, name="auto-backup").start()
 
     # Keep prices current, and with them the price history.
     threading.Thread(target=price_refresh.run_forever,

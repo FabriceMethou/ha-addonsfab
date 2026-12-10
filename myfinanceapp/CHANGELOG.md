@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.58.0
+
+**Backups you can count on**
+- The automatic backup now really happens every day. Before, it only ran when the add-on started, so weeks could go by without one
+- When cloud backup is on, each daily backup is also sent to the cloud by itself, not only when you click **Sync**
+- Switching cloud backup on works straight away, without restarting the add-on
+- A backup you upload keeps the name of its file and is no longer deleted after 30 days
+- Uploading a backup or a bank statement larger than 1 MB works
+- Uploading a backup no longer makes the other pages wait
+- The backup list shows plain names for each kind: Automatic, By hand, Uploaded, Before a restore, Before a repair
+- The **Cloud** tab says where the password goes: the add-on's settings in Home Assistant
+- A power cut while a backup is being saved can no longer stop MyFinance from starting
+
 ## 2.57.1
 
 - The notification bell shows dates like the rest of the app, for example *9 Dec 2026, 18:10*

@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from pathlib import Path
 import sys, os
 import tempfile
+import shutil
+import logging
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from backup_manager import BackupManager
@@ -25,6 +27,45 @@ backup_mgr = BackupManager(db_path=DB_PATH)
 
 from deps import lazy_db
 db = lazy_db   # built on first use; see backend/deps.py
+
+logger = logging.getLogger(__name__)
+
+NO_CLOUD = "Cloud backup not configured or not enabled"
+NO_CLOUD_PASSWORD = "Set the WebDAV password in the add-on's settings in Home Assistant"
+
+
+def cloud_manager():
+    """The WebDAV copy set on the Cloud tab: (manager, None), or (None, why not)."""
+    webdav_url = db.get_preference('cloud_webdav_url', '')
+    if db.get_preference('cloud_enabled', 'false') != 'true' or not webdav_url:
+        return None, NO_CLOUD
+    password = os.getenv('WEBDAV_PASSWORD', '')
+    if not password:
+        return None, NO_CLOUD_PASSWORD
+    from cloud_backup import WebDAVAdapter, CloudBackupManager
+    adapter = WebDAVAdapter(webdav_url, db.get_preference('cloud_webdav_username', ''), password,
+                            db.get_preference('cloud_webdav_path', '/backups/'))
+    return CloudBackupManager(adapter), None
+
+
+def daily_backup():
+    """The automatic backup when one is due, sent to the cloud when that is on.
+
+    Run at start and then every hour (main.py): it used to run at start only,
+    so an add-on left running for weeks made no backup for weeks.
+    """
+    if not backup_mgr.should_auto_backup():
+        return None
+    record = backup_mgr.create_backup('auto', 'Daily automatic backup')
+    if record:
+        logger.info("Auto backup created: %s", record["filename"])
+        try:
+            cloud, _ = cloud_manager()
+            if cloud and not cloud.sync_backup(record['path']):
+                logger.warning("The automatic backup could not be sent to the cloud")
+        except Exception as e:   # the local backup stands either way
+            logger.warning("The automatic backup could not be sent to the cloud: %s", e)
+    return record
 
 class BackupCreate(BaseModel):
     backup_type: str = "manual"
@@ -141,7 +182,7 @@ def download_backup(backup_id: str, current_user: User = Depends(get_current_use
     )
 
 @router.post("/upload")
-async def upload_backup(
+def upload_backup(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user)
 ):
@@ -158,12 +199,11 @@ async def upload_backup(
     # Save uploaded file to temporary location
     with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as temp_file:
         temp_path = temp_file.name
-        contents = await file.read()
-        temp_file.write(contents)
+        shutil.copyfileobj(file.file, temp_file)
 
     try:
         # Import the backup
-        backup_record = backup_mgr.import_backup(temp_path)
+        backup_record = backup_mgr.import_backup(temp_path, file.filename)
         return {
             "message": "Backup uploaded and imported successfully",
             "backup": backup_record
@@ -259,30 +299,16 @@ def update_cloud_config(config: CloudConfig, current_user: User = Depends(get_cu
 @router.get("/cloud/backups")
 def list_cloud_backups(current_user: User = Depends(get_current_user)):
     """List remote backups on WebDAV server"""
-    from cloud_backup import WebDAVAdapter, CloudBackupManager
-
-    # Get cloud config
-    webdav_url = db.get_preference('cloud_webdav_url', '')
-    username = db.get_preference('cloud_webdav_username', '')
-    remote_path = db.get_preference('cloud_webdav_path', '/backups/')
-    enabled = db.get_preference('cloud_enabled', 'false') == 'true'
-    password = os.getenv('WEBDAV_PASSWORD', '')
-
-    if not enabled or not webdav_url:
-        raise HTTPException(status_code=400, detail="Cloud backup not configured or not enabled")
-
-    if not password:
-        raise HTTPException(status_code=400, detail="WEBDAV_PASSWORD environment variable not set")
-
     try:
-        adapter = WebDAVAdapter(webdav_url, username, password, remote_path)
-        cloud_manager = CloudBackupManager(adapter)
-        backups = cloud_manager.list_cloud_backups()
-
+        cloud, problem = cloud_manager()
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
         return {
-            "backups": backups,
-            "remote_path": remote_path
+            "backups": cloud.list_cloud_backups(),
+            "remote_path": db.get_preference('cloud_webdav_path', '/backups/'),
         }
+    except HTTPException:
+        raise
     except ImportError:
         raise HTTPException(
             status_code=500,
@@ -296,8 +322,6 @@ def sync_backup_to_cloud(backup_id: str, current_user: User = Depends(get_curren
     """Upload a local backup to the cloud WebDAV server"""
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Only admins can manage cloud backups")
-
-    from cloud_backup import WebDAVAdapter, CloudBackupManager
 
     # Convert backup_id to int
     try:
@@ -318,23 +342,11 @@ def sync_backup_to_cloud(backup_id: str, current_user: User = Depends(get_curren
     if not backup_file.exists():
         raise HTTPException(status_code=404, detail="Backup file not found on disk")
 
-    # Get cloud config
-    webdav_url = db.get_preference('cloud_webdav_url', '')
-    username = db.get_preference('cloud_webdav_username', '')
-    remote_path = db.get_preference('cloud_webdav_path', '/backups/')
-    enabled = db.get_preference('cloud_enabled', 'false') == 'true'
-    password = os.getenv('WEBDAV_PASSWORD', '')
-
-    if not enabled or not webdav_url:
-        raise HTTPException(status_code=400, detail="Cloud backup not configured or not enabled")
-
-    if not password:
-        raise HTTPException(status_code=400, detail="WEBDAV_PASSWORD environment variable not set")
-
     try:
-        adapter = WebDAVAdapter(webdav_url, username, password, remote_path)
-        cloud_manager = CloudBackupManager(adapter)
-        success = cloud_manager.sync_backup(str(backup_file))
+        cloud, problem = cloud_manager()
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
+        success = cloud.sync_backup(str(backup_file))
 
         if not success:
             raise HTTPException(status_code=500, detail="Failed to upload backup to cloud")
@@ -344,6 +356,8 @@ def sync_backup_to_cloud(backup_id: str, current_user: User = Depends(get_curren
             "backup_id": backup_id,
             "filename": backup_file.name
         }
+    except HTTPException:
+        raise
     except ImportError:
         raise HTTPException(
             status_code=500,

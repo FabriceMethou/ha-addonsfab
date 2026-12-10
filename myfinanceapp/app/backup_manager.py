@@ -13,6 +13,7 @@ import hashlib
 import os
 import logging
 import tempfile
+import threading
 
 import paths
 
@@ -34,8 +35,9 @@ class BackupManager:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         self.metadata_file = self.backup_dir / "backup_metadata.json"
         self.metadata = self._load_metadata()
-        self.cloud_manager = None
-        self._init_cloud()
+        # The hourly automatic backup runs in its own thread, beside the Backup
+        # page: one backup at a time, so two never take the same id.
+        self._lock = threading.Lock()
 
     def _load_metadata(self) -> Dict:
         """Load backup metadata."""
@@ -54,50 +56,15 @@ class BackupManager:
         }
 
     def _save_metadata(self):
-        """Save backup metadata."""
-        with open(self.metadata_file, 'w') as f:
-            json.dump(self.metadata, f, indent=2, default=str)
+        """Save backup metadata.
 
-    def _init_cloud(self):
-        """Lazy-initialize cloud backup manager on first use.
-
-        Avoid heavy imports and network connections during startup — they block
-        the event loop and can cause proxy timeouts on low-powered HA devices.
+        Written beside the old file and swapped in: a power cut halfway through
+        used to leave a cut-off file that stopped the add-on from starting.
         """
-        # Defer actual initialization to _get_cloud_manager()
-        self.cloud_manager = None
-
-    def _get_cloud_manager(self):
-        """Return the cloud backup manager, initializing on first call."""
-        if self.cloud_manager is not None:
-            return self.cloud_manager
-
-        try:
-            from database import FinanceDatabase
-            from cloud_backup import WebDAVAdapter, CloudBackupManager
-
-            db = FinanceDatabase(db_path=str(self.db_path))
-
-            webdav_url = db.get_preference('cloud_webdav_url', '')
-            username = db.get_preference('cloud_webdav_username', '')
-            remote_path = db.get_preference('cloud_webdav_path', '/backups/')
-            enabled = db.get_preference('cloud_enabled', 'false') == 'true'
-            password = os.getenv('WEBDAV_PASSWORD', '')
-
-            if enabled and webdav_url and password:
-                adapter = WebDAVAdapter(webdav_url, username, password, remote_path)
-                self.cloud_manager = CloudBackupManager(adapter)
-                logger.info("Cloud backup manager initialized")
-            else:
-                self.cloud_manager = None
-        except ImportError:
-            logger.warning("WebDAV client not installed. Cloud backup disabled.")
-            self.cloud_manager = None
-        except Exception as e:
-            logger.warning(f"Failed to initialize cloud backup: {e}")
-            self.cloud_manager = None
-
-        return self.cloud_manager
+        temp = self.metadata_file.with_suffix('.json.tmp')
+        with open(temp, 'w') as f:
+            json.dump(self.metadata, f, indent=2, default=str)
+        os.replace(temp, self.metadata_file)
 
     def _calculate_checksum(self, file_path: Path) -> str:
         """Calculate SHA256 checksum of file."""
@@ -159,12 +126,15 @@ class BackupManager:
         return stats
 
     def create_backup(self, backup_type: str = "manual",
-                      description: str = "",
-                      auto_sync: bool = False) -> Optional[Dict]:
+                      description: str = "") -> Optional[Dict]:
         """
         Create a backup of the database.
-        backup_type: 'manual', 'auto', 'pre_restore', 'pre_import'
+        backup_type: 'manual', 'auto', 'pre_restore', 'pre_repair'
         """
+        with self._lock:
+            return self._create_backup(backup_type, description)
+
+    def _create_backup(self, backup_type: str, description: str) -> Optional[Dict]:
         if not self.db_path.exists():
             return None
 
@@ -210,13 +180,6 @@ class BackupManager:
 
         self._save_metadata()
         self._cleanup_old_backups()
-
-        if auto_sync and self._get_cloud_manager():
-            try:
-                self.cloud_manager.sync_backup(str(backup_file))
-            except Exception as e:
-                logger.warning(f"Cloud sync failed: {e}")
-
         return backup_record
 
     def restore_backup(self, backup_id: int) -> bool:
@@ -313,8 +276,9 @@ class BackupManager:
         for backup in self.metadata['backups']:
             backup_date = datetime.fromisoformat(backup['timestamp'])
 
-            # Always keep manual and pre_restore backups longer
-            if backup['type'] in ['manual', 'pre_restore']:
+            # Backups made by hand, uploaded or taken before a restore are
+            # kept: only the age of automatic ones runs out.
+            if backup['type'] in ['manual', 'imported', 'pre_restore']:
                 backups_to_keep.append(backup)
             elif backup_date > cutoff_date:
                 backups_to_keep.append(backup)
@@ -410,11 +374,16 @@ class BackupManager:
         shutil.copy2(source, dest)
         return str(dest)
 
-    def import_backup(self, file_path: str) -> Dict:
-        """Import an external backup file."""
+    def import_backup(self, file_path: str, name: Optional[str] = None) -> Dict:
+        """Import an external backup file.
+
+        `name` is the file's name as uploaded: the upload route saves it under
+        a temporary name first, which is all the list used to show.
+        """
         source = Path(file_path)
         if not source.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
+        name = Path(name).name if name else source.name
 
         # Determine if compressed
         compressed = source.suffix == '.gz'
@@ -432,45 +401,34 @@ class BackupManager:
             except (OSError, EOFError) as e:
                 raise ValueError(f"The file cannot be unpacked: {e}") from e
             self._check_integrity(candidate)
+            checksum = self._calculate_checksum(candidate)
+            original_size = candidate.stat().st_size
 
-        # Copy to backup directory
-        dest = self.backup_dir / f"imported_{source.name}"
-        shutil.copy2(source, dest)
-
-        # Calculate checksum
-        if compressed:
-            # Decompress temporarily to get checksum
-            with gzip.open(dest, 'rb') as f_in:
-                temp_path = self.backup_dir / "temp_verify.db"
-                with open(temp_path, 'wb') as f_out:
-                    shutil.copyfileobj(f_in, f_out)
-                checksum = self._calculate_checksum(temp_path)
-                original_size = temp_path.stat().st_size
-                temp_path.unlink()
-        else:
-            checksum = self._calculate_checksum(dest)
-            original_size = dest.stat().st_size
-
-        # Create backup record
-        backup_record = {
-            'id': max((b['id'] for b in self.metadata['backups']), default=0) + 1,
-            'filename': dest.name,
-            'path': str(dest),
-            'timestamp': datetime.now().isoformat(),
-            'type': 'imported',
-            'description': f"Imported from {source.name}",
-            'size_bytes': dest.stat().st_size,
-            'original_size': original_size,
-            'checksum': checksum,
-            'compressed': compressed,
-            'stats': {}
-        }
-
-        self.metadata['backups'].append(backup_record)
-        self._save_metadata()
-
+        with self._lock:
+            # Its own name each time: two uploads of "finance.db.gz" used to
+            # share one file, and deleting either lost both.
+            backup_id = max((b['id'] for b in self.metadata['backups']), default=0) + 1
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            dest = (self.backup_dir /
+                    f"finance_backup_{timestamp}_imported_{backup_id}.db{'.gz' if compressed else ''}")
+            shutil.copy2(source, dest)
+            backup_record = {
+                'id': backup_id,
+                'filename': dest.name,
+                'path': str(dest),
+                'timestamp': datetime.now().isoformat(),
+                'type': 'imported',
+                'description': f"Imported from {name}",
+                'size_bytes': dest.stat().st_size,
+                'original_size': original_size,
+                'checksum': checksum,
+                'compressed': compressed,
+                'stats': {}
+            }
+            self.metadata['backups'].append(backup_record)
+            self._save_metadata()
         return backup_record
-    
+
     def compare_backups(self, backup_id_old: int, backup_id_new: int) -> Dict:
         """Compare statistics between two backups."""
         backup_old = next(

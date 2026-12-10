@@ -215,3 +215,140 @@ def test_an_upload_that_is_not_a_database_is_refused(workspace):
     with pytest.raises(ValueError, match="not a readable database"):
         workspace["manager"].import_backup(bogus)
     assert workspace["manager"].list_backups() == []
+
+
+# ── 2.58.0: backups that happen, survive and reach the cloud ─────────────────
+
+import json
+from datetime import datetime, timedelta
+
+import backup_manager as backup_manager_module
+
+
+def test_a_failed_write_leaves_the_backup_list_readable(workspace, monkeypatch):
+    """A power cut halfway through writing the list used to leave it cut off,
+    and the add-on could not start."""
+    manager = workspace["manager"]
+    manager.create_backup("manual", "first")
+
+    def cut_off(data, f, **kwargs):
+        f.write('{"backups": [')
+        raise OSError("power cut")
+
+    monkeypatch.setattr(backup_manager_module.json, "dump", cut_off)
+    with pytest.raises(OSError):
+        manager.create_backup("manual", "second")
+    monkeypatch.undo()
+
+    reloaded = BackupManager(db_path=workspace["db_path"],
+                             backup_dir=os.path.join(workspace["dir"], "backups"))
+    assert [b["description"] for b in reloaded.metadata["backups"]] == ["first"]
+
+
+def test_an_uploaded_backup_keeps_its_name_and_outlives_the_clean_up(workspace):
+    manager = workspace["manager"]
+    exported = manager.create_backup("manual", "to upload")["path"]
+    upload = os.path.join(workspace["dir"], "upload.db.gz")
+    shutil.copy(exported, upload)
+
+    imported = manager.import_backup(upload, "finance-2025.db.gz")
+    assert imported["description"] == "Imported from finance-2025.db.gz"
+    assert imported["type"] == "imported"
+
+    # A month and a day later, an automatic backup runs the clean-up.
+    for backup in manager.metadata["backups"]:
+        backup["timestamp"] = (datetime.now() - timedelta(days=31)).isoformat()
+    manager.create_backup("auto", "next day")
+
+    assert imported["id"] in [b["id"] for b in manager.metadata["backups"]]
+    assert os.path.exists(imported["path"])
+    assert manager.restore_backup(imported["id"])
+
+
+def test_two_uploads_with_the_same_name_keep_two_files(workspace):
+    manager = workspace["manager"]
+    exported = manager.create_backup("manual", "to upload")["path"]
+    first = manager.import_backup(exported, "finance.db.gz")
+    second = manager.import_backup(exported, "finance.db.gz")   # within the same second
+    assert first["path"] != second["path"]
+    manager.delete_backup(second["id"])
+    assert os.path.exists(first["path"])
+
+
+class FakeCloud:
+    def __init__(self):
+        self.sent = []
+
+    def sync_backup(self, path):
+        self.sent.append(path)
+        return True
+
+
+@pytest.fixture
+def daily(workspace, monkeypatch):
+    from api import backups
+    monkeypatch.setattr(backups, "backup_mgr", workspace["manager"])
+    monkeypatch.setattr(backups, "db", workspace["db"])
+    return backups
+
+
+def test_the_daily_backup_runs_when_the_last_is_a_day_old(daily, workspace):
+    manager = workspace["manager"]
+    first = daily.daily_backup()
+    assert first and first["type"] == "auto"
+    assert daily.daily_backup() is None          # an hour later: not due
+
+    manager.metadata["settings"]["last_auto_backup"] = (
+        datetime.now() - timedelta(hours=25)).isoformat()
+    assert daily.daily_backup()["type"] == "auto"
+
+
+def test_the_daily_backup_goes_to_the_cloud_when_that_is_on(daily, monkeypatch):
+    cloud = FakeCloud()
+    monkeypatch.setattr(daily, "cloud_manager", lambda: (cloud, None))
+    record = daily.daily_backup()
+    assert cloud.sent == [record["path"]]
+
+
+def test_a_cloud_failure_keeps_the_local_backup(daily, monkeypatch, workspace):
+    def broken():
+        raise ConnectionError("no network")
+    monkeypatch.setattr(daily, "cloud_manager", broken)
+    record = daily.daily_backup()
+    assert os.path.exists(record["path"])
+
+
+def test_turning_the_cloud_on_needs_no_restart(daily, workspace, monkeypatch):
+    db = workspace["db"]
+    assert daily.cloud_manager() == (None, daily.NO_CLOUD)
+
+    db.set_preference("cloud_webdav_url", "https://cloud.example/remote.php/dav")
+    db.set_preference("cloud_enabled", "true")
+    monkeypatch.delenv("WEBDAV_PASSWORD", raising=False)
+    assert daily.cloud_manager() == (None, daily.NO_CLOUD_PASSWORD)
+
+    monkeypatch.setenv("WEBDAV_PASSWORD", "secret")
+    cloud, problem = daily.cloud_manager()
+    assert problem is None and cloud is not None
+
+
+def test_the_upload_route_keeps_the_real_file_name(workspace, monkeypatch):
+    import inspect
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api import backups
+    from api.auth import get_current_user, User
+
+    # A plain route runs in the thread pool; an async one held up every request.
+    assert not inspect.iscoroutinefunction(backups.upload_backup)
+    monkeypatch.setattr(backups, "backup_mgr", workspace["manager"])
+    app = FastAPI()
+    app.include_router(backups.router, prefix="/api/backups")
+    app.dependency_overrides[get_current_user] = lambda: User(username="admin", is_admin=True)
+
+    exported = workspace["manager"].create_backup("manual", "to upload")["path"]
+    with open(exported, "rb") as f:
+        response = TestClient(app).post("/api/backups/upload",
+                                        files={"file": ("finance-2025.db.gz", f)})
+    assert response.status_code == 200, response.text
+    assert response.json()["backup"]["description"] == "Imported from finance-2025.db.gz"

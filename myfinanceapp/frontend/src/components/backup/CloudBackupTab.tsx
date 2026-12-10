@@ -98,7 +98,7 @@ export default function CloudBackupTab(props: any) {
 
           <div className="mt-4">
             <p className="text-xs text-foreground-muted">
-              The password must be set via the <code className="bg-background px-2 py-1 rounded">WEBDAV_PASSWORD</code> environment variable on the backend server. This ensures credentials are never stored in the database.
+              The password goes in the add-on's settings in Home Assistant (WebDAV password), so it is never stored in MyFinance. Once this is on, each daily automatic backup is also sent here.
             </p>
           </div>
 

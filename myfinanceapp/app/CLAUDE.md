@@ -372,6 +372,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
   backup before touching the live data. One instance, in `api/backups.py`.
+  The daily backup (`backups.daily_backup`) is checked at start and every
+  hour (`main._backups_forever`), and sent to WebDAV when cloud backup is on
+  (`backups.cloud_manager`, read on each use). The backup list is written
+  beside the old one and swapped in (`os.replace`). Uploaded backups
+  (`imported`) are kept like manual ones.
 - `data_export.py` — "Download all my data" (`GET /api/backups/export`,
   admins only): a zip of CSV files read from a snapshot. Every table must be
   in `INCLUDED` or `EXCLUDED`; a new table fails `test_release_2_30_0.py`
