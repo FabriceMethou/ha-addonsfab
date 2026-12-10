@@ -441,7 +441,7 @@ are enforced (`PRAGMA foreign_keys=ON`).
 - `src/components/AccountOptions.tsx` — the options of every account picker,
   grouped by account type, with owner, bank and currency.
 - **Shared before copied:** the lists many pages read (accounts, owners,
-  currencies) through `hooks/useLists.ts`, one reader per cache key; every
+  currencies, banks) through `hooks/useLists.ts`, one reader per cache key; every
   "are you sure?" window through `ConfirmDialog`; every chart colour from
   `lib/chartColors.ts`.
 - Other shared parts: `DataCheck`, `Refunds`, `DebtPayments`,
@@ -454,13 +454,19 @@ are enforced (`PRAGMA foreign_keys=ON`).
   Transactions page filters `trades_only` / `holding_id`.
   `components/reports/`: each tab of Reports loads its own data and keeps
   its own period (`ReportTabProps` in `reports/shared.tsx`); the page keeps
-  the owner filter and Overview / Tags' shared date range.
+  the owner filter and Overview / Tags' shared date range (`useDateRange`,
+  passed to both as `range`).
 - **A window owns its form** (2.64.0–2.65.0): it takes what to show
   (`undefined` closed, `null` to add, else the item; or an `{…} | null`
   target) and `onClose`, and keeps its own form, checks, queries and saving,
   resetting the form in a `useEffect` on that prop (`BudgetDialog`,
-  `work/ProfileDialog`, `goals/*Dialog`, `recipients/*`). Older parts marked
-  "Moved out of the page unchanged" still take `props: any` from their page.
+  `work/ProfileDialog`, `goals/*Dialog`, `recipients/*`, and since 2.66.0 the
+  windows of Settings, Security, Backup, Categories, Debts and Accounts). A
+  card or tab that only reads loads its own data. Each area's `shared.ts`
+  holds its queries and helpers (`useSettings`, `useUsers`, `useBackups`,
+  `useCategoryHierarchy`…). No part takes `props: any`: every one declares
+  its props. Reconcile keeps its state in the page (results, links and the
+  stamp share it); its parts get typed props and `Action<V>` for the saves.
   Dashboard blocks that read only their own data are in
   `dashboard/DashboardBlocks.tsx`, and render nothing when empty.
 - **Menu** (`NAV_GROUPS` in `Layout.tsx`), by how often it is used: Daily

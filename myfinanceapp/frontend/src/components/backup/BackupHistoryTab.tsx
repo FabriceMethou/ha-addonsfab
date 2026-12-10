@@ -1,10 +1,33 @@
 import { Card, Button, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { Trash2, HardDrive, Download } from "lucide-react";
 import { backupTypeLabel } from "./backupType";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { backupsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { downloadBackup, errorText, formatDate, formatSize, useBackups } from "./shared";
+import ConfirmDialog from "../ConfirmDialog";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function BackupHistoryTab(props: any) {
-  const { backupsData, formatDate, formatSize, handleDownloadBackup, setDeleteConfirm, setTabValue } = props;
+/** Every backup, to download or delete. `onCreate` goes to the Create tab. */
+export default function BackupHistoryTab({ onCreate }: { onCreate: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: backupsData } = useBackups();
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
+  const handleDownloadBackup = (backup: any) => downloadBackup(backup, toast.error);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => backupsAPI.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backups"] });
+      setDeleteConfirm(null);
+      toast.success("Backup deleted successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to delete backup:", error);
+      toast.error(`Failed to delete backup: ${errorText(error)}`);
+    },
+  });
+
   return (
     <>
       <div className="mt-4">
@@ -81,10 +104,19 @@ export default function BackupHistoryTab(props: any) {
             <p className="text-sm text-foreground-muted mb-6">
               Your backup history will appear here after creating backups
             </p>
-            <Button onClick={() => setTabValue('create')}>Create a backup</Button>
+            <Button onClick={onCreate}>Create a backup</Button>
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        title="Delete this backup?"
+        description={deleteConfirm && `Backup #${deleteConfirm.id}, ${deleteConfirm.description || formatDate(deleteConfirm.timestamp)}, is deleted for good.`}
+        onConfirm={() => deleteMutation.mutate(deleteConfirm.id)}
+        pending={deleteMutation.isPending}
+      />
     </>
   );
 }

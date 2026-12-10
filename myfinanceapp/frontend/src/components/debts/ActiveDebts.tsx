@@ -4,6 +4,10 @@ import EmptyState from "../EmptyState";
 import DebtPayments from "../DebtPayments";
 import { format } from "date-fns";
 import { formatDate } from "../../lib/utils";
+import { parseISO } from "date-fns";
+import { useNavigate } from "react-router-dom";
+import { formatCurrency } from "../../lib/utils";
+import { useAccounts } from "../../hooks/useLists";
 
 /** "3 years 2 months", "5 months": how long until the last payment. */
 function duration(months: number) {
@@ -23,9 +27,36 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
+// When each loan ends comes from its schedule on the server.
+const calculatePayoffTimeline = (debt: any) =>
+  debt.payoff
+    ? {
+        months: debt.payoff.months as number,
+        payoffDate: parseISO(debt.payoff.payoff_date),
+        totalInterest: debt.payoff.total_interest as number,
+      }
+    : { months: null, payoffDate: null, totalInterest: 0 };
+
 /** The loans still being paid, one card each. */
-export default function ActiveDebts(props: any) {
-  const { resetDebtForm, resetPaymentForm, accountsData, activeDebts, calculatePayoffTimeline, defaultPaymentValues, formatCurrency, handleEdit, navigate, setDebtDialog, setDeleteConfirm, setEditingDebt, setPaymentDialog, setScheduleDialog, setSelectedDebt, showInactive } = props;
+export default function ActiveDebts({
+  activeDebts,
+  showInactive,
+  onAdd,
+  onEdit,
+  onDelete,
+  onPay,
+  onSchedule,
+}: {
+  activeDebts: any[];
+  showInactive: boolean;
+  onAdd: () => void;
+  onEdit: (debt: any) => void;
+  onDelete: (debt: any) => void;
+  onPay: (debt: any) => void;
+  onSchedule: (debt: any) => void;
+}) {
+  const navigate = useNavigate();
+  const { data: accountsData } = useAccounts();
   return (
     <>
       {activeDebts && activeDebts.length > 0 ? (
@@ -73,7 +104,7 @@ export default function ActiveDebts(props: any) {
                         size="icon"
                         className="h-10 w-10"
                         aria-label={`Edit ${debt.creditor}`}
-                        onClick={() => handleEdit(debt)}
+                        onClick={() => onEdit(debt)}
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -82,7 +113,7 @@ export default function ActiveDebts(props: any) {
                         size="icon"
                         className="h-10 w-10 text-foreground-muted hover:text-error"
                         aria-label={`Delete ${debt.creditor}`}
-                        onClick={() => setDeleteConfirm(debt)}
+                        onClick={() => onDelete(debt)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -145,7 +176,7 @@ export default function ActiveDebts(props: any) {
                     {debt.due_date && (
                       <Detail label="Next due">{formatDate(debt.due_date)}</Detail>
                     )}
-                    {timeline.months > 0 && timeline.payoffDate && (
+                    {timeline.months != null && timeline.months > 0 && timeline.payoffDate && (
                       <>
                         <Detail label="Payments left">
                           {timeline.months} ({duration(timeline.months)})
@@ -165,19 +196,12 @@ export default function ActiveDebts(props: any) {
                   <div className="flex justify-end gap-2">
                     <Button
                       variant="outline"
-                      onClick={() => {
-                        setSelectedDebt(debt);
-                        setScheduleDialog(true);
-                      }}
+                      onClick={() => onSchedule(debt)}
                     >
                       View schedule
                     </Button>
                     <Button
-                      onClick={() => {
-                        setSelectedDebt(debt);
-                        resetPaymentForm(defaultPaymentValues);
-                        setPaymentDialog(true);
-                      }}
+                      onClick={() => onPay(debt)}
                       disabled={debt.status === "paid_off"}
                     >
                       Add payment
@@ -213,11 +237,7 @@ export default function ActiveDebts(props: any) {
               description="Add a loan to follow what is left to pay and when it ends"
               action={{
                 label: "Add debt",
-                onClick: () => {
-                  setEditingDebt(null);
-                  resetDebtForm();
-                  setDebtDialog(true);
-                },
+                onClick: () => onAdd(),
               }}
             />
           </Card>

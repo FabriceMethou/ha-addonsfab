@@ -2,10 +2,55 @@ import { formatDate } from "../../lib/utils";
 import { Card, Button, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Switch, Label } from "../shadcn";
 import { Plus, Pencil, Trash2, RefreshCw } from "lucide-react";
 import { reciprocalRate } from "../../lib/money";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { currenciesAPI, settingsAPI } from "../../services/api";
+import { useAuth } from "../../contexts/AuthContext";
+import { useToast } from "../../contexts/ToastContext";
+import ConfirmDialog from "../ConfirmDialog";
+import CurrencyDialog from "./CurrencyDialog";
+import { useAllCurrencies, useRateStatus } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CurrenciesCard(props: any) {
-  const { autoRates, autoRatesMutation, currenciesData, currenciesLoading, handleEditCurrency, rateStatus, refreshRatesMutation, resetCurrencyForm, setCurrencyDialog, setDeleteCurrencyConfirm, setEditingCurrency, user } = props;
+/** The currencies, their rates and the daily ECB update; adds, edits and
+ * deletes them. */
+export default function CurrenciesCard() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: currenciesData = [], isLoading: currenciesLoading } = useAllCurrencies();
+  const { data: rateStatus } = useRateStatus();
+  const autoRates = rateStatus?.auto_refresh !== false;
+  // The currency window: undefined while closed, null to add one.
+  const [editingCurrency, setEditingCurrency] = useState<any>(undefined);
+  const [deleteCurrencyConfirm, setDeleteCurrencyConfirm] = useState<any>(null);
+
+  const refreshRatesMutation = useMutation({
+    mutationFn: () => currenciesAPI.refreshRates(),
+    onSuccess: (response) => {
+      // Every converted figure may have moved.
+      queryClient.invalidateQueries();
+      const { as_of } = response.data;
+      toast.success(as_of ? `Exchange rates updated to ${as_of}` : "The exchange rates were already up to date");
+    },
+    onError: (error: any) =>
+      toast.error(error.response?.data?.detail || "The exchange rates could not be updated"),
+  });
+  const autoRatesMutation = useMutation({
+    mutationFn: (on: boolean) => settingsAPI.update("auto_refresh_rates", on),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["currency-rates"] }),
+    onError: (error: any) => toast.error(error.response?.data?.detail || "Failed to update the setting"),
+  });
+  const deleteCurrencyMutation = useMutation({
+    mutationFn: (code: string) => currenciesAPI.delete(code),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["currencies"] });
+      toast.success("Currency deleted successfully!");
+      setDeleteCurrencyConfirm(null);
+    },
+    onError: (error: any) =>
+      toast.error(error.response?.data?.detail || "Failed to delete currency. It may be in use by accounts."),
+  });
+
   return (
     <>
       {/* Currency Management */}
@@ -14,11 +59,7 @@ export default function CurrenciesCard(props: any) {
           <h2 className="text-lg font-semibold text-foreground">Currencies</h2>
           <Button
             variant="outline"
-            onClick={() => {
-              setEditingCurrency(null);
-              resetCurrencyForm();
-              setCurrencyDialog(true);
-            }}
+            onClick={() => setEditingCurrency(null)}
           >
             <Plus className="w-4 h-4 mr-2" />
             Add currency
@@ -111,7 +152,7 @@ export default function CurrenciesCard(props: any) {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => handleEditCurrency(currency)}
+                              onClick={() => setEditingCurrency(currency)}
                               aria-label={`Edit ${currency.code}`}
                               title="Edit"
                             >
@@ -147,6 +188,18 @@ export default function CurrenciesCard(props: any) {
           </div>
         </div>
       </Card>
+
+      <CurrencyDialog editingCurrency={editingCurrency} onClose={() => setEditingCurrency(undefined)} />
+
+      <ConfirmDialog
+        open={!!deleteCurrencyConfirm}
+        onClose={() => setDeleteCurrencyConfirm(null)}
+        title="Delete this currency?"
+        description={deleteCurrencyConfirm &&
+          `${deleteCurrencyConfirm.code} - ${deleteCurrencyConfirm.name} is no longer offered for new accounts. Accounts already in it are not affected.`}
+        onConfirm={() => deleteCurrencyMutation.mutate(deleteCurrencyConfirm.code)}
+        pending={deleteCurrencyMutation.isPending}
+      />
     </>
   );
 }

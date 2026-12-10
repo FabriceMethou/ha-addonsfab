@@ -1,10 +1,53 @@
 import { Card, Button, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { Sparkles } from "lucide-react";
 import { format } from "date-fns";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { backupsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function BackupSettingsTab(props: any) {
-  const { backupSettings, cleanupMutation, setBackupSettings, settingsData, updateSettingsMutation } = props;
+/** How long backups are kept, and cleaning up old ones. */
+export default function BackupSettingsTab() {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [backupSettings, setBackupSettings] = useState({
+    auto_backup_enabled: true,
+    retention_days: 30,
+    max_backups: 50,
+    compress_backups: true,
+  });
+  const { data: settingsData } = useQuery({
+    queryKey: ["backup-settings"],
+    queryFn: async () => (await backupsAPI.getSettings()).data,
+  });
+  useEffect(() => {
+    if (settingsData?.settings) setBackupSettings(settingsData.settings);
+  }, [settingsData]);
+  const updateSettingsMutation = useMutation({
+    mutationFn: (data: any) => backupsAPI.updateSettings(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backup-settings"] });
+      toast.success("Backup settings updated successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to update backup settings:", error);
+      toast.error(`Failed to update backup settings: ${errorText(error)}`);
+    },
+  });
+  const cleanupMutation = useMutation({
+    mutationFn: () => backupsAPI.cleanup(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backups"] });
+      queryClient.invalidateQueries({ queryKey: ["backup-settings"] });
+      toast.success("Backup cleanup completed!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to cleanup backups:", error);
+      toast.error(`Failed to cleanup backups: ${errorText(error)}`);
+    },
+  });
+
   return (
     <>
       <div className="mt-4 space-y-6">

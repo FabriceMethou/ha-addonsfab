@@ -1,9 +1,24 @@
 import { Card, Button } from "../shadcn";
 import { formatDate } from "../../lib/utils";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { transactionsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
 
 /** The local model that suggests a category for a new line. */
-export default function CategorySuggestionsCard(props: any) {
-  const { categorizerStatus: s, trainCategorizerMutation } = props;
+export default function CategorySuggestionsCard() {
+  const toast = useToast();
+  const { data: s, refetch } = useQuery({
+    queryKey: ["categorizer-status"],
+    queryFn: async () => (await transactionsAPI.getCategorizerStatus()).data,
+  });
+  const trainCategorizerMutation = useMutation({
+    mutationFn: () => transactionsAPI.trainCategorizer(),
+    onSuccess: (data: any) => {
+      toast.success(`Model trained successfully with ${data.data.training_samples} transactions!`);
+      refetch();
+    },
+    onError: (error: any) => toast.error(error.response?.data?.detail || "Failed to train model"),
+  });
   if (!s) return null;
   const stale = s.is_trained && (s.new_since_training ?? 0) > 50;
   return (

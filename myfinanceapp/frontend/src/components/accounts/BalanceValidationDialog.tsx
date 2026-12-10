@@ -1,14 +1,63 @@
 import { formatDate } from "../../lib/utils";
 import { Button, Badge, Input, Label, Textarea, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { History } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { accountsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { formatCurrency } from "../../lib/utils";
+import { formatBalanceInput } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function BalanceValidationDialog(props: any) {
-  const { createValidationMutation, formatBalanceInput, formatCurrency, handleSaveValidation, setValidationDialog, setValidationForm, validatingAccount, validationDialog, validationForm, validationHistory } = props;
+/** "Check the balance": type what the bank shows, and keep it as a stamp.
+ * `validatingAccount`: the account, null while closed. */
+export default function BalanceValidationDialog({ validatingAccount, onClose }: { validatingAccount: any | null; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [validationForm, setValidationForm] = useState({ actual_balance: "", notes: "" });
+  const [validationHistory, setValidationHistory] = useState<any[]>([]);
+  // Each opening starts from the app's balance, and loads the last checks.
+  useEffect(() => {
+    const account = validatingAccount;
+    if (!account) return;
+    // Round balance to 2 decimal places for non-investment accounts
+    // This avoids floating-point precision issues like 1234.5600000000001
+    const isInvestment = account.account_type === "investment";
+    setValidationForm({
+      actual_balance: isInvestment ? account.balance.toString() : parseFloat(account.balance).toFixed(2),
+      notes: "",
+    });
+    accountsAPI
+      .getValidations(account.id, 5)
+      .then((response) => setValidationHistory(response.data.validations || []))
+      .catch(() => setValidationHistory([]));
+  }, [validatingAccount]);
+  const createValidationMutation = useMutation({
+    mutationFn: (data: any) => accountsAPI.createValidation(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      onClose();
+      toast.success("Balance validation saved!");
+    },
+  });
+  const handleSaveValidation = () => {
+    if (!validatingAccount) return;
+
+    const data = {
+      account_id: validatingAccount.id,
+      validation_date: format(new Date(), "yyyy-MM-dd"),
+      actual_balance: parseFloat(validationForm.actual_balance),
+      notes: validationForm.notes || null,
+    };
+
+    createValidationMutation.mutate(data);
+  };
+
   return (
     <>
       {/* Balance Validation Dialog */}
-      <Dialog open={validationDialog} onOpenChange={setValidationDialog}>
+      <Dialog open={!!validatingAccount} onOpenChange={(open) => !open && onClose()}>
         <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle
@@ -159,7 +208,7 @@ export default function BalanceValidationDialog(props: any) {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setValidationDialog(false)}
+              onClick={onClose}
             >
               Cancel
             </Button>

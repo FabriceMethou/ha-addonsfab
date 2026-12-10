@@ -1,4 +1,6 @@
 import { Card, Switch, Label } from "../shadcn";
+import { useAuth } from "../../contexts/AuthContext";
+import { useSaveSetting, useSettings } from "./shared";
 
 const OPTIONS = [
   ["debug_auto_recalculate", "Recalculate balances on page load", "Account balances are recomputed every time a page opens"],
@@ -8,10 +10,12 @@ const OPTIONS = [
 ] as const;
 
 /** For troubleshooting; administrators only. */
-export default function DebugCard(props: any) {
-  const { settings, updateDebugSettingMutation, user } = props;
+export default function DebugCard() {
+  const { user } = useAuth();
+  const { data: settings } = useSettings();
+  const save = useSaveSetting("Failed to update debug setting");
   if (!user?.is_admin) return null;
-  const set = (key: string, value: boolean) => updateDebugSettingMutation.mutate({ key, value });
+  const set = (key: string, value: boolean) => save.mutate({ key, value });
   return (
     <Card className="p-5 rounded-xl border border-border bg-card/70">
       <div className="flex items-center justify-between gap-4">

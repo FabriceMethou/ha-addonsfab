@@ -59,3 +59,11 @@ test("Reports opens on the Review, and every other tab is still there", async ({
   await page.getByRole("tab", { name: "Overview" }).click();
   await expect(page.getByText("Income and expenses")).toBeVisible();
 });
+
+test("Overview and Tag reports load their own data for the shared period", async ({ page }) => {
+  await signIn(page, "/reports");
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(page.getByText("Net worth").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Tag reports" }).click();
+  await expect(page.getByRole("tabpanel")).toBeVisible();
+});

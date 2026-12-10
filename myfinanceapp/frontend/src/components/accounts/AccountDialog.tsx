@@ -1,13 +1,156 @@
 import { Controller } from "react-hook-form";
 import { Button, Input, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, FormField } from "../shadcn";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { accountsAPI, currenciesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { useAccounts, useBanks, useCurrencies, useOwners } from "../../hooks/useLists";
+import { accountSchema, type AccountFormData } from "../../lib/validations";
+import { formatBalanceInput } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function AccountDialog(props: any) {
-  const { accountControl, accountDialog, accountErrors, accountFormValues, accountRegister, accountTypesData, accountsData, banksData, createAccountMutation, currenciesData, currencyFixed, editingItem, handleAccountSubmit, handleBalanceBlur, isAccountValid, onAccountSubmit, ownersData, setAccountDialog, updateAccountMutation } = props;
+/** The window that adds or edits an account. `editingItem`: undefined while
+ * closed, null to add one, else the one to edit. */
+export default function AccountDialog({ editingItem, onClose }: { editingItem: any | null | undefined; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: accountsData } = useAccounts();
+  const { data: ownersData } = useOwners();
+  const { data: currenciesData } = useCurrencies();
+  const { data: banksData } = useBanks();
+
+  const { data: accountTypesData } = useQuery({
+    queryKey: ["account-types"],
+    queryFn: async () => {
+      const response = await currenciesAPI.getAccountTypes();
+      return response.data.account_types;
+    },
+    staleTime: 30 * 60 * 1000,
+  });
+  // An account's currency is fixed once it holds transactions in it.
+  const currencyFixed = !!editingItem && editingItem.transaction_count > 0;
+  // Account form with validation
+  const {
+    control: accountControl,
+    register: accountRegister,
+    handleSubmit: handleAccountSubmit,
+    formState: { errors: accountErrors, isValid: isAccountValid },
+    reset: resetAccountForm,
+    watch: watchAccount,
+    setValue: setAccountValue,
+    trigger: triggerAccountForm,
+  } = useForm<AccountFormData>({
+    resolver: zodResolver(accountSchema),
+    mode: "onChange",
+    defaultValues: {
+      name: "",
+      bank_id: "",
+      owner_id: "",
+      account_type: "",
+      balance: "",
+      currency: "EUR",
+      opening_date: "",
+      opening_balance: "",
+      linked_account_id: "",
+    },
+  });
+  // Each opening starts from the account being edited, or an empty form.
+  useEffect(() => {
+    if (editingItem === undefined) return;
+    if (editingItem === null) {
+      resetAccountForm();
+      return;
+    }
+    const account = editingItem;
+    resetAccountForm({
+        name: account.name || "",
+        bank_id: account.bank_id?.toString() || "",
+        owner_id: account.owner_id.toString(),
+        account_type: account.account_type,
+        balance: account.balance.toString(),
+        currency: account.currency,
+        opening_date: account.opening_date || "",
+        opening_balance: account.opening_balance?.toString() || "",
+        linked_account_id: account.linked_account_id?.toString() || "",
+      });
+    setTimeout(() => triggerAccountForm(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingItem]);
+
+  const createAccountMutation = useMutation({
+    mutationFn: (data: any) => accountsAPI.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      onClose();
+      toast.success("Account created successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to create account:", error);
+      const errorMessage =
+        error.response?.data?.detail || error.message || "Unknown error";
+      toast.error(`Failed to create account: ${errorMessage}`);
+    },
+  });
+  const updateAccountMutation = useMutation({
+    mutationFn: ({ id, data }: any) => accountsAPI.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      onClose();
+      toast.success("Account updated successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to update account:", error);
+      const errorMessage =
+        error.response?.data?.detail || error.message || "Unknown error";
+      toast.error(`Failed to update account: ${errorMessage}`);
+    },
+  });
+
+  const onAccountSubmit = (formData: AccountFormData) => {
+    const name = formData.name?.trim() || "";
+    const data: any = {
+      name,
+      bank_id: parseInt(formData.bank_id),
+      owner_id: parseInt(formData.owner_id),
+      account_type: formData.account_type,
+      currency: formData.currency,
+    };
+    // The balance is set when the account is created; after that it comes from
+    // the opening balance and the transactions (the server ignores it on edit).
+    if (!editingItem) data.balance = parseFloat(formData.balance);
+
+    if (formData.opening_date) data.opening_date = formData.opening_date;
+    if (formData.opening_balance)
+      data.opening_balance = parseFloat(formData.opening_balance);
+    if (formData.linked_account_id)
+      data.linked_account_id = parseInt(formData.linked_account_id);
+
+    if (editingItem) {
+      updateAccountMutation.mutate({ id: editingItem.id, data });
+    } else {
+      createAccountMutation.mutate(data);
+    }
+  };
+
+  // Watch account form values
+  const accountFormValues = watchAccount();
+
+  // Format balance on blur (when user leaves field)
+  const handleBalanceBlur = (field: "balance" | "opening_balance") => {
+    const value = accountFormValues[field];
+    if (!value) return;
+    const isInvestment = accountFormValues.account_type === "investment";
+    const formatted = formatBalanceInput(value, isInvestment);
+    setAccountValue(field, formatted);
+  };
+
   return (
     <>
       {/* Account Dialog */}
-      <Dialog open={accountDialog} onOpenChange={setAccountDialog}>
+      <Dialog open={editingItem !== undefined} onOpenChange={(open) => !open && onClose()}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>
@@ -230,7 +373,7 @@ export default function AccountDialog(props: any) {
               <Button
                 variant="outline"
                 type="button"
-                onClick={() => setAccountDialog(false)}
+                onClick={onClose}
               >
                 Cancel
               </Button>

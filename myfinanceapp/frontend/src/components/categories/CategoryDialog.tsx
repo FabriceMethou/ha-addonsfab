@@ -1,13 +1,63 @@
 import { Tag, TrendingUp, TrendingDown, ArrowRightLeft } from "lucide-react";
 import { Button, Input, Label, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, FormField } from "../shadcn";
 import { ColorPicker, IconPicker } from "../IconColorPickers";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { categoriesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, type CategoryFormData } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CategoryDialog(props: any) {
-  const { createTypeMutation, editingType, handleSubmitType, setTypeDialog, setTypeForm, typeDialog, typeForm, updateTypeMutation } = props;
+const emptyType: CategoryFormData = { name: '', category: 'expense', icon: '', color: '#3b82f6' };
+
+/** The window that adds or edits a category. `editingType`: undefined while
+ * closed, null to add one, else the one to edit. */
+export default function CategoryDialog({ editingType, onClose }: { editingType: any | null | undefined; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [typeForm, setTypeForm] = useState<CategoryFormData>(emptyType);
+  useEffect(() => {
+    if (editingType === undefined) return;
+    setTypeForm(
+      editingType
+        ? {
+            name: editingType.name,
+            category: editingType.category || 'expense',
+            icon: editingType.icon || '',
+            color: editingType.color || '#3b82f6',
+          }
+        : emptyType,
+    );
+  }, [editingType]);
+  const saved = (message: string) => {
+    queryClient.invalidateQueries({ queryKey: ['categories-hierarchy'] });
+    onClose();
+    toast.success(message);
+  };
+  const createTypeMutation = useMutation({
+    mutationFn: (data: any) => categoriesAPI.createType(data),
+    onSuccess: () => saved('Category created successfully!'),
+    onError: (error: any) => {
+      console.error('Failed to create category:', error);
+      toast.error(`Failed to create category: ${errorText(error)}`);
+    },
+  });
+  const updateTypeMutation = useMutation({
+    mutationFn: ({ id, data }: any) => categoriesAPI.updateType(id, data),
+    onSuccess: () => saved('Category updated successfully!'),
+    onError: (error: any) => {
+      console.error('Failed to update category:', error);
+      toast.error(`Failed to update category: ${errorText(error)}`);
+    },
+  });
+  const handleSubmitType = () => {
+    const data = { name: typeForm.name, category: typeForm.category, icon: typeForm.icon || null, color: typeForm.color };
+    if (editingType) updateTypeMutation.mutate({ id: editingType.id, data });
+    else createTypeMutation.mutate(data);
+  };
+
   return (
     <>
-      <Dialog open={typeDialog} onOpenChange={setTypeDialog}>
+      <Dialog open={editingType !== undefined} onOpenChange={(open) => !open && onClose()}>
         <DialogContent size="md" className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingType ? 'Edit category' : 'Add a category'}</DialogTitle>
@@ -118,7 +168,7 @@ export default function CategoryDialog(props: any) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTypeDialog(false)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button

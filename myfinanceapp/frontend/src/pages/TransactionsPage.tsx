@@ -44,7 +44,6 @@ import TransactionFilters from "../components/transactions/TransactionFilters";
 import SelectionBar, { canRecategorize } from "../components/transactions/SelectionBar";
 import { TurnIntoRefundDialog, TurnIntoLoanReceivedDialog } from "../components/transactions/TurnIntoDialogs";
 import { formatCurrency, formatTransactionDate } from "../components/transactions/format";
-import { useAccounts, useOwners } from "../hooks/useLists";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { filterParams, useTransactionFilters } from "../components/transactions/useTransactionFilters";
 import { exportTransactionsCsv } from "../components/transactions/exportCsv";
@@ -207,29 +206,6 @@ export default function TransactionsPage() {
     enabled: appliedFilters.flow === "invested",
   });
 
-  const { data: accountsData } = useAccounts();
-
-  const { data: ownersData } = useOwners();
-
-
-  const { data: tagsData } = useQuery({
-    queryKey: ["tags"],
-    queryFn: async () => {
-      const response = await transactionsAPI.getAllTags();
-      return response.data.tags;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
-
-  const { data: recipientsData } = useQuery({
-    queryKey: ["recipients"],
-    queryFn: async () => {
-      const response = await transactionsAPI.getAllRecipients();
-      return response.data.recipients;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
-
   const deleteMutation = useMutation({
     // A trade's row deletes the whole trade: its cash row, gain row and holding.
     mutationFn: (row: any) =>
@@ -386,11 +362,7 @@ export default function TransactionsPage() {
           tradesOf={tradesOf}
           pendingFilters={filters}
           setPendingFilters={setPendingFilters}
-          accountsData={accountsData}
           categoriesData={categoriesData}
-          ownersData={ownersData}
-          recipientsData={recipientsData}
-          tagsData={tagsData}
           hasActiveFilters={hasActiveFilters}
           hasUnappliedChanges={hasUnappliedChanges}
           applyFilters={applyFilters}

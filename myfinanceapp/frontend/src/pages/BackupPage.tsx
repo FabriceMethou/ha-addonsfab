@@ -2,8 +2,6 @@
 import KPICard from "../components/KPICard";
 import PageHeader from "../components/PageHeader";
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useToast } from '../contexts/ToastContext';
 import {
   Tabs,
   TabsList,
@@ -13,7 +11,6 @@ import {
   TableSkeleton,
 } from '../components/shadcn';
 import DataCheck from "../components/DataCheck";
-import { backupsAPI } from '../services/api';
 import { format } from 'date-fns';
 
 import CreateBackupTab from "../components/backup/CreateBackupTab";
@@ -21,286 +18,11 @@ import RestoreTab from "../components/backup/RestoreTab";
 import BackupHistoryTab from "../components/backup/BackupHistoryTab";
 import CloudBackupTab from "../components/backup/CloudBackupTab";
 import BackupSettingsTab from "../components/backup/BackupSettingsTab";
-import RestoreConfirmDialog from "../components/backup/RestoreConfirmDialog";
-import ConfirmDialog from "../components/ConfirmDialog";
+import { useBackups } from "../components/backup/shared";
 
 export default function BackupPage() {
-  const toast = useToast();
   const [tabValue, setTabValue] = useState('create');
-  const [description, setDescription] = useState('');
-  const [restoreConfirm, setRestoreConfirm] = useState<any>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [backupSettings, setBackupSettings] = useState({
-    auto_backup_enabled: true,
-    retention_days: 30,
-    max_backups: 50,
-    compress_backups: true,
-  });
-  const [cloudConfig, setCloudConfig] = useState({
-    webdav_url: '',
-    username: '',
-    remote_path: '/backups/',
-    enabled: false,
-  });
-  const [cloudBackups, setCloudBackups] = useState<string[]>([]);
-
-  const queryClient = useQueryClient();
-
-  // Fetch backups
-  const { data: backupsData, isLoading } = useQuery({
-    queryKey: ['backups'],
-    queryFn: async () => {
-      const response = await backupsAPI.getAll();
-      return response.data.backups;
-    },
-  });
-
-  // Create backup mutation
-  const createMutation = useMutation({
-    mutationFn: (data: { backup_type: string; description: string }) => backupsAPI.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-      setDescription('');
-      toast.success('Backup created successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to create backup:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to create backup: ${errorMessage}`);
-    },
-  });
-
-  // Upload backup mutation
-  const uploadMutation = useMutation({
-    mutationFn: (file: File) => backupsAPI.upload(file),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-      setSelectedFile(null);
-      toast.success('Backup imported successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to upload backup:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to upload backup: ${errorMessage}`);
-    },
-  });
-
-  // Restore backup mutation
-  const restoreMutation = useMutation({
-    mutationFn: (id: string) => backupsAPI.restore(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-      setRestoreConfirm(null);
-      toast.success('Backup restored successfully! Please refresh the page.');
-    },
-    onError: (error: any) => {
-      console.error('Failed to restore backup:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to restore backup: ${errorMessage}`);
-    },
-  });
-
-  // Delete backup mutation
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => backupsAPI.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-      setDeleteConfirm(null);
-      toast.success('Backup deleted successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to delete backup:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to delete backup: ${errorMessage}`);
-    },
-  });
-
-  // Fetch backup settings
-  const { data: settingsData } = useQuery({
-    queryKey: ['backup-settings'],
-    queryFn: async () => {
-      const response = await backupsAPI.getSettings();
-      setBackupSettings(response.data.settings);
-      return response.data;
-    },
-  });
-
-  // Update settings mutation
-  const updateSettingsMutation = useMutation({
-    mutationFn: (data: any) => backupsAPI.updateSettings(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backup-settings'] });
-      toast.success('Backup settings updated successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to update backup settings:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to update backup settings: ${errorMessage}`);
-    },
-  });
-
-  // Cleanup mutation
-  const cleanupMutation = useMutation({
-    mutationFn: () => backupsAPI.cleanup(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-      queryClient.invalidateQueries({ queryKey: ['backup-settings'] });
-      toast.success('Backup cleanup completed!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to cleanup backups:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to cleanup backups: ${errorMessage}`);
-    },
-  });
-
-  // Fetch cloud config
-  useQuery({
-    queryKey: ['cloud-config'],
-    queryFn: async () => {
-      const response = await backupsAPI.getCloudConfig();
-      setCloudConfig(response.data);
-      return response.data;
-    },
-  });
-
-  // Update cloud config mutation
-  const updateCloudConfigMutation = useMutation({
-    mutationFn: (data: any) => backupsAPI.updateCloudConfig(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cloud-config'] });
-      toast.success('Cloud backup configuration updated successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to update cloud config:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to update cloud config: ${errorMessage}`);
-    },
-  });
-
-  // List cloud backups mutation
-  const listCloudBackupsMutation = useMutation({
-    mutationFn: () => backupsAPI.listCloudBackups(),
-    onSuccess: (response) => {
-      setCloudBackups(response.data.backups || []);
-      toast.success('Cloud backups loaded successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to list cloud backups:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to list cloud backups: ${errorMessage}`);
-    },
-  });
-
-  // Sync to cloud mutation
-  const syncToCloudMutation = useMutation({
-    mutationFn: (backupId: string) => backupsAPI.syncToCloud(backupId),
-    onSuccess: () => {
-      toast.success('Backup synced to cloud successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to sync to cloud:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to sync to cloud: ${errorMessage}`);
-    },
-  });
-
-  const handleCreateBackup = () => {
-    createMutation.mutate({
-      backup_type: 'manual',
-      description: description || 'Manual backup',
-    });
-  };
-
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      // Validate file extension
-      if (file.name.endsWith('.db') || file.name.endsWith('.db.gz')) {
-        setSelectedFile(file);
-      } else {
-        toast.error('Invalid file type. Please select a .db or .db.gz file.');
-        event.target.value = '';
-      }
-    }
-  };
-
-  const handleUploadBackup = () => {
-    if (selectedFile) {
-      uploadMutation.mutate(selectedFile);
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    try {
-      return format(new Date(dateString), 'd MMM yyyy, HH:mm');
-    } catch {
-      return dateString;
-    }
-  };
-
-  const formatSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  const handleDownloadBackup = async (backup: any) => {
-    try {
-      const response = await backupsAPI.download(backup.id);
-
-      // Create a blob from the response data
-      const blob = new Blob([response.data], { type: 'application/octet-stream' });
-
-      // Create a temporary URL for the blob
-      const url = window.URL.createObjectURL(blob);
-
-      // Create a temporary anchor element and trigger download
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `backup_${backup.id}_${formatDate(backup.timestamp).replace(/[,:]/g, '-')}.db${backup.compressed ? '.gz' : ''}`;
-      document.body.appendChild(link);
-      link.click();
-
-      // Clean up
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error: any) {
-      console.error('Failed to download backup:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
-      toast.error(`Failed to download backup: ${errorMessage}`);
-    }
-  };
-
-  const [exporting, setExporting] = useState(false);
-  const handleExportAll = async () => {
-    setExporting(true);
-    try {
-      const response = await backupsAPI.exportAll();
-      const disposition: string = response.headers?.['content-disposition'] || '';
-      const name = /filename="([^"]+)"/.exec(disposition)?.[1] || 'myfinance-data.zip';
-      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/zip' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error: any) {
-      // A blob response carries the server's message as text.
-      let detail = error.message;
-      try {
-        detail = JSON.parse(await error.response?.data?.text())?.detail || detail;
-      } catch {
-        // keep the generic message
-      }
-      toast.error(`Could not download your data: ${detail}`);
-    } finally {
-      setExporting(false);
-    }
-  };
+  const { data: backupsData, isLoading } = useBackups();
 
   if (isLoading) {
     return (
@@ -358,56 +80,22 @@ export default function BackupPage() {
 
         {/* Create Backup Tab */}
         <TabsContent value="create">
-          <CreateBackupTab
-            createMutation={createMutation}
-            description={description}
-            exporting={exporting}
-            handleCreateBackup={handleCreateBackup}
-            handleExportAll={handleExportAll}
-            handleFileSelect={handleFileSelect}
-            handleUploadBackup={handleUploadBackup}
-            selectedFile={selectedFile}
-            setDescription={setDescription}
-            uploadMutation={uploadMutation}
-          />
+          <CreateBackupTab />
         </TabsContent>
 
         {/* Restore Tab */}
         <TabsContent value="restore">
-          <RestoreTab
-            backupsData={backupsData}
-            formatDate={formatDate}
-            formatSize={formatSize}
-            handleDownloadBackup={handleDownloadBackup}
-            setRestoreConfirm={setRestoreConfirm}
-          />
+          <RestoreTab />
         </TabsContent>
 
         {/* Backup History Tab */}
         <TabsContent value="history">
-          <BackupHistoryTab
-            backupsData={backupsData}
-            formatDate={formatDate}
-            formatSize={formatSize}
-            handleDownloadBackup={handleDownloadBackup}
-            setDeleteConfirm={setDeleteConfirm}
-            setTabValue={setTabValue}
-          />
+          <BackupHistoryTab onCreate={() => setTabValue('create')} />
         </TabsContent>
 
         {/* Cloud Backup Tab */}
         <TabsContent value="cloud">
-          <CloudBackupTab
-            backupsData={backupsData}
-            cloudBackups={cloudBackups}
-            cloudConfig={cloudConfig}
-            formatDate={formatDate}
-            formatSize={formatSize}
-            listCloudBackupsMutation={listCloudBackupsMutation}
-            setCloudConfig={setCloudConfig}
-            syncToCloudMutation={syncToCloudMutation}
-            updateCloudConfigMutation={updateCloudConfigMutation}
-          />
+          <CloudBackupTab />
         </TabsContent>
 
         {/* Settings Tab */}
@@ -416,34 +104,10 @@ export default function BackupPage() {
         </TabsContent>
 
         <TabsContent value="settings">
-          <BackupSettingsTab
-            backupSettings={backupSettings}
-            cleanupMutation={cleanupMutation}
-            setBackupSettings={setBackupSettings}
-            settingsData={settingsData}
-            updateSettingsMutation={updateSettingsMutation}
-          />
+          <BackupSettingsTab />
         </TabsContent>
       </Tabs>
 
-      {/* Restore Confirmation Dialog */}
-      <RestoreConfirmDialog
-        formatDate={formatDate}
-        formatSize={formatSize}
-        restoreConfirm={restoreConfirm}
-        restoreMutation={restoreMutation}
-        setRestoreConfirm={setRestoreConfirm}
-      />
-
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        open={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        title="Delete this backup?"
-        description={deleteConfirm && `Backup #${deleteConfirm.id}, ${deleteConfirm.description || formatDate(deleteConfirm.timestamp)}, is deleted for good.`}
-        onConfirm={() => deleteMutation.mutate(deleteConfirm.id)}
-        pending={deleteMutation.isPending}
-      />
     </div>
   );
 }

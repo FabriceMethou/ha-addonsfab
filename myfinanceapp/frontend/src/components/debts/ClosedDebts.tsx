@@ -1,9 +1,9 @@
 import { Card, Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "../shadcn";
 import DebtPayments from "../DebtPayments";
+import { formatCurrency } from "../../lib/utils";
 
 /** Loans that are paid off or closed, shown when the toggle is on. */
-export default function ClosedDebts(props: any) {
-  const { formatCurrency, inactiveDebts, showInactive } = props;
+export default function ClosedDebts({ inactiveDebts, showInactive }: { inactiveDebts: any[]; showInactive: boolean }) {
   if (!showInactive || !inactiveDebts?.length) return null;
   return (
     <section aria-labelledby="closed-debts">

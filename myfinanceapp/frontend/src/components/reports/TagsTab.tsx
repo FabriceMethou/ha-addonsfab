@@ -1,5 +1,9 @@
 import { useChartColors } from "../../lib/chartColors";
-import { ChartTooltip } from "./shared";
+import { ChartTooltip, toCategorySlices, type ReportTabProps } from "./shared";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { reportsAPI, transactionsAPI } from "../../services/api";
+import type { DateRangeState } from "./useDateRange";
 import { axisProps, shortMoney } from "./ReviewCharts";
 import { formatDate } from "../../lib/utils";
 import CategoryBreakdown from "../CategoryBreakdown";
@@ -8,9 +12,43 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 import { absMoney } from "../../lib/money";
 import KPICard from "../KPICard";
 
-/** Reports › Tag reports. Every prop is the page's own. */
-export default function TagsTab(props: any) {
-  const { displayCurrency, allTags, dateRange, endDateInput, formatCurrency, handleDateRangeChange, selectedTag, setEndDateInput, setSelectedTag, setStartDateInput, startDateInput, tagCategorySlices, tagReportData, tagReportLoading } = props;
+/** Reports › Tag reports: what was spent under one tag over the period. */
+export default function TagsTab({
+  displayCurrency,
+  formatCurrency,
+  range,
+}: Pick<ReportTabProps, "displayCurrency" | "formatCurrency"> & { range: DateRangeState }) {
+  const { dateRange, startDate, endDate, startDateInput, endDateInput, setStartDateInput, setEndDateInput, handleDateRangeChange } = range;
+  const [selectedTag, setSelectedTag] = useState<string>("");
+  // Fetch all available tags
+  const { data: allTags } = useQuery({
+    queryKey: ["all-tags"],
+    queryFn: async () => {
+      const response = await transactionsAPI.getAllTags();
+      return response.data.tags || [];
+    },
+  });
+
+  // Fetch tag report data
+  const { data: tagReportData, isLoading: tagReportLoading } = useQuery({
+    queryKey: ["tag-report", selectedTag, startDate, endDate],
+    queryFn: async () => {
+      if (!selectedTag) return null;
+      const response = await reportsAPI.getTagReport(selectedTag, {
+        start_date: startDate,
+        end_date: endDate,
+      });
+      return response.data;
+    },
+    enabled: !!selectedTag,
+  });
+
+  // Memoize tag report sunburst data
+  const tagCategorySlices = useMemo(
+    () => toCategorySlices(tagReportData?.spending_by_category, "amount"),
+    [tagReportData],
+  );
+
   const colors = useChartColors();
   return (
     <>

@@ -1,8 +1,18 @@
+import { useEffect, useState } from "react";
 import { Card, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
+import { useToast } from "../../contexts/ToastContext";
+import { useAllCurrencies, useSaveSetting, useSettings } from "./shared";
 
 /** The currency every total is shown in. */
-export default function DisplayCurrencyCard(props: any) {
-  const { currenciesData, displayCurrency, setDisplayCurrency, settings, updateDisplayCurrencyMutation } = props;
+export default function DisplayCurrencyCard() {
+  const toast = useToast();
+  const { data: settings } = useSettings();
+  const { data: currenciesData = [] } = useAllCurrencies();
+  const save = useSaveSetting("Failed to update display currency");
+  const [displayCurrency, setDisplayCurrency] = useState("EUR");
+  useEffect(() => {
+    if (settings?.display_currency) setDisplayCurrency(settings.display_currency);
+  }, [settings]);
   return (
     <Card className="p-5 rounded-xl border border-border bg-card/70">
       <h2 className="text-lg font-semibold text-foreground mb-1">Display currency</h2>
@@ -31,13 +41,18 @@ export default function DisplayCurrencyCard(props: any) {
           </Select>
         </div>
         <Button
-          onClick={() => updateDisplayCurrencyMutation.mutate(displayCurrency)}
+          onClick={() =>
+            save.mutate(
+              { key: "display_currency", value: displayCurrency },
+              { onSuccess: () => toast.success("Display currency updated successfully!") },
+            )
+          }
           disabled={
-            updateDisplayCurrencyMutation.isPending ||
-            displayCurrency === (settings as any)?.display_currency
+            save.isPending ||
+            displayCurrency === settings?.display_currency
           }
         >
-          {updateDisplayCurrencyMutation.isPending ? "Saving…" : "Save"}
+          {save.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
     </Card>

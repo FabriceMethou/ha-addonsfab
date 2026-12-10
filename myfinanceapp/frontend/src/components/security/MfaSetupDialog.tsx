@@ -1,13 +1,49 @@
 import { Button, Input, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { authAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function MfaSetupDialog(props: any) {
-  const { enableMFAMutation, handleEnableMFA, mfaQRCode, mfaSecret, mfaSetupDialog, mfaVerifyToken, setMfaSetupDialog, setMfaVerifyToken } = props;
+
+/** The window that turns on two-factor sign-in: scan the QR code, type a
+ * code. `setup`: the secret and QR code, null while closed. */
+export default function MfaSetupDialog({
+  setup,
+  onClose,
+  onEnabled,
+}: {
+  setup: { secret: string; qr_code: string } | null;
+  onClose: () => void;
+  onEnabled: () => void;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [mfaVerifyToken, setMfaVerifyToken] = useState("");
+  useEffect(() => setMfaVerifyToken(""), [setup]);
+  const mfaSecret = setup?.secret ?? "";
+  const mfaQRCode = setup?.qr_code ?? "";
+  const enableMFAMutation = useMutation({
+    mutationFn: (token: string) => authAPI.enableMFA(token),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["current-user"] });
+      onEnabled();
+      onClose();
+      toast.success("MFA enabled successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to enable MFA:", error);
+      toast.error(`Failed to enable MFA: ${error.response?.data?.detail || error.message || "Invalid verification code"}`);
+    },
+  });
+  const handleEnableMFA = () => {
+    if (mfaVerifyToken.length === 6) enableMFAMutation.mutate(mfaVerifyToken);
+  };
+
   return (
     <>
       <Dialog
-        open={mfaSetupDialog}
-        onOpenChange={() => setMfaSetupDialog(false)}
+        open={!!setup}
+        onOpenChange={(open) => !open && onClose()}
       >
         <DialogContent>
           <DialogHeader>
@@ -69,7 +105,7 @@ export default function MfaSetupDialog(props: any) {
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setMfaSetupDialog(false)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button

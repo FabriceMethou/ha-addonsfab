@@ -1,12 +1,31 @@
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
 import { RotateCcw, AlertTriangle } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { backupsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, formatDate, formatSize } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function RestoreConfirmDialog(props: any) {
-  const { formatDate, formatSize, restoreConfirm, restoreMutation, setRestoreConfirm } = props;
+/** "Restore this backup?": a backup of today's data is taken first.
+ * `restoreConfirm`: the backup, null while closed. */
+export default function RestoreConfirmDialog({ restoreConfirm, onClose }: { restoreConfirm: any | null; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => backupsAPI.restore(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backups"] });
+      onClose();
+      toast.success("Backup restored successfully! Please refresh the page.");
+    },
+    onError: (error: any) => {
+      console.error("Failed to restore backup:", error);
+      toast.error(`Failed to restore backup: ${errorText(error)}`);
+    },
+  });
+
   return (
     <>
-      <Dialog open={!!restoreConfirm} onOpenChange={() => setRestoreConfirm(null)}>
+      <Dialog open={!!restoreConfirm} onOpenChange={() => onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -47,7 +66,7 @@ export default function RestoreConfirmDialog(props: any) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRestoreConfirm(null)}>
+            <Button variant="outline" onClick={() => onClose()}>
               Cancel
             </Button>
             <Button

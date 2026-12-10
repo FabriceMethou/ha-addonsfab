@@ -1,9 +1,10 @@
 import { Card } from "../shadcn";
 import PhoneAppCard from "../PhoneAppCard";
+import { useAuth } from "../../contexts/AuthContext";
 
 /** Who is signed in, then the phone app. */
-export default function AccountInfoCard(props: any) {
-  const { user } = props;
+export default function AccountInfoCard() {
+  const { user } = useAuth();
   return (
     <>
       <Card className="p-5 rounded-xl border border-border bg-card/70">

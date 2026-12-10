@@ -1,6 +1,6 @@
 // Categories: helpers the page and its parts share.
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Label, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectGroup, SelectLabel, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import { categoriesAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
@@ -18,6 +18,18 @@ export interface SubtypeFormData {
 }
 
 /** Categories only the app files rows under: nothing is moved into them. */
+/** The categories with their subcategories. */
+export function useCategoryHierarchy() {
+  return useQuery({
+    queryKey: ['categories-hierarchy'],
+    queryFn: async () => (await categoriesAPI.getHierarchy()).data.categories,
+    staleTime: 30 * 60 * 1000,
+  });
+}
+
+export const errorText = (error: any) =>
+  error.response?.data?.detail || error.message || 'Unknown error';
+
 export const APP_ONLY_CATEGORIES = ['Investments', 'Debt Interest', 'Debt Principal'];
 
 export function ManagedBadge() {

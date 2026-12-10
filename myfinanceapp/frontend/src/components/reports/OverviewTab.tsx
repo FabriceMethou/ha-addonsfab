@@ -6,13 +6,260 @@ import { Cell, BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tool
 import { Users } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { absMoney, sumMoney, percentOf } from "../../lib/money";
-import { ChartTooltip } from "./shared";
+import { ChartTooltip, toCategorySlices, type ReportTabProps } from "./shared";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { subDays } from "date-fns";
+import { reportsAPI, transactionsAPI } from "../../services/api";
+import { addMoney, percentChange } from "../../lib/money";
+import { ReportsSkeleton } from "../shadcn";
+import { isCompleteDate, type DateRangeState } from "./useDateRange";
 import { axisProps, shortMoney } from "./ReviewCharts";
 
-/** Reports › Overview. Every prop is the page's own. */
-export default function OverviewTab(props: any) {
-  const { calculatePercentageChange, cashFlowData, dateRange, displayCurrency, endDate, endDateInput, formatCurrency, handleDateRangeChange, hasErrors, incomeExpensesBarData, incomeExpensesData, incomeExpensesError, isCompleteDate, navigateToTransactions, netWorthData, netWorthError, netWorthPeriodChange, overviewFlow, owners, periodIsPast, previousIncomeExpensesData, selectedOwner, setEndDateInput, setSelectedOwner, setStartDateInput, spendingError, spendingSlices, startDate, startDateInput, transactionsData } = props;
+/** Reports › Overview: the period's money in and out, net worth, spending
+ * by category and cash flow. Loads its own data. */
+export default function OverviewTab({
+  owners,
+  selectedOwner,
+  setSelectedOwner,
+  displayCurrency,
+  formatCurrency,
+  navigateToTransactions,
+  range,
+}: ReportTabProps & { range: DateRangeState }) {
+  const { dateRange, startDate, endDate, startDateInput, endDateInput, setStartDateInput, setEndDateInput, handleDateRangeChange } = range;
+  // Helper to get owner_id for API calls
+  const ownerIdParam = selectedOwner ? Number(selectedOwner) : undefined;
+
+  const { data: overviewFlow } = useQuery({
+    queryKey: ["where-money-went", startDate, endDate, selectedOwner],
+    queryFn: async () =>
+      (
+        await reportsAPI.getWhereMoneyWent({
+          start_date: startDate,
+          end_date: endDate,
+          owner_id: ownerIdParam,
+        })
+      ).data,
+  });
+
+  // Fetch data
+  const {
+    data: netWorthData,
+    isLoading: netWorthLoading,
+    error: netWorthError,
+  } = useQuery({
+    queryKey: ["net-worth", selectedOwner],
+    queryFn: async () => {
+      const response = await reportsAPI.getNetWorth(
+        ownerIdParam ? { owner_id: ownerIdParam } : undefined,
+      );
+      return response.data;
+    },
+  });
+
+  const {
+    data: incomeExpensesData,
+    isLoading: incomeExpensesLoading,
+    error: incomeExpensesError,
+  } = useQuery({
+    queryKey: ["income-expenses", startDate, endDate, selectedOwner],
+    queryFn: async () => {
+      const params: any = { start_date: startDate, end_date: endDate };
+      if (ownerIdParam) params.owner_id = ownerIdParam;
+      const response = await reportsAPI.getIncomeVsExpenses(params);
+      return response.data;
+    },
+  });
+
+  const {
+    data: spendingData,
+    isLoading: spendingLoading,
+    error: spendingError,
+  } = useQuery({
+    queryKey: ["spending-by-category", startDate, endDate, selectedOwner],
+    queryFn: async () => {
+      const params: any = { start_date: startDate, end_date: endDate };
+      if (ownerIdParam) params.owner_id = ownerIdParam;
+      const response = await reportsAPI.getSpendingByCategory(params);
+      return response.data;
+    },
+  });
+
+  const { data: transactionsData } = useQuery({
+    queryKey: ["transactions-for-chart", startDate, endDate],
+    queryFn: async () => {
+      const response = await transactionsAPI.getAll({
+        start_date: startDate,
+        end_date: endDate,
+        limit: 1000,
+      });
+      return response.data.transactions;
+    },
+  });
+
+  // Fetch previous period data for comparisons (for percentage changes)
+  const { data: previousIncomeExpensesData } = useQuery({
+    queryKey: ["income-expenses-previous", startDate, endDate],
+    queryFn: async () => {
+      // Calculate previous period based on current period length
+      const currentStart = new Date(startDate);
+      const currentEnd = new Date(endDate);
+      const periodLength = Math.ceil(
+        (currentEnd.getTime() - currentStart.getTime()) / (1000 * 60 * 60 * 24),
+      );
+
+      const prevEnd = new Date(currentStart);
+      prevEnd.setDate(prevEnd.getDate() - 1);
+      const prevStart = new Date(prevEnd);
+      prevStart.setDate(prevStart.getDate() - periodLength + 1);
+
+      const response = await reportsAPI.getIncomeVsExpenses({
+        start_date: format(prevStart, "yyyy-MM-dd"),
+        end_date: format(prevEnd, "yyyy-MM-dd"),
+      });
+      return response.data;
+    },
+  });
+
+  // Net worth change over the selected period: from the end of the day before
+  // it starts to its end, or today when the period runs into the future.
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const netWorthPeriodEnd = endDate < todayStr ? endDate : todayStr;
+  const netWorthPeriodStart = isCompleteDate(startDate)
+    ? format(subDays(parseISO(startDate), 1), "yyyy-MM-dd")
+    : "";
+  const { data: netWorthPeriodChange } = useQuery({
+    queryKey: [
+      "net-worth-change",
+      netWorthPeriodStart,
+      netWorthPeriodEnd,
+      selectedOwner,
+    ],
+    queryFn: async () => {
+      const response = await reportsAPI.getNetWorthChange({
+        start_date: netWorthPeriodStart,
+        end_date: netWorthPeriodEnd,
+        owner_id: ownerIdParam,
+      });
+      return response.data;
+    },
+    enabled:
+      netWorthPeriodStart !== "" && netWorthPeriodStart <= netWorthPeriodEnd,
+  });
+  // A period that is over shows where net worth ended, not today's figure.
+  const periodIsPast = endDate < todayStr;
+
+  // Helper function to safely calculate percentage change using precise decimal arithmetic
+  const calculatePercentageChange = (
+    current: number,
+    previous: number,
+  ): number | undefined => {
+    // Nothing to compare with: no figure rather than a made-up +100%.
+    if (previous === 0) return undefined;
+    return percentChange(current, previous);
+  };
+
+  // Prepare data for income vs expenses chart (showing just income and expenses)
+  const incomeExpensesBarData = useMemo(
+    () =>
+      incomeExpensesData
+        ? [
+            { name: "Income", amount: incomeExpensesData.income },
+            { name: "Expenses", amount: incomeExpensesData.expenses },
+            { name: "Net", amount: incomeExpensesData.net },
+          ]
+        : [],
+    [incomeExpensesData],
+  );
+
+  // Prepare data for the spending by category sunburst (category -> subcategory)
+  const spendingSlices = useMemo(
+    () => toCategorySlices(spendingData?.categories, "total"),
+    [spendingData],
+  );
+
+  // Prepare data for cash flow line chart using precise decimal arithmetic
+  // Use ISO date as key for proper sorting, then format for display
+  const cashFlowData = useMemo(
+    () =>
+      transactionsData
+        ? Object.values(
+            transactionsData.reduce(
+              (acc: Record<string, any>, transaction: any) => {
+                if (!transaction.transaction_date) return acc;
+                // Money paid back on a loan, or put into investments, left the
+                // accounts without being spent (2.43.0): shown on its own.
+                const repaid =
+                  transaction.origin === "loan_payment" &&
+                  transaction.category === "transfer" &&
+                  transaction.amount < 0;
+                const invested =
+                  transaction.origin === "trade" &&
+                  transaction.category === "transfer" &&
+                  transaction.amount < 0;
+                // Other transfers move money between your accounts: left out.
+                if (transaction.category === "transfer" && !repaid && !invested)
+                  return acc;
+                try {
+                  const transactionDate = new Date(
+                    transaction.transaction_date,
+                  );
+                  if (isNaN(transactionDate.getTime())) return acc;
+                  // Use ISO date substring as key to avoid merging dates across years
+                  const dateKey = transaction.transaction_date.substring(0, 10);
+                  const displayDate = format(transactionDate, "d MMM");
+
+                  if (!acc[dateKey]) {
+                    acc[dateKey] = {
+                      date: displayDate,
+                      dateKey,
+                      income: 0,
+                      expenses: 0,
+                      repaid: 0,
+                      invested: 0,
+                    };
+                  }
+                  if (repaid || invested) {
+                    const key = repaid ? "repaid" : "invested";
+                    acc[dateKey][key] = addMoney(
+                      acc[dateKey][key],
+                      absMoney(transaction.amount),
+                    );
+                  } else if (transaction.amount > 0) {
+                    acc[dateKey].income = addMoney(
+                      acc[dateKey].income,
+                      transaction.amount,
+                    );
+                  } else {
+                    acc[dateKey].expenses = addMoney(
+                      acc[dateKey].expenses,
+                      absMoney(transaction.amount),
+                    );
+                  }
+                } catch (error) {
+                  console.warn(
+                    "Invalid transaction date:",
+                    transaction.transaction_date,
+                  );
+                }
+                return acc;
+              },
+              {},
+            ),
+          ).sort((a: any, b: any) => a.dateKey.localeCompare(b.dateKey))
+        : [],
+    [transactionsData],
+  );
+
+
   const colors = useChartColors();
+
+  if (netWorthLoading || incomeExpensesLoading || spendingLoading) {
+    return <ReportsSkeleton />;
+  }
+
+  const hasErrors = netWorthError || incomeExpensesError || spendingError;
   const tick = (value: number) => shortMoney(value, displayCurrency);
   const since = isCompleteDate(startDate) ? `Since ${format(parseISO(startDate), "d MMM yyyy")}` : undefined;
   const barColor = (name: string) =>

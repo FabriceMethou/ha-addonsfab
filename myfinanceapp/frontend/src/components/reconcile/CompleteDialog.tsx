@@ -1,9 +1,23 @@
 import { Button, Spinner, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
 import { Check } from "lucide-react";
+import type { Action, ReconciliationData } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CompleteDialog(props: any) {
-  const { addedCsvIndices, completeDialog, completeMutation, flaggedSystemIds, formatCurrency, formatDay, ignoredCsvIndices, ignoredSystemIds, linkedPairs, reconciliationData, setCompleteDialog } = props;
+interface Props {
+  completeDialog: boolean;
+  setCompleteDialog: (open: boolean) => void;
+  completeMutation: Action;
+  reconciliationData: ReconciliationData | null;
+  addedCsvIndices: Set<number>;
+  ignoredCsvIndices: Set<number>;
+  ignoredSystemIds: Set<number>;
+  flaggedSystemIds: Set<number>;
+  linkedPairs: Map<number, number>;
+  formatCurrency: (amount: number) => string;
+  formatDay: (day: string) => string;
+}
+
+/** "Mark as checked": what the comparison found, before it is stamped. */
+export default function CompleteDialog({ addedCsvIndices, completeDialog, completeMutation, flaggedSystemIds, formatCurrency, formatDay, ignoredCsvIndices, ignoredSystemIds, linkedPairs, reconciliationData, setCompleteDialog }: Props) {
   return (
     <>
       <Dialog open={completeDialog} onOpenChange={setCompleteDialog}>

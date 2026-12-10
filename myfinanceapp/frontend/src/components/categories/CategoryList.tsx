@@ -2,9 +2,31 @@ import { Plus, Pencil, Trash2, Tag, CornerDownRight, ArrowRightLeft } from "luci
 import { Button, Card, Accordion, AccordionItem, AccordionTrigger, AccordionContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { ManagedBadge } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CategoryList(props: any) {
-  const { filterTab, filteredCategories, handleAddSubtype, handleDeleteSubtype, handleDeleteType, handleEditSubtype, handleEditType, resetTypeForm, setEditingType, setMovingFrom, setTypeDialog } = props;
+export interface CategoryListProps {
+  /** 0 all, 1 expense, 2 income, 3 transfer: only for the empty message. */
+  filterTab: number | string;
+  categories: any[];
+  onAddCategory: () => void;
+  onEditCategory: (category: any) => void;
+  onDeleteCategory: (category: any) => void;
+  onAddSubtype: (category: any) => void;
+  onEditSubtype: (category: any, subtype: any) => void;
+  onDeleteSubtype: (subtype: any) => void;
+  onMoveLines: (category: any, subtype: any) => void;
+}
+
+/** The categories, each opening on its subcategories. */
+export default function CategoryList({
+  filterTab,
+  categories: filteredCategories,
+  onAddCategory,
+  onEditCategory,
+  onDeleteCategory,
+  onAddSubtype,
+  onEditSubtype,
+  onDeleteSubtype,
+  onMoveLines,
+}: CategoryListProps) {
   return (
     <>
       <Card className="p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
@@ -46,7 +68,7 @@ export default function CategoryList(props: any) {
                         className="h-10 w-10 text-foreground-muted hover:text-foreground"
                         aria-label={`Edit ${category.name}`}
                         title="Edit"
-                        onClick={() => handleEditType(category)}
+                        onClick={() => onEditCategory(category)}
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -54,7 +76,7 @@ export default function CategoryList(props: any) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDeleteType(category)}
+                          onClick={() => onDeleteCategory(category)}
                           aria-label={`Delete ${category.name}`}
                           title="Delete"
                           className="h-10 w-10 text-foreground-muted hover:text-error"
@@ -71,7 +93,7 @@ export default function CategoryList(props: any) {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleAddSubtype(category)}
+                        onClick={() => onAddSubtype(category)}
                       >
                         <Plus className="h-4 w-4 mr-2" />
                         Add subcategory
@@ -108,7 +130,7 @@ export default function CategoryList(props: any) {
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() => setMovingFrom({ category, subtype })}
+                                      onClick={() => onMoveLines(category, subtype)}
                                       aria-label={`Move the lines of ${subtype.name}`}
                                       title={`Move its ${subtype.manual_count} line${subtype.manual_count !== 1 ? 's' : ''} entered by hand to another subcategory`}
                                     >
@@ -120,7 +142,7 @@ export default function CategoryList(props: any) {
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => handleEditSubtype(category, subtype)}
+                                        onClick={() => onEditSubtype(category, subtype)}
                                         aria-label={`Edit ${subtype.name}`}
                                         title="Rename, or move to another category"
                                       >
@@ -129,7 +151,7 @@ export default function CategoryList(props: any) {
                                       <Button
                                         variant="ghost"
                                         size="sm"
-                                        onClick={() => handleDeleteSubtype(subtype)}
+                                        onClick={() => onDeleteSubtype(subtype)}
                                         aria-label={`Delete ${subtype.name}`}
                                         className="text-foreground-muted hover:text-error"
                                         disabled={subtype.transaction_count > 0}
@@ -167,11 +189,7 @@ export default function CategoryList(props: any) {
               {filterTab !== 0 ? 'None of this type yet' : 'Add a category to sort your lines'}
             </p>
             <Button
-              onClick={() => {
-                setEditingType(null);
-                resetTypeForm();
-                setTypeDialog(true);
-              }}
+              onClick={onAddCategory}
             >
               <Plus className="h-4 w-4 mr-2" />
               Add category

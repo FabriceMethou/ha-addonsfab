@@ -1,9 +1,90 @@
 import { Input, Card, Button } from "../shadcn";
 import { CheckCircle, Download } from "lucide-react";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { backupsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CreateBackupTab(props: any) {
-  const { createMutation, description, exporting, handleCreateBackup, handleExportAll, handleFileSelect, handleUploadBackup, selectedFile, setDescription, uploadMutation } = props;
+/** Make a backup, import one, or download all the data as CSV files. */
+export default function CreateBackupTab() {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [description, setDescription] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const createMutation = useMutation({
+    mutationFn: (data: { backup_type: string; description: string }) => backupsAPI.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backups"] });
+      setDescription("");
+      toast.success("Backup created successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to create backup:", error);
+      toast.error(`Failed to create backup: ${errorText(error)}`);
+    },
+  });
+  const uploadMutation = useMutation({
+    mutationFn: (file: File) => backupsAPI.upload(file),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backups"] });
+      setSelectedFile(null);
+      toast.success("Backup imported successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to upload backup:", error);
+      toast.error(`Failed to upload backup: ${errorText(error)}`);
+    },
+  });
+
+  const handleCreateBackup = () =>
+    createMutation.mutate({ backup_type: "manual", description: description || "Manual backup" });
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (file.name.endsWith(".db") || file.name.endsWith(".db.gz")) {
+        setSelectedFile(file);
+      } else {
+        toast.error("Invalid file type. Please select a .db or .db.gz file.");
+        event.target.value = "";
+      }
+    }
+  };
+
+  const handleUploadBackup = () => {
+    if (selectedFile) uploadMutation.mutate(selectedFile);
+  };
+
+  const handleExportAll = async () => {
+    setExporting(true);
+    try {
+      const response = await backupsAPI.exportAll();
+      const disposition: string = response.headers?.["content-disposition"] || "";
+      const name = /filename="([^"]+)"/.exec(disposition)?.[1] || "myfinance-data.zip";
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/zip" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      // A blob response carries the server's message as text.
+      let detail = error.message;
+      try {
+        detail = JSON.parse(await error.response?.data?.text())?.detail || detail;
+      } catch {
+        // keep the generic message
+      }
+      toast.error(`Could not download your data: ${detail}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <Card className="p-5 mt-4 rounded-xl border border-border bg-card/70">

@@ -1,10 +1,18 @@
 import { Card, Button, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { RotateCcw, HardDrive, AlertTriangle, Download } from "lucide-react";
 import { backupTypeLabel } from "./backupType";
+import { useState } from "react";
+import { useToast } from "../../contexts/ToastContext";
+import { downloadBackup, formatDate, formatSize, useBackups } from "./shared";
+import RestoreConfirmDialog from "./RestoreConfirmDialog";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function RestoreTab(props: any) {
-  const { backupsData, formatDate, formatSize, handleDownloadBackup, setRestoreConfirm } = props;
+/** Pick a backup to restore. */
+export default function RestoreTab() {
+  const toast = useToast();
+  const { data: backupsData } = useBackups();
+  const [restoreConfirm, setRestoreConfirm] = useState<any>(null);
+  const handleDownloadBackup = (backup: any) => downloadBackup(backup, toast.error);
+
   return (
     <>
       <div className="mt-4 space-y-4">
@@ -82,6 +90,8 @@ export default function RestoreTab(props: any) {
           </div>
         )}
       </div>
+
+      <RestoreConfirmDialog restoreConfirm={restoreConfirm} onClose={() => setRestoreConfirm(null)} />
     </>
   );
 }

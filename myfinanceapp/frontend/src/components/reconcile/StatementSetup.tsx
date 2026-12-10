@@ -1,10 +1,31 @@
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Input, Label, Spinner, Select, SelectContent, SelectTrigger, SelectValue } from "../shadcn";
 import { FileSpreadsheet, X } from "lucide-react";
+import type { Action, StatementPreview } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function StatementSetup(props: any) {
-  const { accountsData, compare, endDate, formatDay, handleFileChange, inspectMutation, preview, previewLoading, selectedAccountId, selectedFile, setEndDate, setSelectedAccountId, setSelectedFile, setShowDates, setStartDate, showDates, startDate, uploadMutation } = props;
+interface Props {
+  accountsData: any[] | undefined;
+  selectedAccountId: string;
+  setSelectedAccountId: (id: string) => void;
+  selectedFile: File | null;
+  setSelectedFile: (file: File | null) => void;
+  handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  preview: StatementPreview | undefined;
+  previewLoading: boolean;
+  showDates: boolean;
+  setShowDates: (show: boolean) => void;
+  startDate: string;
+  setStartDate: (day: string) => void;
+  endDate: string;
+  setEndDate: (day: string) => void;
+  formatDay: (day: string) => string;
+  compare: () => void;
+  inspectMutation: Pick<Action, "isPending">;
+  uploadMutation: Pick<Action, "isPending">;
+}
+
+/** Step one: the account, the statement file and the dates it covers. */
+export default function StatementSetup({ accountsData, compare, endDate, formatDay, handleFileChange, inspectMutation, preview, previewLoading, selectedAccountId, selectedFile, setEndDate, setSelectedAccountId, setSelectedFile, setShowDates, setStartDate, showDates, startDate, uploadMutation }: Props) {
   return (
     <>
       <Card className="p-6">

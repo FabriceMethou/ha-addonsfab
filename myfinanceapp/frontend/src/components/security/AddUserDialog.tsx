@@ -1,12 +1,52 @@
 import { Button, Input, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
-import { } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { authAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function AddUserDialog(props: any) {
-  const { createUserMutation, handleCreateUser, newUserForm, setNewUserForm, setUserDialog, userDialog } = props;
+const emptyUser = { username: "", email: "", password: "", is_admin: false };
+
+/** The window that adds a user. */
+export default function AddUserDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [newUserForm, setNewUserForm] = useState(emptyUser);
+  useEffect(() => {
+    if (open) setNewUserForm(emptyUser);
+  }, [open]);
+  const createUserMutation = useMutation({
+    mutationFn: (data: any) => authAPI.registerUser(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      onClose();
+      toast.success("User created successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to create user:", error);
+      toast.error(`Failed to create user: ${errorText(error)}`);
+    },
+  });
+  const handleCreateUser = () => {
+    if (!newUserForm.username || !newUserForm.password) {
+      toast.error("Username and password are required");
+      return;
+    }
+    if (newUserForm.password.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+    createUserMutation.mutate({
+      username: newUserForm.username,
+      password: newUserForm.password,
+      is_admin: newUserForm.is_admin,
+      ...(newUserForm.email && { email: newUserForm.email }),
+    });
+  };
+
   return (
     <>
-      <Dialog open={userDialog} onOpenChange={() => setUserDialog(false)}>
+      <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add a user</DialogTitle>
@@ -99,7 +139,7 @@ export default function AddUserDialog(props: any) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUserDialog(false)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button

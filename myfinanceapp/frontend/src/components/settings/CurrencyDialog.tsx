@@ -1,19 +1,88 @@
 import { Button, Input, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { reciprocalRate } from "../../lib/money";
+import { currenciesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { rateText, useRateStatus } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CurrencyDialog(props: any) {
-  const { autoRates, createCurrencyMutation, currencyDialog, currencyForm, editingCurrency, handleSubmitCurrency, resetCurrencyForm, setCurrencyDialog, setCurrencyForm, setEditingCurrency, updateCurrencyMutation } = props;
+const emptyForm = { code: "", name: "", symbol: "", exchange_rate_to_eur: "1.0" };
+
+/** The window that adds a currency or edits one. `editingCurrency`:
+ * undefined while closed, null to add one, else the one to edit. */
+export default function CurrencyDialog({
+  editingCurrency,
+  onClose,
+}: {
+  editingCurrency: any | null | undefined;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: rateStatus } = useRateStatus();
+  const autoRates = rateStatus?.auto_refresh !== false;
+  const [currencyForm, setCurrencyForm] = useState(emptyForm);
+  // Each opening starts from the currency being edited, or an empty form.
+  useEffect(() => {
+    if (editingCurrency === undefined) return;
+    setCurrencyForm(
+      editingCurrency
+        ? {
+            code: editingCurrency.code,
+            name: editingCurrency.name,
+            symbol: editingCurrency.symbol || "",
+            // An ECB rate is stored inverted (1 / 10.685): show it readably.
+            exchange_rate_to_eur: rateText(editingCurrency.exchange_rate_to_eur),
+          }
+        : emptyForm,
+    );
+  }, [editingCurrency]);
+
+  const saved = (message: string) => {
+    queryClient.invalidateQueries({ queryKey: ["currencies"] });
+    toast.success(message);
+    onClose();
+  };
+  const createCurrencyMutation = useMutation({
+    mutationFn: (data: any) => currenciesAPI.create(data),
+    onSuccess: () => saved("Currency added successfully!"),
+    onError: (error: any) => toast.error(error.response?.data?.detail || "Failed to add currency"),
+  });
+  const updateCurrencyMutation = useMutation({
+    mutationFn: ({ code, data }: any) => currenciesAPI.update(code, data),
+    onSuccess: () => saved("Currency updated successfully!"),
+    onError: (error: any) => toast.error(error.response?.data?.detail || "Failed to update currency"),
+  });
+
+  const handleSubmitCurrency = () => {
+    if (!currencyForm.code || !currencyForm.name || !currencyForm.exchange_rate_to_eur) {
+      toast.error("Code, Name, and Exchange Rate are required");
+      return;
+    }
+    const data: Record<string, unknown> = {
+      code: currencyForm.code.toUpperCase(),
+      name: currencyForm.name,
+      symbol: currencyForm.symbol,
+      exchange_rate_to_eur: parseFloat(currencyForm.exchange_rate_to_eur),
+    };
+    if (editingCurrency) {
+      // Only a rate that was changed is sent: an unchanged one would be
+      // recorded as typed by hand, in place of the ECB's.
+      if (currencyForm.exchange_rate_to_eur === rateText(editingCurrency.exchange_rate_to_eur)) {
+        delete data.exchange_rate_to_eur;
+      }
+      updateCurrencyMutation.mutate({ code: editingCurrency.code, data });
+    } else {
+      createCurrencyMutation.mutate(data);
+    }
+  };
+
   return (
     <>
       {/* Add/Edit Currency Dialog */}
       <Dialog
-        open={currencyDialog}
-        onOpenChange={() => {
-          setCurrencyDialog(false);
-          setEditingCurrency(null);
-          resetCurrencyForm();
-        }}
+        open={editingCurrency !== undefined}
+        onOpenChange={(open) => !open && onClose()}
       >
         <DialogContent>
           <DialogHeader>
@@ -136,11 +205,7 @@ export default function CurrencyDialog(props: any) {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => {
-                setCurrencyDialog(false);
-                setEditingCurrency(null);
-                resetCurrencyForm();
-              }}
+              onClick={onClose}
             >
               Cancel
             </Button>

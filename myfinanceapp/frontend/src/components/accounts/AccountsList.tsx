@@ -2,10 +2,83 @@ import { formatDate } from "../../lib/utils";
 import { Link } from "react-router-dom";
 import { Card, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { Plus, Edit2, Trash2, Wallet, CheckCircle, Coins, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { accountsAPI, envelopesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { formatCurrency } from "../../lib/utils";
+import { useIsMobile } from "../../hooks/useBreakpoint";
+import { StatementValueDialog, statementNote, type StatementTarget } from "../StatementValueDialog";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function AccountsList(props: any) {
-  const { accountStatementNote, accountsData, expandedAccount, formatCurrency, goalNote, handleEditAccount, handleOpenValidation, isMobile, openStatement, recalculateBalancesMutation, resetAccountForm, setAccountDialog, setDeleteConfirm, setEditingItem, setExpandedAccount, takesStatement } = props;
+/** The accounts, with their balance, goals and actions. */
+export default function AccountsList({
+  accountsData,
+  onAdd,
+  onEdit,
+  onValidate,
+  onDelete,
+}: {
+  accountsData: any[] | undefined;
+  onAdd: () => void;
+  onEdit: (account: any) => void;
+  onValidate: (account: any) => void;
+  onDelete: (account: any) => void;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
+  const [expandedAccount, setExpandedAccount] = useState<number | null>(null);
+  // A gold savings plan or similar: its value comes from the provider.
+  const [statementTarget, setStatementTarget] =
+    useState<StatementTarget | null>(null);
+  const takesStatement = (account: any) =>
+    account.account_type === "investment" && !account.has_holdings;
+  const openStatement = (account: any) =>
+    setStatementTarget({
+      name: account.name,
+      currency: account.currency,
+      value: account.statement_value,
+      date: account.statement_date,
+      hint: 'The value your provider shows, e.g. Geiger\'s "Aktueller Rückkaufswert"',
+      save: (value, date) => accountsAPI.setStatement(account.id, value, date),
+    });
+  const accountStatementNote = (account: any) =>
+    account.statement_date
+      ? statementNote({
+          statement_date: account.statement_date,
+          paid_since_statement: account.balance - account.statement_value,
+          currency: account.currency,
+        })
+      : null;
+  // What savings goals set aside on each account (2.42.0).
+  const { data: goalAllocations } = useQuery({
+    queryKey: ["envelope-allocations"],
+    queryFn: async () =>
+      (await envelopesAPI.getAllocationsByAccount()).data.accounts,
+  });
+  const goalNote = (account: any) => {
+    const a = goalAllocations?.find((x: any) => x.account_id === account.id);
+    if (!a || a.allocated <= 0.005) return null;
+    return { reserved: a.allocated, free: a.available };
+  };
+  const recalculateBalancesMutation = useMutation({
+    mutationFn: () => accountsAPI.recalculateBalances(),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      const { accounts_updated, transactions_processed } = response.data;
+      toast.success(
+        `Recalculated ${accounts_updated} account balance${accounts_updated !== 1 ? "s" : ""} from ${transactions_processed} transaction${transactions_processed !== 1 ? "s" : ""}.`,
+      );
+    },
+    onError: (error: any) => {
+      console.error("Failed to recalculate balances:", error);
+      const errorMessage =
+        error.response?.data?.detail || error.message || "Unknown error";
+      toast.error(`Failed to recalculate balances: ${errorMessage}`);
+    },
+  });
+
   return (
     <>
       <div className="p-6">
@@ -23,11 +96,7 @@ export default function AccountsList(props: any) {
               : "Recalculate balances"}
           </Button>
           <Button
-            onClick={() => {
-              setEditingItem(null);
-              resetAccountForm();
-              setAccountDialog(true);
-            }}
+            onClick={onAdd}
           >
             <Plus className="w-4 h-4 mr-2" />
             Add account
@@ -124,7 +193,7 @@ export default function AccountsList(props: any) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleOpenValidation(account)}
+                            onClick={() => onValidate(account)}
                           >
                             <CheckCircle className="w-4 h-4 mr-1 text-success" />{" "}
                             Check balance
@@ -132,19 +201,14 @@ export default function AccountsList(props: any) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleEditAccount(account)}
+                            onClick={() => onEdit(account)}
                           >
                             <Edit2 className="w-4 h-4 mr-1" /> Edit
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() =>
-                              setDeleteConfirm({
-                                type: "account",
-                                item: account,
-                              })
-                            }
+                            onClick={() => onDelete(account)}
                           >
                             <Trash2 className="w-4 h-4 mr-1" />{" "}
                             Delete
@@ -241,7 +305,7 @@ export default function AccountsList(props: any) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleOpenValidation(account)}
+                            onClick={() => onValidate(account)}
                             title="Check the balance against a statement"
                             aria-label={`Check ${account.name}'s balance against a statement`}
                           >
@@ -250,7 +314,7 @@ export default function AccountsList(props: any) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleEditAccount(account)}
+                            onClick={() => onEdit(account)}
                             title="Edit"
                             aria-label={`Edit ${account.name}`}
                           >
@@ -259,12 +323,7 @@ export default function AccountsList(props: any) {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() =>
-                              setDeleteConfirm({
-                                type: "account",
-                                item: account,
-                              })
-                            }
+                            onClick={() => onDelete(account)}
                             title="Delete"
                             aria-label={`Delete ${account.name}`}
                             className="text-foreground-muted hover:text-error"
@@ -285,11 +344,7 @@ export default function AccountsList(props: any) {
               <Wallet className="h-12 w-12 mb-2 opacity-50" />
               <p>No accounts found</p>
               <Button
-                onClick={() => {
-                  setEditingItem(null);
-                  resetAccountForm();
-                  setAccountDialog(true);
-                }}
+                onClick={onAdd}
                 className="mt-4"
                 size="sm"
               >
@@ -300,6 +355,7 @@ export default function AccountsList(props: any) {
           </div>
         )}
       </div>
+      <StatementValueDialog target={statementTarget} onClose={() => setStatementTarget(null)} />
     </>
   );
 }

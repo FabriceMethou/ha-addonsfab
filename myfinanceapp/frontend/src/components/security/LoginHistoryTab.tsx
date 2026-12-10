@@ -1,9 +1,10 @@
 import { Card, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { format } from "date-fns";
+import { useLoginHistory } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function LoginHistoryTab(props: any) {
-  const { loginHistoryData } = props;
+/** The sign-ins, newest first. */
+export default function LoginHistoryTab() {
+  const { data: loginHistoryData = [] } = useLoginHistory();
   return (
     <>
       <div className="flex items-center gap-2 mb-4">

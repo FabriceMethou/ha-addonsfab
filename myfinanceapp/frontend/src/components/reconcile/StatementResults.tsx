@@ -1,10 +1,44 @@
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { formatDate } from "../../lib/utils";
+import type { Action, AppHint, BankHint, MatchDetail, ReconciliationData, StatementAccount, SystemTransaction } from "./shared";
 import { CheckCircle, XCircle, AlertTriangle, Plus, Flag, EyeOff, ArrowRight, Check, X, ChevronDown, ChevronUp, Link2, Trash2, Pencil } from "lucide-react";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function StatementResults(props: any) {
+interface Props {
+  accountsData: any[] | undefined;
+  selectedAccount: any;
+  selectedAccountId: string;
+  reconciliationData: ReconciliationData | null;
+  missingFromSystem: number[];
+  notInCsv: number[];
+  linkedPairs: Map<number, number>;
+  expandedMatch: number | null;
+  setExpandedMatch: (index: number | null) => void;
+  isMobile: boolean;
+  bankHint: (index: number) => BankHint | undefined;
+  appHint: (id: number) => AppHint | undefined;
+  purchasesNote: (detail: MatchDetail) => string;
+  formatCurrency: (amount: number) => string;
+  formatDay: (day: string) => string;
+  compare: () => void;
+  compareOther: (accountId: number) => void;
+  handleAddTransaction: (csvIndex: number) => void;
+  handleIgnoreCsv: (csvIndex: number) => void;
+  handleIgnoreSystem: (id: number) => void;
+  handleUnlink: (csvIndex: number) => void;
+  openLinkDialog: (csvIndex: number) => void;
+  openEdit: (transaction: any) => void;
+  setCompleteDialog: (open: boolean) => void;
+  setDeleteCandidate: (tx: SystemTransaction) => void;
+  uploadMutation: Pick<Action, "isPending">;
+  flagMutation: Action<number>;
+  tradeCostMutation: Action<{ trade_id: number; amount: number; add_as: "fees" | "tax" }>;
+  statementAccountMutation: Action<{ number: string; accountId: number | null }>;
+  summaryCheckMutation: Action<StatementAccount>;
+}
+
+/** Step two: what the comparison found, line by line, with what to do. */
+export default function StatementResults(props: Props) {
   const { accountsData, appHint, bankHint, compare, compareOther, expandedMatch, flagMutation, formatCurrency, formatDay, handleAddTransaction, handleIgnoreCsv, handleIgnoreSystem, handleUnlink, isMobile, linkedPairs, missingFromSystem, notInCsv, openEdit, openLinkDialog, purchasesNote, reconciliationData, selectedAccount, selectedAccountId, setCompleteDialog, setDeleteCandidate, setExpandedMatch, statementAccountMutation, summaryCheckMutation, tradeCostMutation, uploadMutation } = props;
   return (
     <>

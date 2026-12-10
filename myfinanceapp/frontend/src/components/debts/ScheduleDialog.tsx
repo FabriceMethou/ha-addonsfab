@@ -1,12 +1,11 @@
 import { Button, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription } from "../shadcn";
 import { AmortizationSchedule } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function ScheduleDialog(props: any) {
-  const { scheduleDialog, selectedDebt, setScheduleDialog } = props;
+/** A debt's repayment schedule. `selectedDebt`: null while closed. */
+export default function ScheduleDialog({ selectedDebt, onClose }: { selectedDebt: any | null; onClose: () => void }) {
   return (
     <>
-      <Dialog open={scheduleDialog} onOpenChange={setScheduleDialog}>
+      <Dialog open={!!selectedDebt} onOpenChange={(open) => !open && onClose()}>
         <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle>
@@ -25,7 +24,7 @@ export default function ScheduleDialog(props: any) {
           </div>
 
           <DialogFooter>
-            <Button onClick={() => setScheduleDialog(false)}>Close</Button>
+            <Button onClick={onClose}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

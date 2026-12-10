@@ -1,9 +1,11 @@
 import { formatDate } from "../../lib/utils";
 import { Card, Switch } from "../shadcn";
+import { useSaveSetting, useSettings } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function PriceRefreshCard(props: any) {
-  const { settings, updateDebugSettingMutation } = props;
+/** The daily refresh of investment prices, on or off. */
+export default function PriceRefreshCard() {
+  const { data: settings } = useSettings();
+  const save = useSaveSetting();
   return (
     <>
       {/* Daily price refresh */}
@@ -17,15 +19,15 @@ export default function PriceRefreshCard(props: any) {
               Fetches a price once a day and keeps it in the price history behind
               past values. This sends the symbols of your holdings to Yahoo
               Finance. Turned off, prices only change when you update them.
-              {(settings as any)?.last_price_refresh &&
-                ` Last refresh: ${formatDate((settings as any).last_price_refresh)}.`}
+              {settings?.last_price_refresh &&
+                ` Last refresh: ${formatDate(settings.last_price_refresh)}.`}
             </p>
           </div>
           <Switch
             id="auto-prices"
-            checked={!!(settings as any)?.auto_refresh_prices}
+            checked={!!settings?.auto_refresh_prices}
             onChange={(checked) =>
-              updateDebugSettingMutation.mutate({
+              save.mutate({
                 key: "auto_refresh_prices",
                 value: checked,
               })

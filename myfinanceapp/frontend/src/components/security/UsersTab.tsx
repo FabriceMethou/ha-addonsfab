@@ -1,10 +1,40 @@
 import { format } from "date-fns";
 import { Card, Button, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../shadcn";
 import { UserPlus, Pencil, Trash2, KeyRound as KeyRoundIcon } from "lucide-react";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { authAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, useUsers } from "./shared";
+import { useAuth } from "../../contexts/AuthContext";
+import ConfirmDialog from "../ConfirmDialog";
+import AddUserDialog from "./AddUserDialog";
+import EditUserDialog from "./EditUserDialog";
+import ResetPasswordDialog from "./ResetPasswordDialog";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function UsersTab(props: any) {
-  const { usersData, handleEditUser, handleOpenResetPassword, setDeleteUserConfirm, setNewUserForm, setUserDialog, user, usersLoading } = props;
+/** The users, for an administrator: add, edit, reset a password, delete. */
+export default function UsersTab() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: usersData = [], isLoading: usersLoading } = useUsers();
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<any>(null);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState<any>(null);
+  const [deleteUserConfirm, setDeleteUserConfirm] = useState<any>(null);
+  const deleteUserMutation = useMutation({
+    mutationFn: (userId: number) => authAPI.deleteUser(userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      setDeleteUserConfirm(null);
+      toast.success("User deleted successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to delete user:", error);
+      toast.error(`Failed to delete user: ${errorText(error)}`);
+    },
+  });
+
   return (
     <>
       <div className="flex items-center justify-between mb-4">
@@ -14,15 +44,7 @@ export default function UsersTab(props: any) {
           </h2>
         </div>
         <Button
-          onClick={() => {
-            setNewUserForm({
-              username: "",
-              email: "",
-              password: "",
-              is_admin: false,
-            });
-            setUserDialog(true);
-          }}
+          onClick={() => setAdding(true)}
         >
           <UserPlus className="w-4 h-4 mr-2" />
           Add user
@@ -77,7 +99,7 @@ export default function UsersTab(props: any) {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => handleEditUser(userData)}
+                        onClick={() => setEditing(userData)}
                         aria-label={`Edit ${userData.username}`}
                         title="Edit"
                       >
@@ -87,7 +109,7 @@ export default function UsersTab(props: any) {
                         size="sm"
                         variant="ghost"
                         onClick={() =>
-                          handleOpenResetPassword(userData)
+                          setResetPasswordTarget(userData)
                         }
                         title="Reset password"
                         aria-label={`Reset the password of ${userData.username}`}
@@ -117,6 +139,20 @@ export default function UsersTab(props: any) {
           <p className="text-sm text-foreground-muted">No users yet</p>
         </div>
       )}
+
+      <AddUserDialog open={adding} onClose={() => setAdding(false)} />
+      <EditUserDialog editing={editing} onClose={() => setEditing(null)} />
+      <ResetPasswordDialog resetPasswordTarget={resetPasswordTarget} onClose={() => setResetPasswordTarget(null)} />
+      <ConfirmDialog
+        open={!!deleteUserConfirm}
+        onClose={() => setDeleteUserConfirm(null)}
+        title="Delete this user?"
+        description={deleteUserConfirm &&
+          `${deleteUserConfirm.username} is deleted, with their sign-ins. This cannot be undone.`}
+        confirmLabel="Delete user"
+        onConfirm={() => deleteUserMutation.mutate(deleteUserConfirm.id)}
+        pending={deleteUserMutation.isPending}
+      />
     </>
   );
 }

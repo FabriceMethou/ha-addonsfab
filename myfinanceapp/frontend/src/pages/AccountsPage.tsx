@@ -1,28 +1,13 @@
 import { useState, useEffect } from "react";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
-import { useIsMobile } from "../hooks/useBreakpoint";
-import { zodResolver } from "@hookform/resolvers/zod";
 import {
   accountsAPI,
-  currenciesAPI,
-  envelopesAPI,
   settingsAPI,
 } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
-import {
-  accountSchema,
-  type AccountFormData,
-} from "../lib/validations";
 import { formatCurrency } from "../lib/utils";
-import { format } from "date-fns";
-import {
-  StatementValueDialog,
-  statementNote,
-  type StatementTarget,
-} from "../components/StatementValueDialog";
-import { sumMoney, roundMoney } from "../lib/money";
+import { sumMoney } from "../lib/money";
 import {
   Card,
   AccountsSkeleton,
@@ -33,7 +18,7 @@ import { Building2, Users } from "lucide-react";
 import AccountDialog from "../components/accounts/AccountDialog";
 import BalanceValidationDialog from "../components/accounts/BalanceValidationDialog";
 import ConfirmDialog from "../components/ConfirmDialog";
-import { useAccounts, useCurrencies, useOwners } from "../hooks/useLists";
+import { useAccounts, useBanks, useOwners } from "../hooks/useLists";
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -71,43 +56,12 @@ const OWNERS: NamesKind = {
 };
 
 export default function AccountsPage() {
-  const isMobile = useIsMobile();
-  const [expandedAccount, setExpandedAccount] = useState<number | null>(null);
   const [tabValue, setTabValue] = useState(0);
-  const [accountDialog, setAccountDialog] = useState(false);
-  const [editingItem, setEditingItem] = useState<any>(null);
-  // An account's currency is fixed once it holds transactions in it.
-  const currencyFixed = !!editingItem && editingItem.transaction_count > 0;
+  // The account window: undefined while closed, null to add an account.
+  const [editingItem, setEditingItem] = useState<any>(undefined);
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
-  const [validationDialog, setValidationDialog] = useState(false);
   const [validatingAccount, setValidatingAccount] = useState<any>(null);
-  // A gold savings plan or similar: its value comes from the provider.
-  const [statementTarget, setStatementTarget] =
-    useState<StatementTarget | null>(null);
-  const takesStatement = (account: any) =>
-    account.account_type === "investment" && !account.has_holdings;
-  const openStatement = (account: any) =>
-    setStatementTarget({
-      name: account.name,
-      currency: account.currency,
-      value: account.statement_value,
-      date: account.statement_date,
-      hint: 'The value your provider shows, e.g. Geiger\'s "Aktueller Rückkaufswert"',
-      save: (value, date) => accountsAPI.setStatement(account.id, value, date),
-    });
-  const accountStatementNote = (account: any) =>
-    account.statement_date
-      ? statementNote({
-          statement_date: account.statement_date,
-          paid_since_statement: account.balance - account.statement_value,
-          currency: account.currency,
-        })
-      : null;
-  const [validationForm, setValidationForm] = useState({
-    actual_balance: "",
-    notes: "",
-  });
-  const [validationHistory, setValidationHistory] = useState<any[]>([]);
+
 
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -122,14 +76,6 @@ export default function AccountsPage() {
     },
   });
 
-  const { data: banksData } = useQuery({
-    queryKey: ["banks"],
-    queryFn: async () => {
-      const response = await accountsAPI.getBanks();
-      return response.data.banks;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
 
   const { data: ownersData } = useOwners();
 
@@ -141,90 +87,13 @@ export default function AccountsPage() {
     },
   });
 
-  // What savings goals set aside on each account (2.42.0).
-  const { data: goalAllocations } = useQuery({
-    queryKey: ["envelope-allocations"],
-    queryFn: async () =>
-      (await envelopesAPI.getAllocationsByAccount()).data.accounts,
-  });
-  const goalNote = (account: any) => {
-    const a = goalAllocations?.find((x: any) => x.account_id === account.id);
-    if (!a || a.allocated <= 0.005) return null;
-    return { reserved: a.allocated, free: a.available };
-  };
 
-  const { data: currenciesData } = useCurrencies();
+  const { data: banksData } = useBanks();
 
-  const { data: accountTypesData } = useQuery({
-    queryKey: ["account-types"],
-    queryFn: async () => {
-      const response = await currenciesAPI.getAccountTypes();
-      return response.data.account_types;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
 
-  // Account form with validation
-  const {
-    control: accountControl,
-    register: accountRegister,
-    handleSubmit: handleAccountSubmit,
-    formState: { errors: accountErrors, isValid: isAccountValid },
-    reset: resetAccountForm,
-    watch: watchAccount,
-    setValue: setAccountValue,
-    trigger: triggerAccountForm,
-  } = useForm<AccountFormData>({
-    resolver: zodResolver(accountSchema),
-    mode: "onChange",
-    defaultValues: {
-      name: "",
-      bank_id: "",
-      owner_id: "",
-      account_type: "",
-      balance: "",
-      currency: "EUR",
-      opening_date: "",
-      opening_balance: "",
-      linked_account_id: "",
-    },
-  });
 
   // Mutations
-  const createAccountMutation = useMutation({
-    mutationFn: (data: any) => accountsAPI.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
-      setAccountDialog(false);
-      resetAccountForm();
-      toast.success("Account created successfully!");
-    },
-    onError: (error: any) => {
-      console.error("Failed to create account:", error);
-      const errorMessage =
-        error.response?.data?.detail || error.message || "Unknown error";
-      toast.error(`Failed to create account: ${errorMessage}`);
-    },
-  });
 
-  const updateAccountMutation = useMutation({
-    mutationFn: ({ id, data }: any) => accountsAPI.update(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
-      setAccountDialog(false);
-      resetAccountForm();
-      setEditingItem(null);
-      toast.success("Account updated successfully!");
-    },
-    onError: (error: any) => {
-      console.error("Failed to update account:", error);
-      const errorMessage =
-        error.response?.data?.detail || error.message || "Unknown error";
-      toast.error(`Failed to update account: ${errorMessage}`);
-    },
-  });
 
   const deleteAccountMutation = useMutation({
     mutationFn: (id: number) => accountsAPI.delete(id),
@@ -267,102 +136,10 @@ export default function AccountsPage() {
     },
   });
 
-  const handleEditAccount = (account: any) => {
-    setEditingItem(account);
-    resetAccountForm({
-      name: account.name || "",
-      bank_id: account.bank_id?.toString() || "",
-      owner_id: account.owner_id.toString(),
-      account_type: account.account_type,
-      balance: account.balance.toString(),
-      currency: account.currency,
-      opening_date: account.opening_date || "",
-      opening_balance: account.opening_balance?.toString() || "",
-      linked_account_id: account.linked_account_id?.toString() || "",
-    });
-    setAccountDialog(true);
-    setTimeout(() => triggerAccountForm(), 0);
-  };
 
-  const onAccountSubmit = (formData: AccountFormData) => {
-    const name = formData.name?.trim() || "";
-    const data: any = {
-      name,
-      bank_id: parseInt(formData.bank_id),
-      owner_id: parseInt(formData.owner_id),
-      account_type: formData.account_type,
-      currency: formData.currency,
-    };
-    // The balance is set when the account is created; after that it comes from
-    // the opening balance and the transactions (the server ignores it on edit).
-    if (!editingItem) data.balance = parseFloat(formData.balance);
 
-    if (formData.opening_date) data.opening_date = formData.opening_date;
-    if (formData.opening_balance)
-      data.opening_balance = parseFloat(formData.opening_balance);
-    if (formData.linked_account_id)
-      data.linked_account_id = parseInt(formData.linked_account_id);
 
-    if (editingItem) {
-      updateAccountMutation.mutate({ id: editingItem.id, data });
-    } else {
-      createAccountMutation.mutate(data);
-    }
-  };
 
-  const handleOpenValidation = async (account: any) => {
-    setValidatingAccount(account);
-
-    // Round balance to 2 decimal places for non-investment accounts
-    // This avoids floating-point precision issues like 1234.5600000000001
-    const isInvestment = account.account_type === "investment";
-    const formattedBalance = isInvestment
-      ? account.balance.toString()
-      : parseFloat(account.balance).toFixed(2);
-
-    setValidationForm({
-      actual_balance: formattedBalance,
-      notes: "",
-    });
-    setValidationDialog(true);
-
-    try {
-      const response = await accountsAPI.getValidations(account.id, 5);
-      setValidationHistory(response.data.validations || []);
-    } catch {
-      setValidationHistory([]);
-    }
-  };
-
-  const createValidationMutation = useMutation({
-    mutationFn: (data: any) => accountsAPI.createValidation(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
-      setValidationDialog(false);
-      setValidationForm({ actual_balance: "", notes: "" });
-      setValidatingAccount(null);
-      toast.success("Balance validation saved!");
-    },
-  });
-
-  const recalculateBalancesMutation = useMutation({
-    mutationFn: () => accountsAPI.recalculateBalances(),
-    onSuccess: (response) => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
-      const { accounts_updated, transactions_processed } = response.data;
-      toast.success(
-        `Recalculated ${accounts_updated} account balance${accounts_updated !== 1 ? "s" : ""} from ${transactions_processed} transaction${transactions_processed !== 1 ? "s" : ""}.`,
-      );
-    },
-    onError: (error: any) => {
-      console.error("Failed to recalculate balances:", error);
-      const errorMessage =
-        error.response?.data?.detail || error.message || "Unknown error";
-      toast.error(`Failed to recalculate balances: ${errorMessage}`);
-    },
-  });
 
   // Optional: Auto-recalculate balances on page load (when debug setting is enabled)
   useEffect(() => {
@@ -387,45 +164,9 @@ export default function AccountsPage() {
     }
   }, [accountsData, settings, queryClient]);
 
-  const handleSaveValidation = () => {
-    if (!validatingAccount) return;
-
-    const data = {
-      account_id: validatingAccount.id,
-      validation_date: format(new Date(), "yyyy-MM-dd"),
-      actual_balance: parseFloat(validationForm.actual_balance),
-      notes: validationForm.notes || null,
-    };
-
-    createValidationMutation.mutate(data);
-  };
 
 
-  // Format balance to 2 decimal places (except for investment accounts)
-  const formatBalanceInput = (
-    value: string,
-    isInvestment: boolean = false,
-  ): string => {
-    if (!value) return value;
-    const num = parseFloat(value);
-    if (isNaN(num)) return value;
-    // Investment accounts can have more precision
-    if (isInvestment) return value;
-    // Round to 2 decimal places using precise decimal arithmetic
-    return roundMoney(num).toString();
-  };
 
-  // Watch account form values
-  const accountFormValues = watchAccount();
-
-  // Format balance on blur (when user leaves field)
-  const handleBalanceBlur = (field: "balance" | "opening_balance") => {
-    const value = accountFormValues[field];
-    if (!value) return;
-    const isInvestment = accountFormValues.account_type === "investment";
-    const formatted = formatBalanceInput(value, isInvestment);
-    setAccountValue(field, formatted);
-  };
 
   // Calculate summary metrics using precise decimal arithmetic
   // Use summaryData for total balance - it's already converted to display currency by the backend
@@ -517,22 +258,11 @@ export default function AccountsPage() {
         {/* Accounts Tab */}
         <TabPanel value={tabValue} index={0}>
           <AccountsList
-            accountStatementNote={accountStatementNote}
             accountsData={accountsData}
-            expandedAccount={expandedAccount}
-            formatCurrency={formatCurrency}
-            goalNote={goalNote}
-            handleEditAccount={handleEditAccount}
-            handleOpenValidation={handleOpenValidation}
-            isMobile={isMobile}
-            openStatement={openStatement}
-            recalculateBalancesMutation={recalculateBalancesMutation}
-            resetAccountForm={resetAccountForm}
-            setAccountDialog={setAccountDialog}
-            setDeleteConfirm={setDeleteConfirm}
-            setEditingItem={setEditingItem}
-            setExpandedAccount={setExpandedAccount}
-            takesStatement={takesStatement}
+            onAdd={() => setEditingItem(null)}
+            onEdit={setEditingItem}
+            onValidate={setValidatingAccount}
+            onDelete={(account) => setDeleteConfirm({ type: "account", item: account })}
           />
         </TabPanel>
 
@@ -562,27 +292,7 @@ export default function AccountsPage() {
         </TabPanel>
       </Card>
 
-      <AccountDialog
-        accountControl={accountControl}
-        accountDialog={accountDialog}
-        accountErrors={accountErrors}
-        accountFormValues={accountFormValues}
-        accountRegister={accountRegister}
-        accountTypesData={accountTypesData}
-        accountsData={accountsData}
-        banksData={banksData}
-        createAccountMutation={createAccountMutation}
-        currenciesData={currenciesData}
-        currencyFixed={currencyFixed}
-        editingItem={editingItem}
-        handleAccountSubmit={handleAccountSubmit}
-        handleBalanceBlur={handleBalanceBlur}
-        isAccountValid={isAccountValid}
-        onAccountSubmit={onAccountSubmit}
-        ownersData={ownersData}
-        setAccountDialog={setAccountDialog}
-        updateAccountMutation={updateAccountMutation}
-      />
+      <AccountDialog editingItem={editingItem} onClose={() => setEditingItem(undefined)} />
 
       <ConfirmDialog
         open={!!deleteConfirm}
@@ -594,22 +304,7 @@ export default function AccountsPage() {
         size="sm"
       />
 
-      <BalanceValidationDialog
-        createValidationMutation={createValidationMutation}
-        formatBalanceInput={formatBalanceInput}
-        formatCurrency={formatCurrency}
-        handleSaveValidation={handleSaveValidation}
-        setValidationDialog={setValidationDialog}
-        setValidationForm={setValidationForm}
-        validatingAccount={validatingAccount}
-        validationDialog={validationDialog}
-        validationForm={validationForm}
-        validationHistory={validationHistory}
-      />
-      <StatementValueDialog
-        target={statementTarget}
-        onClose={() => setStatementTarget(null)}
-      />
+      <BalanceValidationDialog validatingAccount={validatingAccount} onClose={() => setValidatingAccount(null)} />
     </div>
   );
 }

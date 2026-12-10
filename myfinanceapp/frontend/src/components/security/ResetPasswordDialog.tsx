@@ -1,15 +1,62 @@
 import { Button, Input, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
-import { } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { authAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function ResetPasswordDialog(props: any) {
-  const { handleSubmitResetPassword, resetPasswordForm, resetPasswordTarget, resetUserPasswordMutation, setResetPasswordForm, setResetPasswordTarget } = props;
+const emptyReset = { newPassword: "", confirmPassword: "", requireChangeOnLogin: true };
+
+/** The window where an administrator sets a new password for a user.
+ * `resetPasswordTarget`: the user, null while closed. */
+export default function ResetPasswordDialog({
+  resetPasswordTarget,
+  onClose,
+}: {
+  resetPasswordTarget: any | null;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [resetPasswordForm, setResetPasswordForm] = useState(emptyReset);
+  useEffect(() => setResetPasswordForm(emptyReset), [resetPasswordTarget]);
+  const resetUserPasswordMutation = useMutation({
+    mutationFn: ({ userId, newPassword, requireChangeOnLogin }: {
+      userId: number; newPassword: string; requireChangeOnLogin: boolean;
+    }) => authAPI.resetUserPassword(userId, newPassword, requireChangeOnLogin),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      onClose();
+      toast.success("Password reset successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to reset password:", error);
+      toast.error(`Failed to reset password: ${errorText(error)}`);
+    },
+  });
+  const handleSubmitResetPassword = () => {
+    if (!resetPasswordTarget) return;
+    if (resetPasswordForm.newPassword.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+    if (resetPasswordForm.newPassword !== resetPasswordForm.confirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    resetUserPasswordMutation.mutate({
+      userId: resetPasswordTarget.id,
+      newPassword: resetPasswordForm.newPassword,
+      requireChangeOnLogin: resetPasswordForm.requireChangeOnLogin,
+    });
+  };
+
   return (
     <>
       <Dialog
         open={!!resetPasswordTarget}
         onOpenChange={(open) => {
-          if (!open) setResetPasswordTarget(null);
+          if (!open) onClose();
         }}
       >
         <DialogContent>
@@ -100,7 +147,7 @@ export default function ResetPasswordDialog(props: any) {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setResetPasswordTarget(null)}
+              onClick={onClose}
             >
               Cancel
             </Button>

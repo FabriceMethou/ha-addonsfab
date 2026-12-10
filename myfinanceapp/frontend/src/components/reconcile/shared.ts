@@ -159,3 +159,9 @@ export interface ReconciliationData {
     parse_errors: number;
   };
 }
+
+/** What a part needs of a save the page runs: is it running, and start it. */
+export interface Action<V = void> {
+  isPending: boolean;
+  mutate: (variables: V) => void;
+}

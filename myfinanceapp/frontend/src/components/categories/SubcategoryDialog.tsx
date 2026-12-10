@@ -1,12 +1,63 @@
 import { Button, Input, Label, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, FormField } from "../shadcn";
 import { APP_ONLY_CATEGORIES } from "./shared";
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { categoriesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, useCategoryHierarchy, type SubtypeFormData } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function SubcategoryDialog(props: any) {
-  const { categoriesData, createSubtypeMutation, editingSubtype, handleSubmitSubtype, selectedTypeForSubtype, setSubtypeDialog, setSubtypeForm, subtypeDialog, subtypeForm, updateSubtypeMutation } = props;
+/** The window that adds a subcategory to a category, or edits one (which can
+ * move it, with its lines, to another category). `target`: null while closed. */
+export default function SubcategoryDialog({
+  target,
+  onClose,
+}: {
+  target: { category: any; subtype: any | null } | null;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: categoriesData } = useCategoryHierarchy();
+  const selectedTypeForSubtype = target?.category ?? null;
+  const editingSubtype = target?.subtype ?? null;
+  const [subtypeForm, setSubtypeForm] = useState<SubtypeFormData>({ name: '', type_id: 0 });
+  useEffect(() => {
+    if (target) setSubtypeForm({ name: target.subtype?.name ?? '', type_id: target.category.id });
+  }, [target]);
+  const createSubtypeMutation = useMutation({
+    mutationFn: (data: any) => categoriesAPI.createSubtype(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories-hierarchy'] });
+      onClose();
+      toast.success('Subcategory created successfully!');
+    },
+    onError: (error: any) => {
+      console.error('Failed to create subcategory:', error);
+      toast.error(`Failed to create subcategory: ${errorText(error)}`);
+    },
+  });
+  const updateSubtypeMutation = useMutation({
+    mutationFn: ({ id, data }: any) => categoriesAPI.updateSubtype(id, data),
+    onSuccess: () => {
+      // Moved to another category, its lines move too: totals change.
+      queryClient.invalidateQueries();
+      onClose();
+      toast.success('Subcategory updated successfully!');
+    },
+    onError: (error: any) => {
+      console.error('Failed to update subcategory:', error);
+      toast.error(`Failed to update subcategory: ${errorText(error)}`);
+    },
+  });
+  const handleSubmitSubtype = () => {
+    const data = { name: subtypeForm.name, type_id: subtypeForm.type_id };
+    if (editingSubtype) updateSubtypeMutation.mutate({ id: editingSubtype.id, data });
+    else createSubtypeMutation.mutate(data);
+  };
+
   return (
     <>
-      <Dialog open={subtypeDialog} onOpenChange={setSubtypeDialog}>
+      <Dialog open={!!target} onOpenChange={(open) => !open && onClose()}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>
@@ -64,7 +115,7 @@ export default function SubcategoryDialog(props: any) {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSubtypeDialog(false)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button

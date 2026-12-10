@@ -1,15 +1,41 @@
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Input, Label, Autocomplete, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import { X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { transactionsAPI } from "../../services/api";
+import { useAccounts, useOwners } from "../../hooks/useLists";
+import type { TransactionFilters as Filters } from "./useTransactionFilters";
+
+interface Props {
+  fromReports: boolean;
+  tradesOf: string;
+  pendingFilters: Filters;
+  setPendingFilters: (filters: Filters) => void;
+  categoriesData: any[] | undefined;
+  hasActiveFilters: boolean;
+  hasUnappliedChanges: boolean;
+  applyFilters: () => void;
+  clearFilters: () => void;
+}
 
 /** The filters panel above the list. The page keeps the filters: these are
  * the ones being edited, applied with Apply. */
-export default function TransactionFilters(props: any) {
-  const {
-    fromReports, tradesOf, pendingFilters, setPendingFilters, accountsData,
-    categoriesData, ownersData, recipientsData, tagsData, hasActiveFilters,
-    hasUnappliedChanges, applyFilters, clearFilters,
-  } = props;
+export default function TransactionFilters({
+  fromReports, tradesOf, pendingFilters, setPendingFilters, categoriesData,
+  hasActiveFilters, hasUnappliedChanges, applyFilters, clearFilters,
+}: Props) {
+  const { data: accountsData } = useAccounts();
+  const { data: ownersData } = useOwners();
+  const { data: tagsData } = useQuery({
+    queryKey: ["tags"],
+    queryFn: async () => (await transactionsAPI.getAllTags()).data.tags,
+    staleTime: 30 * 60 * 1000,
+  });
+  const { data: recipientsData } = useQuery({
+    queryKey: ["recipients"],
+    queryFn: async () => (await transactionsAPI.getAllRecipients()).data.recipients,
+    staleTime: 30 * 60 * 1000,
+  });
   return (
     <Card className="relative z-10 p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
       {fromReports && (

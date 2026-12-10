@@ -1,13 +1,78 @@
 import { Button, Badge, Input, Label, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../shadcn";
 import { formatDate } from "../../lib/utils";
 import { Link2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { ReconciliationData } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function LinkLineDialog(props: any) {
-  const { LINK_DATE_WINDOW_DAYS, formatCurrency, handleLink, linkCandidates, linkCsvTx, linkDialogCsvIndex, linkSearch, setLinkDialogCsvIndex, setLinkSearch } = props;
+/** Links a bank line (`csvIndex`, null when closed) to a line already in the
+ * app that the matching missed. */
+export default function LinkLineDialog({
+  csvIndex: linkDialogCsvIndex,
+  reconciliationData,
+  linkedSystemIds,
+  formatCurrency,
+  onLink: handleLink,
+  onClose,
+}: {
+  csvIndex: number | null;
+  reconciliationData: ReconciliationData | null;
+  linkedSystemIds: Set<number>;
+  formatCurrency: (amount: number) => string;
+  onLink: (csvIndex: number, systemId: number) => void;
+  onClose: () => void;
+}) {
+  const [linkSearch, setLinkSearch] = useState('');
+  useEffect(() => setLinkSearch(''), [linkDialogCsvIndex]);
+
+  // CSV row currently being linked
+  const linkCsvTx = useMemo(() => {
+    if (linkDialogCsvIndex === null || !reconciliationData) return null;
+    return reconciliationData.csv_transactions[linkDialogCsvIndex];
+  }, [linkDialogCsvIndex, reconciliationData]);
+
+  // System transaction IDs already matched (auto) to a CSV row — used to badge
+  // candidates that are already accounted for elsewhere.
+  const matchedSystemIds = useMemo(
+    () => new Set((reconciliationData?.matched || []).map((m) => m.system_id)),
+    [reconciliationData]
+  );
+
+  // Number of days the link dialog looks around the CSV row's date.
+  const LINK_DATE_WINDOW_DAYS = 7;
+
+  // Candidate system transactions for linking: every system transaction within
+  // ±3 days of the CSV row's date (matched or not), excluding ones already linked
+  // this session. Sorted by closeness to the CSV row (amount delta, then date delta).
+  const linkCandidates = useMemo(() => {
+    if (!linkCsvTx || !reconciliationData) return [];
+
+    const daysBetween = (a: string, b: string) => {
+      const d1 = new Date(a).getTime();
+      const d2 = new Date(b).getTime();
+      if (isNaN(d1) || isNaN(d2)) return Number.MAX_SAFE_INTEGER;
+      return Math.abs(Math.round((d1 - d2) / 86400000));
+    };
+
+    const search = linkSearch.trim().toLowerCase();
+
+    return reconciliationData.system_transactions
+      .filter((tx) => !linkedSystemIds.has(tx.id))
+      .map((tx) => {
+        const amountDelta = Math.abs(Math.abs(tx.amount) - Math.abs(linkCsvTx.amount));
+        const dateDelta = daysBetween(tx.transaction_date, linkCsvTx.date);
+        return { tx, amountDelta, dateDelta, isMatched: matchedSystemIds.has(tx.id) };
+      })
+      .filter((c) => {
+        if (c.dateDelta > LINK_DATE_WINDOW_DAYS) return false;
+        if (!search) return true;
+        const haystack = `${c.tx.destinataire || ''} ${c.tx.description || ''} ${c.tx.type_name || ''} ${c.tx.subtype_name || ''}`.toLowerCase();
+        return haystack.includes(search);
+      })
+      .sort((a, b) => a.amountDelta - b.amountDelta || a.dateDelta - b.dateDelta);
+  }, [linkCsvTx, reconciliationData, linkedSystemIds, matchedSystemIds, linkSearch]);
   return (
     <>
-      <Dialog open={linkDialogCsvIndex !== null} onOpenChange={(open) => { if (!open) { setLinkDialogCsvIndex(null); setLinkSearch(''); } }}>
+      <Dialog open={linkDialogCsvIndex !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
         <DialogContent size="full">
           <DialogHeader>
             <DialogTitle>Link to a line in the app</DialogTitle>
@@ -87,7 +152,7 @@ export default function LinkLineDialog(props: any) {
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setLinkDialogCsvIndex(null); setLinkSearch(''); }}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
           </DialogFooter>

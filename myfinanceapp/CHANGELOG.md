@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.66.0
+
+**What changes for you**
+- Reports opens faster: the Review no longer waits for the Overview's figures to load first
+- In Settings, "saved" and error messages now pop up in the corner, like everywhere else in the app
+- When you add a debt, "Paid from" now says it must be filled in and asks for it before saving. Before, it said "optional" and then failed with a technical message
+
+**Behind the scenes**
+- Every part of a screen now says exactly what it needs from its page, and the windows of Settings, Security, Backup, Categories, Debts and Accounts each keep their own form and saving. Mistakes between the parts are now caught before a release, not by you
+- New automatic checks for adding a debt, a currency and a category, and for the Overview and Tag reports
+
 ## 2.65.0
 
 **What changes for you**

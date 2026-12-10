@@ -31,3 +31,11 @@ export function useCurrencies() {
     staleTime: LISTS_STALE,
   });
 }
+
+export function useBanks() {
+  return useQuery({
+    queryKey: ["banks"],
+    queryFn: async (): Promise<any[]> => (await accountsAPI.getBanks()).data.banks ?? [],
+    staleTime: LISTS_STALE,
+  });
+}

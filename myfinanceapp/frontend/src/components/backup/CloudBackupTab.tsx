@@ -1,9 +1,63 @@
 import { Card, Button, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { Archive, Cloud, CloudUpload, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { backupsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, formatDate, formatSize, useBackups } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function CloudBackupTab(props: any) {
-  const { backupsData, cloudBackups, cloudConfig, formatDate, formatSize, listCloudBackupsMutation, setCloudConfig, syncToCloudMutation, updateCloudConfigMutation } = props;
+/** Backups sent to a WebDAV server (e.g. Nextcloud). */
+export default function CloudBackupTab() {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { data: backupsData } = useBackups();
+  const [cloudConfig, setCloudConfig] = useState({
+    webdav_url: "",
+    username: "",
+    remote_path: "/backups/",
+    enabled: false,
+  });
+  const [cloudBackups, setCloudBackups] = useState<string[]>([]);
+  const { data: savedConfig } = useQuery({
+    queryKey: ["cloud-config"],
+    queryFn: async () => (await backupsAPI.getCloudConfig()).data,
+  });
+  useEffect(() => {
+    if (savedConfig) setCloudConfig(savedConfig);
+  }, [savedConfig]);
+  const updateCloudConfigMutation = useMutation({
+    mutationFn: (data: any) => backupsAPI.updateCloudConfig(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cloud-config"] });
+      toast.success("Cloud backup configuration updated successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to update cloud config:", error);
+      toast.error(`Failed to update cloud config: ${errorText(error)}`);
+    },
+  });
+  const listCloudBackupsMutation = useMutation({
+    mutationFn: () => backupsAPI.listCloudBackups(),
+    onSuccess: (response) => {
+      setCloudBackups(response.data.backups || []);
+      toast.success("Cloud backups loaded successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to list cloud backups:", error);
+      toast.error(`Failed to list cloud backups: ${errorText(error)}`);
+    },
+  });
+  const syncToCloudMutation = useMutation({
+    mutationFn: (backupId: string) => backupsAPI.syncToCloud(backupId),
+    onSuccess: () => {
+      toast.success("Backup synced to cloud successfully!");
+    },
+    onError: (error: any) => {
+      console.error("Failed to sync to cloud:", error);
+      toast.error(`Failed to sync to cloud: ${errorText(error)}`);
+    },
+  });
+
   return (
     <>
       <div className="mt-4 space-y-6">
