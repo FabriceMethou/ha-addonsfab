@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.65.0
+
+**What changes for you**
+- On Work hours, deleting a work profile asks in the same window as everywhere else
+
+**Behind the scenes**
+- The other big screens (Dashboard, Budgets, Work hours, Savings goals, Recipients, Notifications and Phone payments) are split into smaller parts, so they are easier to look after
+- The windows of the savings goals each keep their own form, which makes them safer to change
+
 ## 2.64.0
 
 **What changes for you**

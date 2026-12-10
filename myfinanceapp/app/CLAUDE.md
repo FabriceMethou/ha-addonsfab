@@ -455,6 +455,14 @@ are enforced (`PRAGMA foreign_keys=ON`).
   `components/reports/`: each tab of Reports loads its own data and keeps
   its own period (`ReportTabProps` in `reports/shared.tsx`); the page keeps
   the owner filter and Overview / Tags' shared date range.
+- **A window owns its form** (2.64.0–2.65.0): it takes what to show
+  (`undefined` closed, `null` to add, else the item; or an `{…} | null`
+  target) and `onClose`, and keeps its own form, checks, queries and saving,
+  resetting the form in a `useEffect` on that prop (`BudgetDialog`,
+  `work/ProfileDialog`, `goals/*Dialog`, `recipients/*`). Older parts marked
+  "Moved out of the page unchanged" still take `props: any` from their page.
+  Dashboard blocks that read only their own data are in
+  `dashboard/DashboardBlocks.tsx`, and render nothing when empty.
 - **Menu** (`NAV_GROUPS` in `Layout.tsx`), by how often it is used: Daily
   (Dashboard, Transactions, Import bank statement = `/reconcile`), Wealth
   (Accounts, Holdings, Debts), Planning (Budgets & Envelopes = `PlanningPage`,
