@@ -1,5 +1,9 @@
 // Savings goals: the types and small helpers the page and its parts share.
 import { format } from "date-fns";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { envelopesAPI } from "../../services/api";
+import { formatCurrency } from "../../lib/utils";
+import { useAccounts } from "../../hooks/useLists";
 
 export type Plan = {
   saved: number;
@@ -90,3 +94,41 @@ export const emptyGoalForm = (currency: string, kind: "save" | "invest" = "save"
 });
 
 export type GoalForm = ReturnType<typeof emptyGoalForm>;
+
+/** Refreshes every list that shows a goal's money, after a change. */
+export function useRefreshGoals() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ["envelopes"] });
+    queryClient.invalidateQueries({ queryKey: ["envelope-transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["envelope-allocations"] });
+    queryClient.invalidateQueries({ queryKey: ["active-envelopes"] });
+  };
+}
+
+/** How much of each account the goals hold, and how much is still free. */
+export function useAllocations() {
+  return useQuery({
+    queryKey: ["envelope-allocations"],
+    queryFn: async () =>
+      (await envelopesAPI.getAllocationsByAccount()).data.accounts,
+  });
+}
+
+/** "Free on this account: €350" (2.43.1): before putting money aside there. */
+export function useFreeHint() {
+  const { data: allocations } = useAllocations();
+  return (accountId: string, currency: string) => {
+    const a = allocations?.find((x: any) => String(x.account_id) === accountId);
+    return a
+      ? `Free on this account: ${formatCurrency(a.available, a.currency || currency)}`
+      : "Where the money is kept";
+  };
+}
+
+/** The accounts kept in one currency. */
+export function useAccountsIn() {
+  const { data: accounts } = useAccounts();
+  return (currency: string) =>
+    (accounts || []).filter((a: any) => a.currency === currency);
+}

@@ -1,24 +1,146 @@
 import { PiggyBank, TrendingUp } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "../shadcn";
 import { AccountOptions } from "../AccountOptions";
-import { emptyGoalForm } from "../goals/shared";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { envelopesAPI, settingsAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { useAccounts, useCurrencies, useOwners } from "../../hooks/useLists";
+import { emptyGoalForm, errorText, useAccountsIn, useRefreshGoals, type Goal, type GoalForm } from "./shared";
 import { GrowthField, InvestFields } from "../goals/GoalFields";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function GoalDialog(props: any) {
-  const { accountsIn, currencies, displayCurrency, goalDialog, goalForm, goalFormError, investmentAccounts, noTarget, owners, saveGoal, setGoalDialog, setGoalForm, submitGoal } = props;
+/** The window that creates or edits a savings goal or a monthly investment.
+ * `goal`: undefined while closed, null for a new one, else the one to edit. */
+export default function GoalDialog({
+  goal,
+  onClose,
+}: {
+  goal: Goal | null | undefined;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const refresh = useRefreshGoals();
+  const accountsIn = useAccountsIn();
+  const { data: accounts } = useAccounts();
+  const { data: owners } = useOwners();
+  const { data: currencies } = useCurrencies();
+  const { data: settings } = useQuery({
+    queryKey: ["settings"],
+    queryFn: async () => (await settingsAPI.getAll()).data.settings || {},
+  });
+  const displayCurrency = settings?.display_currency || "EUR";
+  const investmentAccounts = (accounts || []).filter(
+    (a: any) => a.account_type === "investment",
+  );
+  const [goalForm, setGoalForm] = useState<GoalForm>(emptyGoalForm(displayCurrency));
+  // Each opening starts from the goal being edited, or an empty form.
+  useEffect(() => {
+    if (goal === undefined) return;
+    setGoalForm(
+      goal
+        ? {
+        kind: goal.kind || "save",
+        name: goal.name,
+        target_amount: goal.target_amount ? String(goal.target_amount) : "",
+        current_amount: "",
+        deadline: goal.deadline || "",
+        owner_id: goal.owner_id ? String(goal.owner_id) : "",
+        currency: goal.currency,
+        monthly_amount: goal.monthly_amount ? String(goal.monthly_amount) : "",
+        auto_put_aside: !!goal.auto_put_aside,
+        reminder: !!goal.reminder,
+        day: String(goal.day || 1),
+        account_id: goal.account_id ? String(goal.account_id) : "",
+        description: goal.description || "",
+        color: goal.color || "#4ECDC4",
+        expected_return:
+          goal.expected_return != null ? String(goal.expected_return) : "",
+      }
+        : emptyGoalForm(displayCurrency),
+    );
+  }, [goal, displayCurrency]);
+
+  const saveGoal = useMutation({
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id?: number;
+      data: Record<string, unknown>;
+    }) => (id ? envelopesAPI.update(id, data) : envelopesAPI.create(data)),
+    onSuccess: (_r, vars) => {
+      refresh();
+      onClose();
+      toast.success(vars.id ? "Savings goal saved" : "Savings goal created");
+    },
+    onError: (e: any) => toast.error(`Could not save: ${errorText(e)}`),
+  });
+  const submitGoal = () => {
+    const f = goalForm;
+    const invest = f.kind === "invest";
+    const data: Record<string, unknown> = {
+      name: f.name.trim(),
+      kind: f.kind,
+      // Empty: no amount to reach, the goal keeps going.
+      target_amount: invest ? 0 : parseFloat(f.target_amount) || 0,
+      deadline: invest ? null : f.deadline || null,
+      owner_id: f.owner_id ? Number(f.owner_id) : null,
+      currency: f.currency,
+      monthly_amount: f.monthly_amount ? parseFloat(f.monthly_amount) : null,
+      auto_put_aside: !invest && f.auto_put_aside,
+      reminder: f.reminder && (invest || !f.auto_put_aside),
+      day: Number(f.day) || 1,
+      account_id: f.account_id ? Number(f.account_id) : null,
+      description: f.description,
+      color: f.color,
+      expected_return:
+        f.expected_return.trim() === "" ? null : parseFloat(f.expected_return),
+    };
+    if (invest)
+      // Its amounts are those of the account it follows.
+      data.currency =
+        accounts?.find((a: any) => String(a.id) === f.account_id)?.currency ||
+        f.currency;
+    if (!invest && !goal && f.current_amount)
+      data.current_amount = parseFloat(f.current_amount);
+    saveGoal.mutate({ id: goal?.id, data });
+  };
+  const noTarget = !(parseFloat(goalForm.target_amount) > 0);
+  const growth = parseFloat(goalForm.expected_return);
+  const goalFormError = !goalForm.name.trim()
+    ? "Give the goal a name"
+    : goalForm.expected_return.trim() !== "" && !(growth >= -50 && growth <= 50)
+      ? "The yearly growth must be between -50 % and 50 %"
+      : goalForm.kind === "invest"
+        ? !goalForm.account_id
+          ? "Choose the investment account"
+          : !(parseFloat(goalForm.monthly_amount) > 0)
+            ? "Enter how much you want to invest each month"
+            : null
+        : parseFloat(goalForm.target_amount) < 0
+          ? "The amount to save cannot be negative"
+          : noTarget && !(parseFloat(goalForm.monthly_amount) > 0)
+            ? "Enter the amount you want to save, or how much to put aside each month"
+            : goalForm.auto_put_aside &&
+                !goalForm.monthly_amount &&
+                !goalForm.deadline
+              ? "To put money aside automatically, enter a monthly amount or a date"
+              : goalForm.auto_put_aside && !goalForm.account_id
+                ? "Choose the account the money is put aside on"
+                : null;
+
   return (
     <>
       {/* New / edit goal */}
       <Dialog
-        open={!!goalDialog}
-        onOpenChange={(o) => !o && setGoalDialog(null)}
+        open={goal !== undefined}
+        onOpenChange={(o) => !o && onClose()}
       >
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>
-              {goalDialog?.goal
-                ? `Edit "${goalDialog.goal.name}"`
+              {goal
+                ? `Edit "${goal.name}"`
                 : goalForm.kind === "invest"
                   ? "New monthly investment"
                   : "New savings goal"}
@@ -30,7 +152,7 @@ export default function GoalDialog(props: any) {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2 max-h-[65vh] overflow-y-auto pr-1">
-            {!goalDialog?.goal && (
+            {!goal && (
               <div
                 role="radiogroup"
                 aria-label="Kind of goal"
@@ -218,7 +340,7 @@ export default function GoalDialog(props: any) {
                     </SelectContent>
                   </Select>
                 </FormField>
-                {!goalDialog?.goal && (
+                {!goal && (
                   <FormField
                     label="Already saved (optional)"
                     helperText="Money already set aside for this goal, on the account above"
@@ -359,14 +481,14 @@ export default function GoalDialog(props: any) {
             <p className="text-xs text-foreground-muted">{goalFormError}</p>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setGoalDialog(null)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button
               onClick={submitGoal}
               disabled={!!goalFormError || saveGoal.isPending}
             >
-              {goalDialog?.goal ? "Save" : "Create the goal"}
+              {goal ? "Save" : "Create the goal"}
             </Button>
           </DialogFooter>
         </DialogContent>

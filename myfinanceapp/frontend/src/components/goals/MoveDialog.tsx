@@ -1,16 +1,66 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import { AccountOptions } from "../AccountOptions";
 import { formatCurrency } from "../../lib/utils";
+import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { envelopesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, today, useAccountsIn, useFreeHint, useRefreshGoals, type Goal } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function MoveDialog(props: any) {
-  const { accountsIn, freeHint, moveDialog, moveForm, moveMoney, setMoveDialog, setMoveForm } = props;
+/** The window that notes money of a goal moved to another account (2.43.1).
+ * `moveDialog`: the goal, null while closed. */
+export default function MoveDialog({
+  moveDialog,
+  onClose,
+}: {
+  moveDialog: Goal | null;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const refresh = useRefreshGoals();
+  const accountsIn = useAccountsIn();
+  const freeHint = useFreeHint();
+  const [moveForm, setMoveForm] = useState({
+    from: "",
+    to: "",
+    amount: "",
+    date: today(),
+  });
+  // Each opening starts from the goal's first account, and all its money there.
+  useEffect(() => {
+    if (!moveDialog) return;
+    const first = moveDialog.by_account[0];
+    setMoveForm({
+      from: first ? String(first.account_id ?? "none") : "",
+      to: "",
+      amount: first ? String(first.amount) : "",
+      date: today(),
+    });
+  }, [moveDialog]);
+
+  const moveMoney = useMutation({
+    mutationFn: ({
+      goal,
+      data,
+    }: {
+      goal: number;
+      data: Record<string, unknown>;
+    }) => envelopesAPI.move(goal, data),
+    onSuccess: (response: any) => {
+      refresh();
+      onClose();
+      if (response?.data?.warning) toast.warning(response.data.warning);
+      else toast.success("Moved: the goal's total is the same");
+    },
+    onError: (e: any) => toast.error(`Could not move: ${errorText(e)}`),
+  });
+
   return (
     <>
       {/* Move some of a goal's money to another account (2.43.1) */}
       <Dialog
         open={!!moveDialog}
-        onOpenChange={(o) => !o && setMoveDialog(null)}
+        onOpenChange={(o) => !o && onClose()}
       >
         <DialogContent size="sm">
           <DialogHeader>
@@ -96,7 +146,7 @@ export default function MoveDialog(props: any) {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setMoveDialog(null)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button

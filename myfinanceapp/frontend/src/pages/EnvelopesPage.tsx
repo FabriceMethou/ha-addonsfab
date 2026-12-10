@@ -8,7 +8,7 @@
 // on one investment account, with no entries of its own. "In 20 years"
 // (GoalProjection) shows what the goals that keep going could be worth.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import {
   AlertTriangle,
@@ -30,48 +30,32 @@ import { GoalProjection } from "../components/GoalProjection";
 import { useTransactionDialog } from "../components/TransactionDialog";
 import {
   envelopesAPI,
-  settingsAPI,
 } from "../services/api";
 import { useToast } from "../contexts/ToastContext";
 import { formatCurrency } from "../lib/utils";
-import { type Goal, type Entry, today, errorText, emptyGoalForm, type GoalForm } from "../components/goals/shared";
+import { type Goal, type Entry, errorText, useAllocations, useRefreshGoals } from "../components/goals/shared";
 import { GoalCard } from "../components/goals/GoalCard";
 import GoalDialog from "../components/goals/GoalDialog";
 import EntryDialog from "../components/goals/EntryDialog";
 import MoveDialog from "../components/goals/MoveDialog";
-import { useAccounts, useCurrencies, useOwners } from "../hooks/useLists";
+import { useAccounts, useOwners } from "../hooks/useLists";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function EnvelopesPage() {
   const toast = useToast();
   const transactionDialog = useTransactionDialog();
-  const queryClient = useQueryClient();
   const [showClosed, setShowClosed] = useState(false);
   const [goalDialog, setGoalDialog] = useState<{ goal: Goal | null } | null>(
     null,
   );
-  const [goalForm, setGoalForm] = useState<GoalForm>(emptyGoalForm("EUR"));
   const [entryDialog, setEntryDialog] = useState<{
     goal: Goal;
     mode: "in" | "out" | "edit";
     entry?: Entry;
   } | null>(null);
-  const [entryForm, setEntryForm] = useState({
-    amount: "",
-    account_id: "",
-    date: today(),
-    description: "",
-  });
   const [closeConfirm, setCloseConfirm] = useState<Goal | null>(null);
   const [deleteGoalConfirm, setDeleteGoalConfirm] = useState<Goal | null>(null);
-  // Moving some of a goal's money to another account (2.43.1).
   const [moveDialog, setMoveDialog] = useState<Goal | null>(null);
-  const [moveForm, setMoveForm] = useState({
-    from: "",
-    to: "",
-    amount: "",
-    date: today(),
-  });
   const [deleteEntryConfirm, setDeleteEntryConfirm] = useState<{
     goal: Goal;
     entry: Entry;
@@ -88,39 +72,11 @@ export default function EnvelopesPage() {
   });
   const { data: accounts } = useAccounts();
   const { data: owners } = useOwners();
-  const { data: currencies } = useCurrencies();
-  const { data: settings } = useQuery({
-    queryKey: ["settings"],
-    queryFn: async () => (await settingsAPI.getAll()).data.settings || {},
-  });
-  const { data: allocations } = useQuery({
-    queryKey: ["envelope-allocations"],
-    queryFn: async () =>
-      (await envelopesAPI.getAllocationsByAccount()).data.accounts,
-  });
 
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["envelopes"] });
-    queryClient.invalidateQueries({ queryKey: ["envelope-transactions"] });
-    queryClient.invalidateQueries({ queryKey: ["envelope-allocations"] });
-    queryClient.invalidateQueries({ queryKey: ["active-envelopes"] });
-  };
+  const { data: allocations } = useAllocations();
 
-  const saveGoal = useMutation({
-    mutationFn: ({
-      id,
-      data,
-    }: {
-      id?: number;
-      data: Record<string, unknown>;
-    }) => (id ? envelopesAPI.update(id, data) : envelopesAPI.create(data)),
-    onSuccess: (_r, vars) => {
-      refresh();
-      setGoalDialog(null);
-      toast.success(vars.id ? "Savings goal saved" : "Savings goal created");
-    },
-    onError: (e: any) => toast.error(`Could not save: ${errorText(e)}`),
-  });
+  const refresh = useRefreshGoals();
+
   const closeGoal = useMutation({
     mutationFn: (id: number) => envelopesAPI.delete(id),
     onSuccess: () => {
@@ -147,36 +103,6 @@ export default function EnvelopesPage() {
     },
     onError: (e: any) => toast.error(`Could not delete: ${errorText(e)}`),
   });
-  const moveMoney = useMutation({
-    mutationFn: ({
-      goal,
-      data,
-    }: {
-      goal: number;
-      data: Record<string, unknown>;
-    }) => envelopesAPI.move(goal, data),
-    onSuccess: (response: any) => {
-      refresh();
-      setMoveDialog(null);
-      if (response?.data?.warning) toast.warning(response.data.warning);
-      else toast.success("Moved: the goal's total is the same");
-    },
-    onError: (e: any) => toast.error(`Could not move: ${errorText(e)}`),
-  });
-  const saveEntry = useMutation({
-    mutationFn: (args: { id?: number; data: Record<string, unknown> }) =>
-      args.id
-        ? envelopesAPI.updateTransaction(args.id, args.data)
-        : envelopesAPI.addTransaction(args.data),
-    onSuccess: (response: any) => {
-      refresh();
-      setEntryDialog(null);
-      const warning = response?.data?.warning;
-      if (warning) toast.warning(warning);
-      else toast.success("Saved");
-    },
-    onError: (e: any) => toast.error(`Could not save: ${errorText(e)}`),
-  });
   const deleteEntry = useMutation({
     mutationFn: (id: number) => envelopesAPI.deleteTransaction(id),
     onSuccess: () => {
@@ -187,28 +113,12 @@ export default function EnvelopesPage() {
     onError: (e: any) => toast.error(`Could not delete: ${errorText(e)}`),
   });
 
-  const displayCurrency = settings?.display_currency || "EUR";
-  const accountsIn = (currency: string) =>
-    (accounts || []).filter((a: any) => a.currency === currency);
   const ownerName = (id: number | null) =>
     owners?.find((o: any) => o.id === id)?.name;
-  // "Free on this account: €350" (2.43.1): before putting money aside there.
-  const freeHint = (accountId: string, currency: string) => {
-    const a = allocations?.find((x: any) => String(x.account_id) === accountId);
-    return a
-      ? `Free on this account: ${formatCurrency(a.available, a.currency || currency)}`
-      : "Where the money is kept";
-  };
   const accountName = (id: number | null) =>
     accounts?.find((a: any) => a.id === id)?.name;
 
-  const openNewGoal = () => {
-    setGoalForm(emptyGoalForm(displayCurrency));
-    setGoalDialog({ goal: null });
-  };
-  const investmentAccounts = (accounts || []).filter(
-    (a: any) => a.account_type === "investment",
-  );
+  const openNewGoal = () => setGoalDialog({ goal: null });
   // "Add a purchase" on a monthly investment: the add window, as an
   // investment trade on its account; for gold (no holdings) a plain line,
   // where the transfer into it is entered.
@@ -225,119 +135,8 @@ export default function EnvelopesPage() {
       : transactionDialog.openAdd({
           description: `Move money into ${accountName(goal.account_id) || "the account"} with the Transfer category.`,
         });
-  const openEditGoal = (goal: Goal) => {
-    setGoalForm({
-      kind: goal.kind || "save",
-      name: goal.name,
-      target_amount: goal.target_amount ? String(goal.target_amount) : "",
-      current_amount: "",
-      deadline: goal.deadline || "",
-      owner_id: goal.owner_id ? String(goal.owner_id) : "",
-      currency: goal.currency,
-      monthly_amount: goal.monthly_amount ? String(goal.monthly_amount) : "",
-      auto_put_aside: !!goal.auto_put_aside,
-      reminder: !!goal.reminder,
-      day: String(goal.day || 1),
-      account_id: goal.account_id ? String(goal.account_id) : "",
-      description: goal.description || "",
-      color: goal.color || "#4ECDC4",
-      expected_return:
-        goal.expected_return != null ? String(goal.expected_return) : "",
-    });
-    setGoalDialog({ goal });
-  };
-  const submitGoal = () => {
-    const f = goalForm;
-    const invest = f.kind === "invest";
-    const data: Record<string, unknown> = {
-      name: f.name.trim(),
-      kind: f.kind,
-      // Empty: no amount to reach, the goal keeps going.
-      target_amount: invest ? 0 : parseFloat(f.target_amount) || 0,
-      deadline: invest ? null : f.deadline || null,
-      owner_id: f.owner_id ? Number(f.owner_id) : null,
-      currency: f.currency,
-      monthly_amount: f.monthly_amount ? parseFloat(f.monthly_amount) : null,
-      auto_put_aside: !invest && f.auto_put_aside,
-      reminder: f.reminder && (invest || !f.auto_put_aside),
-      day: Number(f.day) || 1,
-      account_id: f.account_id ? Number(f.account_id) : null,
-      description: f.description,
-      color: f.color,
-      expected_return:
-        f.expected_return.trim() === "" ? null : parseFloat(f.expected_return),
-    };
-    if (invest)
-      // Its amounts are those of the account it follows.
-      data.currency =
-        accounts?.find((a: any) => String(a.id) === f.account_id)?.currency ||
-        f.currency;
-    if (!invest && !goalDialog?.goal && f.current_amount)
-      data.current_amount = parseFloat(f.current_amount);
-    saveGoal.mutate({ id: goalDialog?.goal?.id, data });
-  };
-  const noTarget = !(parseFloat(goalForm.target_amount) > 0);
-  const growth = parseFloat(goalForm.expected_return);
-  const goalFormError = !goalForm.name.trim()
-    ? "Give the goal a name"
-    : goalForm.expected_return.trim() !== "" && !(growth >= -50 && growth <= 50)
-      ? "The yearly growth must be between -50 % and 50 %"
-      : goalForm.kind === "invest"
-        ? !goalForm.account_id
-          ? "Choose the investment account"
-          : !(parseFloat(goalForm.monthly_amount) > 0)
-            ? "Enter how much you want to invest each month"
-            : null
-        : parseFloat(goalForm.target_amount) < 0
-          ? "The amount to save cannot be negative"
-          : noTarget && !(parseFloat(goalForm.monthly_amount) > 0)
-            ? "Enter the amount you want to save, or how much to put aside each month"
-            : goalForm.auto_put_aside &&
-                !goalForm.monthly_amount &&
-                !goalForm.deadline
-              ? "To put money aside automatically, enter a monthly amount or a date"
-              : goalForm.auto_put_aside && !goalForm.account_id
-                ? "Choose the account the money is put aside on"
-                : null;
-
-  const openEntry = (goal: Goal, mode: "in" | "out", entry?: Entry) => {
-    setEntryForm(
-      entry
-        ? {
-            amount: String(Math.abs(entry.amount)),
-            account_id: entry.account_id ? String(entry.account_id) : "",
-            date: entry.date,
-            description: entry.description || "",
-          }
-        : {
-            amount:
-              mode === "in" && goal.plan.this_month_left > 0
-                ? String(goal.plan.this_month_left)
-                : "",
-            account_id: goal.account_id ? String(goal.account_id) : "",
-            date: today(),
-            description: "",
-          },
-    );
+  const openEntry = (goal: Goal, mode: "in" | "out", entry?: Entry) =>
     setEntryDialog({ goal, mode: entry ? "edit" : mode, entry });
-  };
-  const submitEntry = () => {
-    if (!entryDialog) return;
-    const amount = Math.abs(parseFloat(entryForm.amount));
-    const negative =
-      entryDialog.mode === "out" ||
-      (entryDialog.entry && entryDialog.entry.amount < 0);
-    const data: Record<string, unknown> = {
-      amount: negative ? -amount : amount,
-      account_id: entryForm.account_id ? Number(entryForm.account_id) : null,
-      date: entryForm.date,
-      description: entryForm.description,
-    };
-    if (entryDialog.entry) saveEntry.mutate({ id: entryDialog.entry.id, data });
-    else
-      saveEntry.mutate({ data: { ...data, envelope_id: entryDialog.goal.id } });
-  };
-
   if (isLoading) return <EnvelopesSkeleton />;
   if (error)
     return (
@@ -492,7 +291,7 @@ export default function EnvelopesPage() {
               goal={goal}
               owner={ownerName(goal.owner_id)}
               account={accountName(goal.account_id)}
-              onEdit={() => openEditGoal(goal)}
+              onEdit={() => setGoalDialog({ goal })}
               onIn={() => openEntry(goal, "in")}
               onOut={() => openEntry(goal, "out")}
               onEditEntry={(entry) =>
@@ -503,16 +302,7 @@ export default function EnvelopesPage() {
               onReopen={() => reopenGoal.mutate(goal.id)}
               onDelete={() => setDeleteGoalConfirm(goal)}
               onAddPurchase={() => addPurchase(goal)}
-              onMove={() => {
-                const first = goal.by_account[0];
-                setMoveForm({
-                  from: first ? String(first.account_id ?? "none") : "",
-                  to: "",
-                  amount: first ? String(first.amount) : "",
-                  date: today(),
-                });
-                setMoveDialog(goal);
-              }}
+              onMove={() => setMoveDialog(goal)}
             />
           ))}
         </div>
@@ -539,42 +329,9 @@ export default function EnvelopesPage() {
 
       <GoalProjection />
 
-      <GoalDialog
-        accountsIn={accountsIn}
-        currencies={currencies}
-        displayCurrency={displayCurrency}
-        goalDialog={goalDialog}
-        goalForm={goalForm}
-        goalFormError={goalFormError}
-        investmentAccounts={investmentAccounts}
-        noTarget={noTarget}
-        owners={owners}
-        saveGoal={saveGoal}
-        setGoalDialog={setGoalDialog}
-        setGoalForm={setGoalForm}
-        submitGoal={submitGoal}
-      />
-
-      <EntryDialog
-        accountsIn={accountsIn}
-        entryDialog={entryDialog}
-        entryForm={entryForm}
-        freeHint={freeHint}
-        saveEntry={saveEntry}
-        setEntryDialog={setEntryDialog}
-        setEntryForm={setEntryForm}
-        submitEntry={submitEntry}
-      />
-
-      <MoveDialog
-        accountsIn={accountsIn}
-        freeHint={freeHint}
-        moveDialog={moveDialog}
-        moveForm={moveForm}
-        moveMoney={moveMoney}
-        setMoveDialog={setMoveDialog}
-        setMoveForm={setMoveForm}
-      />
+      <GoalDialog goal={goalDialog?.goal} onClose={() => setGoalDialog(null)} />
+      <EntryDialog entryDialog={entryDialog} onClose={() => setEntryDialog(null)} />
+      <MoveDialog moveDialog={moveDialog} onClose={() => setMoveDialog(null)} />
 
       {/* Close a goal */}
       <Dialog

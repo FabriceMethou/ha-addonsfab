@@ -1,16 +1,98 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, FormField, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import { AccountOptions } from "../AccountOptions";
 import { formatCurrency } from "../../lib/utils";
+import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { envelopesAPI } from "../../services/api";
+import { useToast } from "../../contexts/ToastContext";
+import { errorText, today, useAccountsIn, useFreeHint, useRefreshGoals, type Entry, type Goal } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function EntryDialog(props: any) {
-  const { accountsIn, entryDialog, entryForm, freeHint, saveEntry, setEntryDialog, setEntryForm, submitEntry } = props;
+export interface EntryTarget {
+  goal: Goal;
+  mode: "in" | "out" | "edit";
+  entry?: Entry;
+}
+
+/** The window that puts money aside for a goal, takes some out, or corrects
+ * an entry. `entryDialog`: null while closed. */
+export default function EntryDialog({
+  entryDialog,
+  onClose,
+}: {
+  entryDialog: EntryTarget | null;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const refresh = useRefreshGoals();
+  const accountsIn = useAccountsIn();
+  const freeHint = useFreeHint();
+  const [entryForm, setEntryForm] = useState({
+    amount: "",
+    account_id: "",
+    date: today(),
+    description: "",
+  });
+  // Each opening starts from the entry being corrected, or this month's plan.
+  useEffect(() => {
+    if (!entryDialog) return;
+    const { goal, mode, entry } = entryDialog;
+    setEntryForm(
+      entry
+        ? {
+            amount: String(Math.abs(entry.amount)),
+            account_id: entry.account_id ? String(entry.account_id) : "",
+            date: entry.date,
+            description: entry.description || "",
+          }
+        : {
+            amount:
+              mode === "in" && goal.plan.this_month_left > 0
+                ? String(goal.plan.this_month_left)
+                : "",
+            account_id: goal.account_id ? String(goal.account_id) : "",
+            date: today(),
+            description: "",
+          },
+    );
+  }, [entryDialog]);
+
+  const saveEntry = useMutation({
+    mutationFn: (args: { id?: number; data: Record<string, unknown> }) =>
+      args.id
+        ? envelopesAPI.updateTransaction(args.id, args.data)
+        : envelopesAPI.addTransaction(args.data),
+    onSuccess: (response: any) => {
+      refresh();
+      onClose();
+      const warning = response?.data?.warning;
+      if (warning) toast.warning(warning);
+      else toast.success("Saved");
+    },
+    onError: (e: any) => toast.error(`Could not save: ${errorText(e)}`),
+  });
+  const submitEntry = () => {
+    if (!entryDialog) return;
+    const amount = Math.abs(parseFloat(entryForm.amount));
+    const negative =
+      entryDialog.mode === "out" ||
+      (entryDialog.entry && entryDialog.entry.amount < 0);
+    const data: Record<string, unknown> = {
+      amount: negative ? -amount : amount,
+      account_id: entryForm.account_id ? Number(entryForm.account_id) : null,
+      date: entryForm.date,
+      description: entryForm.description,
+    };
+    if (entryDialog.entry) saveEntry.mutate({ id: entryDialog.entry.id, data });
+    else
+      saveEntry.mutate({ data: { ...data, envelope_id: entryDialog.goal.id } });
+  };
+
   return (
     <>
       {/* Put aside / take out / correct an entry */}
       <Dialog
         open={!!entryDialog}
-        onOpenChange={(o) => !o && setEntryDialog(null)}
+        onOpenChange={(o) => !o && onClose()}
       >
         <DialogContent size="sm">
           <DialogHeader>
@@ -107,7 +189,7 @@ export default function EntryDialog(props: any) {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEntryDialog(null)}>
+            <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button
