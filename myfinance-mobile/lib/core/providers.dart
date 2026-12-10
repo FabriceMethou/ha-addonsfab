@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/finance_api.dart';
+import '../data/review_api.dart';
 import '../domain/models/auth.dart';
 import 'auth/session_store.dart';
 import 'cache/snapshot_store.dart';
@@ -46,6 +47,13 @@ final dioProvider = Provider<Dio?>((ref) {
 final financeApiProvider = Provider<FinanceApi?>((ref) {
   final dio = ref.watch(dioProvider);
   return dio == null ? null : FinanceApi(dio);
+});
+
+/// Reviewing phone payments: the one place the app may accept, skip or mark
+/// "already entered" (server 2.67.0+). Null while no server is configured.
+final reviewApiProvider = Provider<ReviewApi?>((ref) {
+  final dio = ref.watch(dioProvider);
+  return dio == null ? null : ReviewApi(dio);
 });
 
 /// Drives the sign-in flow and holds the tokens.

@@ -7,7 +7,8 @@ Guidance for Claude Code working in this repository.
 A Flutter companion for the MyFinance tracker. It displays budgets, accounts,
 transactions and reports, and drives a home-screen widget showing budget
 status against the pace of the month. **It writes no financial data**, apart
-from the payment notifications it collects (see below).
+from the payment notifications it collects and, since 2.1.0, accepting or
+skipping the payments they propose (see below).
 
 Android is the target that ships. iOS builds from the same code but its widget
 is a separate WidgetKit extension that does not exist yet.
@@ -29,14 +30,19 @@ and the project needs Dart 3.13 or newer, and the Android SDK is at
 
 ## Non-negotiable rules
 
-**Read-only, structurally, with one agreed exception.** `lib/data/finance_api.dart`
+**Read-only, structurally, with two agreed exceptions.** `lib/data/finance_api.dart`
 declares only `GET` methods for financial data, plus the phone's own sign-in
 calls (sign in, MFA, create its access key, revoke it). Do not add a write path
-there. The exception, agreed with the user (Dec 2026): `lib/data/capture_api.dart`
+there. The first exception, agreed with the user (Dec 2026): `lib/data/capture_api.dart`
 posts the payment-app notifications the phone saw (Google/Samsung Wallet, Trade
 Republic) to `/api/capture/notifications`, the only path the server lets a
-phone key write to. A planned second step lets the key confirm and categorise
-lines marked *To review*; nothing beyond that without asking.
+phone key write to. The second, since 2.1.0 (server 2.67.0):
+`lib/data/review_api.dart` accepts a payment *To review* exactly as the server
+suggests it, skips it, or marks it already entered (`/api/phone/proposals/{id}/
+accept|skip|already`, the only other paths a phone key may post to). It never
+sends a choice of its own: changing a suggestion is done on the website.
+`features/review/` (the card on Home, then the list); nothing is cached there.
+Nothing beyond that without asking.
 
 **Payment capture.** `android/.../capture/PaymentNotificationListener.kt` is a
 NotificationListenerService that only appends JSON lines to a private file

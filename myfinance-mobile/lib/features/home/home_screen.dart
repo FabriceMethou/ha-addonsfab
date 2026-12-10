@@ -16,6 +16,7 @@ import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../review/review_screen.dart';
 import '../settings/settings_screen.dart';
 
 /// Everything Home shows, fetched together (one loading state, as on the
@@ -99,7 +100,10 @@ class HomeScreen extends ConsumerWidget {
         actions: const [OpenOnWebsiteButton(path: '/'), SettingsButton()],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(homeProvider.future),
+        onRefresh: () {
+          ref.invalidate(waitingPaymentsProvider);
+          return ref.refresh(homeProvider.future);
+        },
         child: data.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => FailureView(error: e, onRetry: () => ref.invalidate(homeProvider)),
@@ -143,6 +147,7 @@ class _Home extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + bottom),
       children: [
         if (cached.isStale) StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),
+        const ReviewEntryCard(),
         _Answer(overview: overview, budgets: budgets, now: now),
         if (overview.hasData) ...[
           const SizedBox(height: 20),
