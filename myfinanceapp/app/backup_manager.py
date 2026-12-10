@@ -240,6 +240,11 @@ class BackupManager:
 
     def delete_backup(self, backup_id: int) -> bool:
         """Delete a specific backup."""
+        # The lock: a backup saved at that instant would otherwise drop off the list.
+        with self._lock:
+            return self._delete_backup(backup_id)
+
+    def _delete_backup(self, backup_id: int) -> bool:
         backup = next(
             (b for b in self.metadata['backups'] if b['id'] == backup_id),
             None

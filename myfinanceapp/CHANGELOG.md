@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.60.0
+
+**Behind the scenes**
+- The code that reads and saves your data is now split by area (accounts, transactions, debts, investments…), so it is easier to look after. Nothing changes on screen
+- Deleting a backup at the very moment the daily backup is saved can no longer hide that new backup from the list
+
 ## 2.59.0
 
 **Correct amounts and dates**

@@ -120,6 +120,8 @@ image: Alpine 3.24, Python 3.14, amd64 and aarch64 only (Home Assistant no
 longer publishes armv7/armhf bases). pandas, numpy, scikit-learn and joblib
 come from Alpine's packages, the rest from pip; a new requirement must have a
 musllinux wheel for Python 3.14 on both, since nothing compiles there.
+The image copies `app/*.py`, `app/backend`, `app/scripts` and
+`app/finance_db` one by one: a new folder under `app/` needs its own `COPY`.
 `../run.sh` prepares `/data/myfinanceapp` and a JWT secret; supervisord runs
 nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 127.0.0.1:8000, rate limit on sign-in routes, Content-Security-Policy).
@@ -138,10 +140,16 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `alerts`, `auth`.
 - **Routes are `def`, not `async def`:** everything they call blocks, so they
   must run in FastAPI's threadpool.
-- `database.py` — schema, migrations and nearly all business logic
-  (`FinanceDatabase`, `SimpleCRUD` for name-only tables). Writes use
-  `with self.db_connection(commit=True) as conn:`; updates go through
-  `_safe_update` with a column whitelist.
+- `database.py` — `FinanceDatabase`, nearly all business logic. Since 2.60.0
+  it holds only the core (connections, `_safe_update`) and is built from one
+  mixin per area in `finance_db/`: `schema` (tables, migrations), `settings`,
+  `accounts`, `work_profiles`, `categories`, `recipients`, `transactions`,
+  `refunds`, `goals`, `debts`, `budgets`, `reports`, `investments`; `base.py`
+  holds the errors, `SimpleCRUD` (name-only tables) and `RateBook`, `sql.py`
+  the shared SQL snippets and constants. Always import from `database`, which
+  re-exports them; put a new method in its area's mixin, and never define one
+  name in two mixins. Writes use `with self.db_connection(commit=True) as conn:`;
+  updates go through `_safe_update` with a column whitelist.
 - `integrity.py` — what can be inconsistent and its repairs (`REPAIRS`, each
   with the `items` it would change). Used by the Data check on the Backup page
   and by `scripts/check_integrity.py`.
@@ -395,7 +403,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   the old one-off migrations and repairs were removed once a copy of the
   live data showed nothing left for them (9 Dec. 2026, git history keeps them). `tools/` — the shop lookup study (`SHOP_LOOKUP.md`).
 
-**Schema changes:** in `init_database()`. Migrations are `PRAGMA table_info`
+**Schema changes:** in `init_database()` (`finance_db/schema.py`). Migrations are `PRAGMA table_info`
 guarded ALTERs, idempotent; bump `SCHEMA_VERSION` (stamped into
 `PRAGMA user_version`). Never a bare `except` around a migration. Foreign keys
 are enforced (`PRAGMA foreign_keys=ON`).
@@ -479,7 +487,7 @@ holdings) can carry `statement_value` + `statement_date`: what its provider
 says it is worth. From that date on it is worth that value plus what moved
 since (buys/sells after the date for a holding, ledger rows for an account),
 through `_holding_statement_value` / `_account_statement_value` in
-`database.py` and `_stated_value` in `portfolio.py`. An account with a
+`finance_db/` and `_stated_value` in `portfolio.py`. An account with a
 statement is left out of the ledger rebuild and of `verify_balances`. The UI
 is one shared `StatementValueDialog`. Every
 valuation follows that rule: the account balance, `get_investment_holdings`
