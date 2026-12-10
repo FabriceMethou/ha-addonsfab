@@ -14,10 +14,9 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { addMonths, endOfMonth, format, isSameMonth, startOfMonth, subMonths } from "date-fns";
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import {
-  budgetsAPI, envelopesAPI, investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
+  investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
 } from "../services/api";
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
@@ -27,8 +26,10 @@ import SpendingForecast, { useSpendingForecast } from "../components/SpendingFor
 import { formatCurrency } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import { useAuth } from "../contexts/AuthContext";
-import { useChartColors } from "../lib/chartColors";
-import { useAccounts } from "../hooks/useLists";
+import {
+  AccountsBlock, BudgetsBlock, GoalsBlock, IncomeBlock, InOutBlock, InvestmentsBlock, NetWorthBlock, OwnersBlock,
+  SpendingBlock, card, useBudgetsVsActual,
+} from "../components/dashboard/DashboardBlocks";
 
 type BlockId = "attention" | "close" | "bills" | "month" | "owners" | "networth" | "accounts" | "spending" | "income"
   | "trend" | "budgets" | "forecast" | "goals" | "investments";
@@ -68,13 +69,10 @@ function readLayout(key: string): Layout {
   return DEFAULT_LAYOUT;
 }
 
-const card = "glass rounded-2xl border border-border";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const chart = useChartColors();
-  const accent = chart.accent;
   const today = new Date();
   const [viewDate, setViewDate] = useState(today);
   const isCurrentMonth = isSameMonth(viewDate, today);
@@ -83,7 +81,6 @@ export default function DashboardPage() {
   const previous = subMonths(viewDate, 1);
   const prevStart = format(startOfMonth(previous), "yyyy-MM-dd");
   const prevEnd = format(endOfMonth(previous), "yyyy-MM-dd");
-  const netWorthAsOf = isCurrentMonth ? format(today, "yyyy-MM-dd") : monthEnd;
 
   const layoutKey = `dashboard-layout:${user?.username ?? ""}`;
   const [layout, setLayout] = useState<Layout>(() => readLayout(layoutKey));
@@ -113,27 +110,7 @@ export default function DashboardPage() {
     queryKey: ["net-worth"],
     queryFn: async () => (await reportsAPI.getNetWorth()).data,
   });
-  const { data: netWorthMonth } = useQuery({
-    queryKey: ["net-worth-change", prevEnd, netWorthAsOf],
-    queryFn: async () => (await reportsAPI.getNetWorthChange({ start_date: prevEnd, end_date: netWorthAsOf })).data,
-  });
-  const { data: trend } = useQuery({
-    queryKey: ["net-worth-trend-dashboard"],
-    queryFn: async () => (await reportsAPI.getNetWorthTrend({ months: 12 })).data.trend || [],
-  });
-  const { data: spending } = useQuery({
-    queryKey: ["spending-by-category", monthStart, monthEnd],
-    queryFn: async () => (await reportsAPI.getSpendingByCategory({ start_date: monthStart, end_date: monthEnd })).data.categories || [],
-  });
-  const { data: budgets } = useQuery({
-    queryKey: ["budgets-vs-actual", viewDate.getFullYear(), viewDate.getMonth()],
-    queryFn: async () => {
-      const categories = (await budgetsAPI.getVsActual(viewDate.getFullYear(), viewDate.getMonth() + 1)).data.categories || [];
-      return categories.map((item: any) => ({
-        category_name: item.type_name, budget_amount: item.budget, spent: item.actual, ...item,
-      }));
-    },
-  });
+  const { data: budgets } = useBudgetsVsActual(viewDate);
   const { data: invested } = useQuery({
     queryKey: ["monthly-investments", monthStart, monthEnd],
     queryFn: async () => (await investmentsAPI.getMonthly({ start_date: monthStart, end_date: monthEnd })).data,
@@ -142,35 +119,7 @@ export default function DashboardPage() {
     queryKey: ["monthly-investments-previous", prevStart, prevEnd],
     queryFn: async () => (await investmentsAPI.getMonthly({ start_date: prevStart, end_date: prevEnd })).data,
   });
-  const { data: yearly } = useQuery({
-    queryKey: ["investments-yearly-return"],
-    queryFn: async () => (await reportsAPI.getInvestmentsYearlyReturn()).data,
-    staleTime: 10 * 60 * 1000,
-  });
-  const { data: holdings } = useQuery({
-    queryKey: ["investment-holdings"],
-    queryFn: async () => (await investmentsAPI.getHoldings()).data,
-  });
 
-  const { data: byOwner } = useQuery({
-    queryKey: ["summary-by-owner", monthStart, monthEnd],
-    queryFn: async () => (await transactionsAPI.getSummaryByOwner({ start_date: monthStart, end_date: monthEnd })).data.by_owner || [],
-  });
-  const { data: accounts } = useAccounts();
-  const { data: incomeByCategory } = useQuery({
-    queryKey: ["income-by-category", monthStart, monthEnd],
-    queryFn: async () => (await reportsAPI.getIncomeVsExpenses({ start_date: monthStart, end_date: monthEnd })).data.income_categories || [],
-  });
-  const { data: trends } = useQuery({
-    queryKey: ["spending-trends"],
-    queryFn: async () => (await reportsAPI.getSpendingTrends({ months: 6 })).data.trends || [],
-  });
-  const { data: goals } = useQuery({
-    queryKey: ["active-envelopes"],
-    queryFn: async () => ((await envelopesAPI.getAll()).data.envelopes || [])
-      .filter((e: any) => e.is_active && e.current_amount < e.target_amount)
-      .slice(0, 5),
-  });
   const { data: forecast } = useSpendingForecast(viewDate);
 
   const showTransactions = (flow: string) =>
@@ -239,45 +188,6 @@ export default function DashboardPage() {
     };
   };
 
-  const netWorthNow = isCurrentMonth ? (netWorth.data?.net_worth ?? 0) : (netWorthMonth?.end_net_worth ?? 0);
-  const netWorthChange: number | undefined = netWorthMonth?.change;
-  const inOut = useMemo(
-    () => {
-      const points = (Array.isArray(trends) ? trends : []).map((t: any) => ({
-        month: format(new Date(`${t.date}-01T00:00:00`), "MMM"),
-        in: t.total_income ?? 0,
-        out: t.total_expenses ?? 0,
-      }));
-      // Months before the first line are empty, not a month of nothing: leave them out.
-      const first = points.findIndex((p) => Math.abs(p.in) >= 0.005 || Math.abs(p.out) >= 0.005);
-      return first < 0 ? [] : points.slice(first);
-    },
-    [trends],
-  );
-  const trendData = useMemo(
-    () => {
-      const points = (Array.isArray(trend) ? trend : []).map((p: any) => ({ month: p.month, value: p.net_worth }));
-      // Months before the first account read as 0: they are not a fall, leave them out.
-      const first = points.findIndex((p) => Math.abs(p.value) >= 0.005);
-      return first < 0 ? [] : points.slice(first);
-    },
-    [trend],
-  );
-
-  const categories = (Array.isArray(spending) ? spending : [])
-    .filter((c: any) => (c.total ?? 0) > 0)
-    .slice(0, 8);
-  const topCategory = categories.length ? Math.max(...categories.map((c: any) => c.total)) : 0;
-
-  const holdingRows = useMemo(() => {
-    const list = (holdings?.holdings || []).filter((h: any) => (h.current_value_display ?? 0) > 0);
-    const total = list.reduce((sum: number, h: any) => sum + h.current_value_display, 0);
-    return {
-      total,
-      top: [...list].sort((a: any, b: any) => b.current_value_display - a.current_value_display).slice(0, 3)
-        .map((h: any) => ({ ...h, share: total > 0 ? Math.round((h.current_value_display / total) * 100) : 0 })),
-    };
-  }, [holdings]);
 
   if (summary.isLoading || netWorth.isLoading) return <DashboardSkeleton />;
   if (summary.isError || netWorth.isError) {
@@ -287,169 +197,14 @@ export default function DashboardPage() {
   // ── Blocks ────────────────────────────────────────────────────────────────
   const tone = (t: string) => (t === "good" ? "text-success" : "text-foreground-muted");
 
-  // ── Blocks brought over from the classic dashboard (2.51.0) ───────────────
-  const rows = "flex flex-col";
-  const row = "flex items-center justify-between gap-3 py-2.5 border-b border-border last:border-0 text-sm";
-  const blockTitle = "text-sm font-semibold text-foreground-muted";
-  const incomes = (Array.isArray(incomeByCategory) ? incomeByCategory : []).filter((c: any) => (c.total ?? 0) > 0)
-    .sort((a: any, b: any) => b.total - a.total);
-  const topIncome = incomes.length ? incomes[0].total : 0;
-  const budgetRows = (Array.isArray(budgets) ? budgets : []).slice(0, 10);
-  const overCount = budgetRows.filter((b: any) => (b.difference ?? 0) < 0).length;
-
-  const fromClassic = {
-    owners: Array.isArray(byOwner) && byOwner.length > 0 ? (
-      <section aria-labelledby="own-title" className={`${card} p-6 flex flex-col gap-2`}>
-        <h2 id="own-title" className={blockTitle}>Who spent what in {format(viewDate, "MMMM")}</h2>
-        <div className={rows}>
-          {byOwner.map((o: any) => (
-            <div key={o.owner_id} className={row}>
-              <span className="text-foreground">{o.owner_name}</span>
-              <span className="flex gap-6 tabular-nums">
-                <span className="text-success">{money(o.income)} in</span>
-                <span className="text-foreground w-32 text-right">{money(o.expense)} spent</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-    ) : null,
-    accounts: Array.isArray(accounts) && accounts.length > 0 ? (
-      <section aria-labelledby="acc-title" className={`${card} p-6 flex flex-col gap-2`}>
-        <div className="flex items-baseline justify-between">
-          <h2 id="acc-title" className={blockTitle}>Accounts</h2>
-          <Link to="/accounts" className="text-sm text-primary hover:underline">See accounts →</Link>
-        </div>
-        <div className={rows}>
-          {accounts.slice(0, 6).map((a: any) => (
-            <div key={a.id} className={row}>
-              <span className="truncate text-foreground">{a.name}</span>
-              <span className={`tabular-nums ${(a.balance ?? 0) < 0 ? "text-error" : "text-foreground"}`}>
-                {formatCurrency(a.balance ?? 0, a.currency || currency)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-    ) : null,
-    income: (
-      <section aria-labelledby="inc-title" className={`${card} p-6 flex flex-col gap-3`}>
-        <h2 id="inc-title" className={blockTitle}>Where the money came from</h2>
-        {incomes.length === 0 ? (
-          <p className="text-sm text-foreground-muted">Nothing came in this month yet.</p>
-        ) : (
-          <div className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(72px, 140px) minmax(0, 1fr) auto" }}>
-            {incomes.slice(0, 8).map((c: any, i: number) => (
-              <div key={c.category} className="contents">
-                <span className="truncate text-foreground">{c.category || "Other"}</span>
-                <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
-                  <div className={`h-full rounded-full ${i === 0 ? "bg-primary" : "bg-foreground-subtle/50"}`}
-                       style={{ width: `${topIncome > 0 ? Math.max(2, (c.total / topIncome) * 100) : 0}%` }} />
-                </div>
-                <span className="tabular-nums text-right text-foreground">{money(c.total)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    ),
-    trend: inOut.length > 0 ? (
-      <section aria-labelledby="trend-title" className={`${card} p-6 flex flex-col gap-3`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="trend-title" className={blockTitle}>In and out, last 6 months</h2>
-          <span className="text-sm text-foreground-muted tabular-nums">
-            <span className="text-success">{money(inOut.reduce((sum, d) => sum + d.in, 0))} in</span>
-            {" · "}
-            <span className="text-error">{money(inOut.reduce((sum, d) => sum + d.out, 0))} out</span>
-          </span>
-        </div>
-        <div className="h-56" role="img" aria-label="Money in and money out for each of the last 6 months">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={inOut} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke={chart.grid} vertical={false} />
-              <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke={chart.grid}
-                     tick={{ fill: "currentColor" }} className="text-foreground-subtle" />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} width={44} tick={{ fill: "currentColor" }}
-                     className="text-foreground-subtle" tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
-              <Tooltip separator=": " formatter={(value: number, name: string) => [money(value), name === "in" ? "Money in" : "Money out"]} />
-              <Line type="monotone" dataKey="in" stroke={chart.good} strokeWidth={2} dot={false} isAnimationActive={false} />
-              <Line type="monotone" dataKey="out" stroke={chart.bad} strokeWidth={2} dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-    ) : null,
-    budgets: budgetRows.length > 0 ? (
-      <section aria-labelledby="bud-title" className={`${card} p-6 flex flex-col gap-3`}>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id="bud-title" className={blockTitle}>Budgets in {format(viewDate, "MMMM")}{isCurrentMonth ? " so far" : ""}</h2>
-          <Link to="/budgets" className="text-sm text-primary hover:underline">All budgets →</Link>
-        </div>
-        <p className={`text-sm ${overCount > 0 ? "text-error" : "text-success"}`}>
-          {overCount > 0 ? `${overCount} of ${budgetRows.length} over budget` : `All ${budgetRows.length} within budget`}
-        </p>
-        <div className="flex flex-col gap-3">
-          {budgetRows.map((b: any) => {
-            const over = (b.difference ?? 0) < 0;
-            return (
-              <div key={b.budget_id} className="flex flex-col gap-1.5 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="truncate text-foreground">{b.type_name}{b.owner_name ? ` (${b.owner_name})` : ""}</span>
-                  <span className={`tabular-nums ${over ? "text-error" : "text-foreground-muted"}`}>
-                    {money(b.actual)} of {money(b.budget)}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden" role="img"
-                     aria-label={`${Math.round(b.percentage ?? 0)}% used`}>
-                  <div className={`h-full rounded-full ${over ? "bg-error" : "bg-primary"}`}
-                       style={{ width: `${Math.min(100, b.percentage ?? 0)}%` }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    ) : null,
-    forecast: forecast?.prediction ? <SpendingForecast viewDate={viewDate} currency={currency} className={`${card} p-6`} /> : null,
-    goals: Array.isArray(goals) && goals.length > 0 ? (
-      <section aria-labelledby="goal-title" className={`${card} p-6 flex flex-col gap-4`}>
-        <div className="flex items-baseline justify-between">
-          <h2 id="goal-title" className={blockTitle}>Savings goals</h2>
-          <Link to="/envelopes" className="text-sm text-primary hover:underline">All goals →</Link>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {goals.map((g: any) => {
-            const pct = g.target_amount > 0 ? (g.current_amount / g.target_amount) * 100 : 0;
-            const m = (v: number) => formatCurrency(v, g.currency || currency);
-            const daysLeft = g.deadline
-              ? Math.ceil((new Date(g.deadline).getTime() - today.getTime()) / 86_400_000)
-              : null;
-            return (
-              <div key={g.id} className="flex flex-col gap-1.5">
-                <div className="flex justify-between gap-3 text-sm">
-                  <span className="truncate text-foreground">{g.name}</span>
-                  {daysLeft !== null && (
-                    <span className={daysLeft > 0 ? "text-foreground-muted" : "text-error"}>
-                      {daysLeft > 0 ? `${daysLeft} days left` : "Past its date"}
-                    </span>
-                  )}
-                </div>
-                <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden">
-                  <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, pct)}%` }} />
-                </div>
-                <div className="text-xs text-foreground-muted tabular-nums">
-                  {m(g.current_amount)} of {m(g.target_amount)} · {m(g.target_amount - g.current_amount)} to go
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-    ) : null,
-  };
-
   const blocks: Record<BlockId, JSX.Element | null> = {
-    ...fromClassic,
+    owners: <OwnersBlock viewDate={viewDate} currency={currency} />,
+    accounts: <AccountsBlock currency={currency} />,
+    income: <IncomeBlock viewDate={viewDate} currency={currency} />,
+    trend: <InOutBlock currency={currency} />,
+    budgets: <BudgetsBlock viewDate={viewDate} currency={currency} />,
+    forecast: forecast?.prediction ? <SpendingForecast viewDate={viewDate} currency={currency} className={`${card} p-6`} /> : null,
+    goals: <GoalsBlock currency={currency} />,
     attention: (
       <section aria-labelledby="att-title" className={`${card} p-5 flex flex-col gap-4`}>
         <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used or over</h2>
@@ -508,67 +263,8 @@ export default function DashboardPage() {
         </div>
       </section>
     ),
-    networth: (
-      <section aria-labelledby="nw-title" className={`${card} p-6 flex flex-col gap-1`}>
-        <h2 id="nw-title" className="text-sm font-semibold text-foreground-muted">What you own, minus debts</h2>
-        <div className="text-3xl font-semibold tabular-nums text-foreground">{money(netWorthNow)}</div>
-        {netWorthChange !== undefined && (
-          <div className={`text-sm ${netWorthChange >= 0 ? "text-success" : "text-error"}`}>
-            {netWorthChange >= 0 ? "+" : "−"}{money(Math.abs(netWorthChange))} since the start of {format(viewDate, "MMMM")}
-          </div>
-        )}
-        {trendData.length > 1 && (
-          <div className="h-36 mt-3" role="img"
-               aria-label={`Over the last 12 months, from ${money(trendData[0].value)} to ${money(trendData[trendData.length - 1].value)}`}>
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="nw-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={accent} stopOpacity={0.24} />
-                    <stop offset="100%" stopColor={accent} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="month" hide />
-                <YAxis hide domain={["dataMin", "dataMax"]} />
-                <Tooltip separator=": " formatter={(value: number) => [money(value), "Net worth"]} />
-                <Area type="monotone" dataKey="value" stroke={accent} strokeWidth={2}
-                      fill="url(#nw-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-        {trendData.length > 1 && (
-          <div className="flex justify-between text-xs text-foreground-subtle">
-            <span>{trendData[0].month}</span><span>{trendData[trendData.length - 1].month}</span>
-          </div>
-        )}
-      </section>
-    ),
-    spending: (
-      <section aria-labelledby="sp-title" className={`${card} p-6 flex flex-col gap-3`}>
-        <div className="flex items-baseline justify-between">
-          <h2 id="sp-title" className="text-sm font-semibold text-foreground-muted">Where the money went</h2>
-          <Link to="/reports" className="text-sm text-primary hover:underline">Details →</Link>
-        </div>
-        {categories.length === 0 ? (
-          <p className="text-sm text-foreground-muted">No spending this month yet.</p>
-        ) : (
-          // One grid for all rows: the amount column fits the widest amount, so every track ends at the same place.
-          <div className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(72px, 140px) minmax(0, 1fr) auto" }}>
-          {categories.map((c: any) => (
-          <div key={c.category} className="contents">
-            <span className="truncate text-foreground">{c.category || "Other"}</span>
-            <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
-              <div className={`h-full rounded-full ${c.total === topCategory ? "bg-primary" : "bg-foreground-subtle/50"}`}
-                   style={{ width: `${topCategory > 0 ? Math.max(2, (c.total / topCategory) * 100) : 0}%` }} />
-            </div>
-            <span className="tabular-nums text-right text-foreground">{money(c.total)}</span>
-          </div>
-          ))}
-          </div>
-        )}
-      </section>
-    ),
+    networth: <NetWorthBlock viewDate={viewDate} currency={currency} />,
+    spending: <SpendingBlock viewDate={viewDate} currency={currency} />,
     // Nothing to close (switched off, or nothing to check): no block.
     close: showsMonthClose(monthClose) ? <MonthClose compact className={`${card} p-5`} /> : null,
     bills: (
@@ -576,40 +272,7 @@ export default function DashboardPage() {
         <UpcomingBills />
       </div>
     ),
-    investments: (
-      <section aria-labelledby="inv-title" className={`${card} p-6 flex flex-wrap gap-8`}>
-        <div className="flex-1 min-w-[220px]">
-          <h2 id="inv-title" className="text-sm font-semibold text-foreground-muted mb-2">Investments</h2>
-          <div className="text-3xl font-semibold tabular-nums text-foreground">{money(holdingRows.total)}</div>
-          {yearly?.yearly_return_pct != null && (
-            <>
-              <div className={`text-sm mt-1 ${yearly.yearly_return_pct >= 0 ? "text-success" : "text-error"}`}>
-                {yearly.yearly_return_pct >= 0 ? "Growing" : "Losing"} {Math.abs(yearly.yearly_return_pct).toLocaleString(undefined, { maximumFractionDigits: 1 })}% a year
-              </div>
-              <div className="text-xs text-foreground-subtle">Since {format(new Date(`${yearly.since}T00:00:00`), "MMMM yyyy")}, after what you put in yourself.</div>
-            </>
-          )}
-          <Link to="/reports" className="inline-block mt-2 text-sm text-primary hover:underline">How they are doing →</Link>
-        </div>
-        <div className="flex-[3] min-w-[280px] flex flex-col">
-          {holdingRows.top.length === 0 ? (
-            <p className="text-sm text-foreground-muted">
-              No investments yet. Add an investment account on the Accounts page, then a purchase from the Add button.
-            </p>
-          ) : holdingRows.top.map((h: any) => (
-            <div key={h.id} className="grid items-center gap-3 py-3 border-b border-border last:border-0 text-sm"
-                 style={{ gridTemplateColumns: "minmax(0, 1fr) auto 3rem" }}>
-              <span className="min-w-0">
-                <span className="block truncate text-foreground">{h.name || h.symbol}</span>
-                <span className="block text-xs text-foreground-subtle">{h.account_name}</span>
-              </span>
-              <span className="tabular-nums font-semibold text-foreground text-right">{money(h.current_value_display)}</span>
-              <span className="tabular-nums text-foreground-muted text-right">{h.share}%</span>
-            </div>
-          ))}
-        </div>
-      </section>
-    ),
+    investments: <InvestmentsBlock currency={currency} />,
   };
 
   const move = (id: BlockId, step: number) => {
@@ -727,7 +390,8 @@ export default function DashboardPage() {
       </section>
 
       {layout.order.filter((id) => !layout.hidden.includes(id) && blocks[id]).map((id) => (
-        <div key={id}>{blocks[id]}</div>
+        // A block with nothing to show renders nothing: no empty gap for it.
+        <div key={id} className="empty:hidden">{blocks[id]}</div>
       ))}
     </div>
   );
