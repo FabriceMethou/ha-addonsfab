@@ -5,9 +5,10 @@ the device's). Each person picks the theme in **Settings › Appearance** (saved
 with their account, `users.ui_theme`; `ui_look` is no longer read).
 Approved mockup: https://claude.ai/artifact/4a4WjKgaCohs9ZSjZCWDVQ
 
-The classic dark look was removed in 2.52.0. Its base styles are still the
-foundation: spacing, sizes and the rest come from `src/index.css` and
-`tailwind.config.cjs`, and the new look redraws only the colours on top.
+The classic dark look was removed in 2.52.0, and its Tailwind config was
+merged into the new look's in 2.62.0: one `tailwind.config.cjs`, one
+`src/index.css` (Tailwind's layers and the focus ring), then
+`src/styles/new-look.css` for the themes.
 
 ## How the new look is built
 
@@ -16,12 +17,10 @@ foundation: spacing, sizes and the rest come from `src/index.css` and
   the first paint from the last choice on this browser.
 - `src/styles/new-look.css` holds the two themes as `--n-…` variables
   ("R G B" triplets, plus `-a` alphas for see-through surfaces), the glass,
-  and corrections. Its colour utilities come from `tailwind.new.cjs`: every
-  named colour (`bg-card`, `text-foreground-muted`, `text-emerald-500`…) is
-  regenerated from the variables under `html[data-look="new"]`, so a page
-  written with the shared colour names follows the new look with no change.
-- Merging the two Tailwind configs (and dropping the `html[data-look="new"]`
-  prefix) is planned as its own release.
+  and corrections. `tailwind.config.cjs` turns every named colour
+  (`bg-card`, `text-foreground-muted`, `text-emerald-500`…) into those
+  variables, so a page written with the shared colour names follows the
+  theme with no change.
 
 ## Rules for new work
 

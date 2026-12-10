@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.62.0
+
+**Behind the scenes**
+- The styles of the app are now kept in one place instead of two, and styles left over from the old look are gone. Nothing changes on screen
+
 ## 2.61.0
 
 **Behind the scenes**

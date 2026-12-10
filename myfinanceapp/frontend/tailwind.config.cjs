@@ -1,82 +1,60 @@
-/** @type {import('tailwindcss').Config} */
+/**
+ * The app's colours come from CSS variables (`--n-…`, holding "R G B"), set
+ * for the light and the dark theme in src/styles/new-look.css. A class such as
+ * bg-card or text-foreground-muted therefore follows the theme by itself.
+ *
+ * The palette shades the pages use directly (emerald-500, rose-400…) are
+ * mapped onto the same soft colours; other shades and colours keep Tailwind's
+ * defaults (extend merges shade by shade).
+ *
+ * @type {import('tailwindcss').Config}
+ */
+
+/** A colour from a `--n-…` variable. */
+const v = (name) => `rgb(var(--n-${name}) / <alpha-value>)`;
+/** A colour that is see-through on its own (surfaces, borders): its own
+ *  alpha in `--n-…-a`, times any /50 opacity modifier. */
+const va = (name, alpha = name) =>
+  `rgb(var(--n-${name}) / calc(var(--n-${alpha}-a) * <alpha-value>))`;
+/** The palette shades the pages use directly, mapped onto the soft colours. */
+const shade = (name) => ({ 400: v(name), 500: v(name), 600: v(name) });
+
 module.exports = {
-  darkMode: 'class',
-  content: [
-    './index.html',
-    './src/**/*.{js,ts,jsx,tsx}',
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
-        // Primary colors
         primary: {
-          DEFAULT: '#3b82f6',
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
+          DEFAULT: v('primary'), 50: v('primary'), 100: v('primary'), 200: v('primary'),
+          300: v('primary'), 400: v('primary'), 500: v('primary'), 600: v('primary-solid'),
+          700: v('primary-solid'), 800: v('primary-solid'), 900: v('primary-solid'),
         },
-        // Success colors
-        success: {
-          DEFAULT: '#10b981',
-          light: 'rgba(16, 185, 129, 0.2)',
-          dark: '#047857',
-        },
-        // Error colors
-        error: {
-          DEFAULT: '#ef4444',
-          light: 'rgba(239, 68, 68, 0.2)',
-          dark: '#b91c1c',
-        },
-        // Warning colors
-        warning: {
-          DEFAULT: '#f59e0b',
-          light: 'rgba(245, 158, 11, 0.2)',
-          dark: '#b45309',
-        },
-        // Info colors
-        info: {
-          DEFAULT: '#06b6d4',
-          light: 'rgba(6, 182, 212, 0.2)',
-          dark: '#0891b2',
-        },
-        // Background colors (matching existing glass theme)
-        background: {
-          DEFAULT: '#040617',
-          paper: '#071022',
-          elevated: '#0f172a',
-        },
-        // Surface colors for cards
-        surface: {
-          DEFAULT: 'rgba(255, 255, 255, 0.04)',
-          hover: 'rgba(255, 255, 255, 0.08)',
-          border: 'rgba(255, 255, 255, 0.06)',
-        },
-        // Card colors (for component library compatibility)
-        card: {
-          DEFAULT: 'rgba(255, 255, 255, 0.04)',
-          hover: 'rgba(255, 255, 255, 0.08)',
-        },
-        // Text colors
-        foreground: {
-          DEFAULT: '#e6eef8',
-          muted: '#9fb0c8',
-          subtle: '#64748b',
-        },
-        // Border colors
-        border: {
-          DEFAULT: 'rgba(255, 255, 255, 0.06)',
-          strong: 'rgba(255, 255, 255, 0.12)',
-        },
-        // Input colors
-        input: 'rgba(255, 255, 255, 0.1)',
-        ring: '#3b82f6',
+        success: { DEFAULT: v('good'), light: va('good', 'tint'), dark: v('good-solid') },
+        error: { DEFAULT: v('bad'), light: va('bad', 'tint'), dark: v('bad-solid') },
+        warning: { DEFAULT: v('warn'), light: va('warn', 'tint'), dark: v('warn-solid') },
+        info: { DEFAULT: v('info'), light: va('info', 'tint'), dark: v('info') },
+        destructive: v('bad'),
+        background: { DEFAULT: v('bg'), paper: v('paper'), elevated: v('elevated') },
+        surface: { DEFAULT: va('surface'), hover: va('hover'), border: va('line') },
+        card: { DEFAULT: va('card'), hover: va('card', 'card-hover') },
+        foreground: { DEFAULT: v('fg'), muted: v('muted'), subtle: v('subtle') },
+        border: { DEFAULT: va('line'), strong: va('line', 'line-strong') },
+        input: va('field'),
+        ring: v('primary'),
+        emerald: shade('good'),
+        green: shade('good'),
+        rose: shade('bad'),
+        red: shade('bad'),
+        amber: shade('warn'),
+        orange: shade('warn'),
+        yellow: shade('warn'),
+        blue: shade('primary'),
+        indigo: shade('primary'),
+        sky: shade('info'),
+        cyan: shade('info'),
+        teal: shade('info'),
+        violet: shade('violet'),
+        purple: shade('violet'),
       },
       fontFamily: {
         sans: ['Inter Variable', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
@@ -86,24 +64,7 @@ module.exports = {
         md: '0.375rem',
         sm: '0.25rem',
       },
-      boxShadow: {
-        'glass': '0 8px 30px rgba(2, 6, 23, 0.6)',
-        'glass-sm': '0 4px 15px rgba(2, 6, 23, 0.4)',
-        'glow-primary': '0 0 20px rgba(59, 130, 246, 0.3)',
-        'glow-success': '0 0 20px rgba(16, 185, 129, 0.3)',
-        'glow-error': '0 0 20px rgba(239, 68, 68, 0.3)',
-      },
-      animation: {
-        'fade-in-up': 'fadeInUp 380ms ease both',
-        'spin-slow': 'spin 2s linear infinite',
-      },
-      keyframes: {
-        fadeInUp: {
-          from: { opacity: '0', transform: 'translateY(6px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-      },
     },
   },
   plugins: [],
-}
+};

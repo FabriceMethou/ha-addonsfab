@@ -425,8 +425,9 @@ are enforced (`PRAGMA foreign_keys=ON`).
 - **One look** (new look 2.32.0; classic removed in 2.52.0), light or dark
   per person in Settings › Appearance. Read `../DESIGN.md` before any visual
   change: colours by name only (a hex breaks the light theme).
-  `AppearanceContext` (`resolvedTheme`), `styles/new-look.css` +
-  `tailwind.new.cjs` over the base `index.css` + `tailwind.config.cjs`.
+  `AppearanceContext` (`resolvedTheme`); the theme variables are in
+  `styles/new-look.css`, the colour names that read them in the one
+  `tailwind.config.cjs` (merged in 2.62.0).
 - `src/components/TransactionDialog.tsx` — **the one** transaction window
   (create, edit, transfer, refund, loan payment, investment trade), opened
   through `TransactionDialogProvider` in `Layout.tsx`; it invalidates every

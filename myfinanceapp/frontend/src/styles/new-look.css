@@ -1,17 +1,14 @@
 /*
- * The new look (2.32.0). Applies only under <html data-look="new">, set by
- * AppearanceContext for someone who chose it in Settings › Appearance; the
- * classic look (index.css, tailwind.config.cjs) is never changed by it.
+ * The look (2.32.0; the only one since 2.52.0). <html data-look="new"> is
+ * fixed in index.html, and data-theme="light|dark" set by AppearanceContext.
  *
- * - The colour utilities below come from tailwind.new.cjs: every named colour
- *   is redrawn from the --n-… variables, light or dark.
- * - Then the glass, the background and a few corrections the utilities
+ * - The --n-… variables below are the colours, light and dark: every colour
+ *   class (bg-card, text-foreground-muted…) reads them, see tailwind.config.cjs.
+ * - Then the glass, the background and a few corrections the colour classes
  *   cannot make (solid buttons, no glows, chart colours, type weight).
  *
  * Values: the approved mockup (calm glass, "medium"), see COMPARISON.md.
  */
-@config "../../tailwind.new.cjs";
-@tailwind utilities;
 
 /* ── The two themes ───────────────────────────────────────────────────────── */
 
@@ -97,17 +94,11 @@ html[data-look="new"] .blur-3xl.rounded-full,
 html[data-look="new"] .blur-2xl.rounded-full {
   display: none;
 }
-html[data-look="new"] [class*="shadow-glow"] {
-  box-shadow: none;
-}
 
 /* Calmer type: semi-bold at most. */
 html[data-look="new"] .font-bold,
 html[data-look="new"] .font-extrabold {
   font-weight: 600;
-}
-html[data-look="new"] .muted {
-  color: rgb(var(--n-muted));
 }
 
 /* Solid buttons keep white text readable in both themes. */
@@ -125,9 +116,6 @@ html[data-look="new"] .hover\:bg-error-dark:hover {
 }
 html[data-look="new"] .bg-warning {
   background-color: rgb(var(--n-warn-solid));
-}
-html[data-look="new"] :focus-visible {
-  outline-color: rgb(var(--n-primary));
 }
 
 /* ── Charts (Recharts): grid, axes and tooltips follow the theme ──────────── */
