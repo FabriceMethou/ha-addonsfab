@@ -69,6 +69,7 @@ RUN apk add --no-cache --virtual .build-deps \
 COPY app/backend /app/backend
 COPY app/scripts /app/scripts
 COPY app/*.py /app/
+COPY app/finance_db /app/finance_db
 COPY uvicorn_log.json /app/uvicorn_log.json
 RUN mkdir -p /app/data
 
