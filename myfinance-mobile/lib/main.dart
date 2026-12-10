@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -8,6 +10,10 @@ import 'bridge/payment_capture.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The bundled Nunito ships with its licence (SIL OFL), as that licence asks.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Nunito'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
 
   // Wired up before the first frame so a launch from the widget's ↻ button is
   // handled rather than dropped. Both calls are cheap and idempotent.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/format/money.dart';
 import '../../domain/models/account.dart';
@@ -8,6 +9,7 @@ import '../../ui/theme.dart';
 import '../../ui/views.dart';
 import '../accounts/accounts_screen.dart';
 import 'transactions_controller.dart';
+import '../settings/settings_screen.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
@@ -49,7 +51,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Transactions'),
+        title: const Text('Activity'),
         actions: [
           IconButton(
             icon: Badge(
@@ -61,6 +63,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             onPressed: () => _openFilters(context),
           ),
           const OpenOnWebsiteButton(path: '/transactions'),
+          const SettingsButton(),
         ],
       ),
       body: RefreshIndicator(
@@ -110,7 +113,6 @@ class _TransactionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
 
     // Rows arrive newest first, so a date header appears whenever the day
     // changes rather than needing the list grouped up front.
@@ -142,21 +144,42 @@ class _TransactionList extends StatelessWidget {
           children: [
             if (newDay)
               Padding(
-                padding: EdgeInsets.fromLTRB(16, i == 0 ? 8 : 18, 16, 4),
-                child: Text(
-                  row.date == null
-                      ? row.transactionDate
-                      : formatDate(row.date!),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                padding: EdgeInsets.fromLTRB(20, i == 0 ? 8 : 22, 20, 4),
+                child: _DayHeading(row: row),
               ),
             _TransactionRow(transaction: row),
           ],
         );
       },
+    );
+  }
+}
+
+/// "Today", "Yesterday", the weekday within the week, then the date beside it.
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.row});
+  final Transaction row;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final d = row.date;
+    if (d == null) return Text(row.transactionDate, style: theme.textTheme.titleMedium);
+    final now = DateTime.now();
+    final ago = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+    final name = switch (ago) {
+      0 => 'Today',
+      1 => 'Yesterday',
+      > 1 && < 7 => DateFormat.EEEE().format(d),
+      _ => null,
+    };
+    final date = d.year == now.year ? DateFormat.MMMEd().format(d) : DateFormat.yMMMEd().format(d);
+    return Text.rich(
+      TextSpan(children: [
+        TextSpan(text: name ?? date, style: theme.textTheme.titleLarge),
+        if (name != null)
+          TextSpan(text: '  $date', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+      ]),
     );
   }
 }
@@ -212,15 +235,16 @@ class _TransactionRow extends StatelessWidget {
         ? theme.colorScheme.onSurface
         : colorForTone(tone, theme.brightness);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: theme.dividerTheme.color!))),
       child: Row(
         children: [
-          if (t.icon.isNotEmpty)
-            Text(t.icon, style: const TextStyle(fontSize: 17))
-          else
-            Icon(Icons.circle, size: 8, color: theme.colorScheme.outline),
-          const SizedBox(width: 12),
+          if (t.icon.isNotEmpty) ...[
+            Text(t.icon, style: const TextStyle(fontSize: 17)),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +254,7 @@ class _TransactionRow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         t.destinataire.isEmpty ? t.typeName : t.destinataire,
-                        style: theme.textTheme.bodyLarge,
+                        style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -268,8 +292,10 @@ class _TransactionRow extends StatelessWidget {
             // inferring direction from the category is how an expense ends up
             // displayed as income.
             formatSignedMoney(t.amount, t.accountCurrency),
-            style: theme.textTheme.bodyLarge
-                ?.copyWith(fontWeight: FontWeight.w600, color: amountColor),
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontWeight: tone == null ? FontWeight.w500 : FontWeight.w700,
+              color: amountColor,
+            ),
           ),
         ],
       ),
@@ -400,12 +426,8 @@ class _Label extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          letterSpacing: 1.1,
-          fontWeight: FontWeight.w600,
-        ),
+        text,
+        style: theme.textTheme.titleSmall,
       ),
     );
   }

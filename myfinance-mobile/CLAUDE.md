@@ -92,40 +92,48 @@ figures as current — on a finance app that is the one unforgivable bug. A
 failure with nothing cached throws, because an error page is honest where an
 empty state would read as "you have no data".
 
-**The new look (1.3.0).** Same palette as the website's new look
-(`ui/theme.dart`, `AppColors`): soft green/amber/red for the ≥80 % and ≥100 %
-meanings, accent `#3F68CF`, light and dark. Glass only on the tab bar
-(`HomeShell`, `extendBody` + blur), opaque cards under every figure; lists
-add `MediaQuery.paddingOf(context).bottom` so their end clears the bar. The
-theme follows the one chosen on the website (Settings › Appearance, new look:
-`/api/auth/appearance`, cached), else the phone's setting. **Home is the first
-tab** (`features/home/`): left in this month's budgets (`BudgetOverview`),
-budgets nearly used, bills coming up (`/api/reports/upcoming-bills`, server
-2.34+), this month, net worth with "growing x% a year"
+**The phone's own look (2.0.0)**, chosen on mockups by the user (style B
+"purse and paper" with glass). All colours in `ui/theme.dart` (`AppColors`):
+paper and ink by day, cream on dark walnut by night, ink as the one accent;
+leaf green = going well, amber = worth a look, red = over, each with a fill
+shade for bars and a darker text shade (`fillForTone`, `colorForTone`).
+Spending, money out and debts are plain ink, never red. Nunito is bundled
+(`assets/fonts`, OFL registered in `main.dart`), weights 400–700.
+Pages are see-through: `CounterBackdrop` (`ui/surfaces.dart`: a banknote, a
+bank card and coins on a warm counter) is painted once under every route
+in `MaterialApp.builder`, inside one `BackdropGroup`; `SoftCard` is frosted
+paper (`BackdropFilter.grouped`), the tab bar is blurred too. Figures and text
+are never see-through. Sheets and dialogs are opaque paper.
+The theme follows the one chosen on the website (`/api/auth/appearance`,
+cached), else the phone's setting.
+
+**Budget bars (2.0.0)**: `BudgetStrip` (`ui/pace_widgets.dart`, `stripParts`
+pinned by `test/ui/budget_strip_test.dart`): green up to today's even pace,
+amber for what was spent beyond it, all red once over, a notch under the bar
+for today (none on a past month). Pace is said in money
+(`BudgetOverview.aheadOfPace`: "€248 ahead of an even pace"), never in
+percentage points, in the app and on the widget.
+
+**Home** (`features/home/`): the big answer (left to spend this month and
+about how much a day, today included), the month bar with a day ruler,
+"Going well", "Needs a look", next bills (`/api/reports/upcoming-bills`,
+server 2.34+), this month, net worth with "growing x% a year"
 (`/api/reports/investments/yearly-return`, 2.35+). Reads a server may not have
 yet go through `_optional` in `finance_api.dart`: a 404 hides the card.
 
-**Settings is a tab (1.6.0)**, the last of the bottom bar,
-`features/settings/settings_screen.dart`, and it scrolls (1.5.1 opened it from
-a gear on Home and Budgets; the user wanted it standalone). Being a tab, it
-must never `Navigator.pop()` (Sign out used to). It used to be a
-bottom sheet that grew taller than the screen, hiding "Check for updates";
+**Five tabs (2.0.0)**: Home, Activity, Budgets, Reports, Accounts. Settings
+(`features/settings/settings_screen.dart`) opens from `SettingsButton`, the
+round button at the top right of every tab, as a pushed page; it scrolls, and
 `test/features/settings_screen_test.dart` keeps every row reachable on a
 360 × 640 phone. Add new settings as rows there, never a sheet.
 
-**Bars, ring and charts (1.5.0).** One style, as on the website: `GradientBar`
-and `SoftCard` in `ui/surfaces.dart` (soft track, pale-to-full gradient,
-rounded), `PacedBar` with a slim faint pace marker, `BudgetRing` slim with a
-gradient arc and the pace as a dot, charts without grid, curved, fading fill,
-labels kept inside (`SideTitleFitInsideData`). Sections sit in cards.
-
-**The widget's two looks (1.4.0).** Liquid glass by default, Solid as an
-option in the app's Settings (`lib/bridge/widget_style.dart`, key
-`widget_style` next to the payload, not inside it: no payload version bump).
-Glass is `res/drawable(-night)/widget_glass.xml` (layered translucent
-gradients, rim, sheen): a widget cannot blur, so it is see-through, not
-frosted. On glass the text is white and the severity shades lighter
-(`WidgetColors` in `BudgetWidget.kt`); meanings never change.
+**The widget's two looks (1.4.0)**: Frosted by default, Plain as an option in
+the app's Settings (`lib/bridge/widget_style.dart`, key `widget_style` next to
+the payload, stored values still `glass` / `solid`). Frosted is
+`res/drawable(-night)/widget_glass.xml`: a widget cannot blur, so it is
+see-through. Plain uses the app's paper, walnut, ink and leaf green
+(`WidgetColors` in `BudgetWidget.kt`). The widget keeps its ring, with its
+tick for today; meanings never change.
 
 **Stay consistent with the website.** Colour thresholds (≥100 % over, ≥80 %
 close), category colours from the API, `display_currency` from

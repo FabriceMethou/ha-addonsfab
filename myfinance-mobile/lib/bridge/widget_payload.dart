@@ -193,7 +193,7 @@ class WidgetPayload {
           ? '${formatMoney(overview.remaining, currency, locale: locale)} left'
           : '${formatMoney(overview.remaining.abs(), currency, locale: locale)} over',
       verdict: overview.verdict.name,
-      verdictLabel: _verdictLabel(overview),
+      verdictLabel: _verdictLabel(overview, currency, locale),
       categories: [
         for (final c in data.critical(take: take))
           WidgetCategory(
@@ -250,12 +250,13 @@ class WidgetPayload {
         month: month,
       );
 
-  static String _verdictLabel(BudgetOverview o) {
-    final points = o.deltaPoints.abs().round();
+  /// Money, not percentage points (2.0.0), worded as in the app.
+  static String _verdictLabel(BudgetOverview o, String currency, String? locale) {
+    final amount = formatWholeMoney(o.aheadOfPace.abs(), currency, locale: locale);
     return switch (o.verdict) {
-      PaceVerdict.ahead => '$points points ahead of pace',
-      PaceVerdict.behind => '$points points under pace',
-      PaceVerdict.onPace => 'On pace',
+      PaceVerdict.ahead => '$amount ahead of an even pace',
+      PaceVerdict.behind => '$amount under an even pace',
+      PaceVerdict.onPace => 'Right on an even pace',
     };
   }
 }

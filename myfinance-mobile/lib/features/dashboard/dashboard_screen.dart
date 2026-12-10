@@ -7,6 +7,7 @@ import '../../core/net/api_exception.dart';
 import '../../core/providers.dart';
 import '../../domain/models/account.dart';
 import '../../domain/models/reports.dart';
+import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
 
@@ -68,9 +69,7 @@ class DashboardScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Overview'),
-        actions: [
-          OpenOnWebsiteButton(path: '/'),
-        ],
+        actions: [OpenOnWebsiteButton(path: '/')],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(dashboardProvider.future),
@@ -109,8 +108,12 @@ class _Dashboard extends StatelessWidget {
     final month = data.month;
 
     return ListView(
-      // Room for the see-through tab bar the list scrolls under.
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 32 + MediaQuery.paddingOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (cached.isStale)
           StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),
@@ -131,7 +134,8 @@ class _Dashboard extends StatelessWidget {
               child: _Figure(
                 label: 'Assets',
                 value: formatMoney(worth.totalAssets, worth.currency),
-                caption: '${worth.accountCount} '
+                caption:
+                    '${worth.accountCount} '
                     '${worth.accountCount == 1 ? 'account' : 'accounts'}',
                 tone: SemanticTone.positive,
               ),
@@ -143,9 +147,10 @@ class _Dashboard extends StatelessWidget {
                 value: formatMoney(worth.totalDebts, worth.currency),
                 caption: worth.hasDebts
                     ? '${worth.debtCount} '
-                        '${worth.debtCount == 1 ? 'debt' : 'debts'}'
+                          '${worth.debtCount == 1 ? 'debt' : 'debts'}'
                     : 'none',
-                tone: worth.hasDebts ? SemanticTone.negative : null,
+                // What is owed, not bad news by itself: plain ink.
+                tone: null,
               ),
             ),
           ],
@@ -168,7 +173,7 @@ class _Dashboard extends StatelessWidget {
               child: _Figure(
                 label: 'Out',
                 value: formatMoney(month.expenses, month.currency),
-                tone: SemanticTone.negative,
+                tone: null,
               ),
             ),
           ],
@@ -177,9 +182,12 @@ class _Dashboard extends StatelessWidget {
         _Figure(
           label: month.isPositive ? 'Put aside' : 'Overspent by',
           value: formatMoney(month.net.abs(), month.currency),
-          caption: '${month.transactionCount} '
+          caption:
+              '${month.transactionCount} '
               '${month.transactionCount == 1 ? 'transaction' : 'transactions'}',
-          tone: month.isPositive ? SemanticTone.positive : SemanticTone.negative,
+          tone: month.isPositive
+              ? SemanticTone.positive
+              : SemanticTone.negative,
           wide: true,
         ),
 
@@ -191,8 +199,9 @@ class _Dashboard extends StatelessWidget {
         if (data.balances.owners.isEmpty)
           Text(
             'No accounts yet.',
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
       ],
     );
@@ -208,14 +217,7 @@ class _SectionLabel extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          letterSpacing: 1.1,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      child: Text(text, style: theme.textTheme.titleSmall),
     );
   }
 }
@@ -240,36 +242,38 @@ class _Figure extends StatelessWidget {
     final theme = Theme.of(context);
     final color = tone == null ? null : colorForTone(tone!, theme.brightness);
 
-    return Container(
+    return SizedBox(
       width: wide ? double.infinity : null,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: theme.textTheme.labelMedium
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: theme.textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w600, color: color),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (caption != null)
+      child: SoftCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              caption!,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (caption != null)
+              Text(
+                caption!,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -295,16 +299,18 @@ class _OwnerRow extends StatelessWidget {
                 Text(
                   '${owner.accountCount} '
                   '${owner.accountCount == 1 ? 'account' : 'accounts'}',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
           Text(
             formatMoney(owner.totalBalance, currency),
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),

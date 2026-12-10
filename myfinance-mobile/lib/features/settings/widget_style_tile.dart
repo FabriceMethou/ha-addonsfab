@@ -53,8 +53,8 @@ class _WidgetStyleTileState extends State<WidgetStyleTile> {
           if (style != null)
             SegmentedButton<WidgetStyle>(
               segments: const [
-                ButtonSegment(value: WidgetStyle.glass, label: Text('Liquid glass')),
-                ButtonSegment(value: WidgetStyle.solid, label: Text('Solid')),
+                ButtonSegment(value: WidgetStyle.glass, label: Text('Frosted')),
+                ButtonSegment(value: WidgetStyle.solid, label: Text('Plain')),
               ],
               selected: {style},
               onSelectionChanged: (picked) => _pick(picked.first),
@@ -63,8 +63,8 @@ class _WidgetStyleTileState extends State<WidgetStyleTile> {
           const SizedBox(height: 6),
           Text(
             style == WidgetStyle.solid
-                ? 'A solid card: readable on any wallpaper.'
-                : 'See-through, with a bright edge. On a very light wallpaper, Solid is easier to read.',
+                ? 'A plain paper card: easy to read on any wallpaper.'
+                : 'See-through, with a bright edge. On a very light wallpaper, Plain is easier to read.',
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ],

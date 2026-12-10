@@ -14,9 +14,9 @@ import 'widget_style_tile.dart';
 /// which owns the data. This holds only what is a property of *this device*,
 /// including whether it sends its payment notifications.
 ///
-/// The last tab of the bottom bar since 1.6.0 (a page behind a gear on Home
-/// and Budgets in 1.5.1, a bottom sheet before). It scrolls: as a sheet it
-/// grew taller than the screen and "Check for updates" could not be reached.
+/// Opened from the round button at the top right of every tab (2.0.0; a tab
+/// of its own in 1.6.0, a bottom sheet before). It scrolls: as a sheet it grew
+/// taller than the screen and "Check for updates" could not be reached.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -111,6 +111,31 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => ref.read(sessionProvider.notifier).signOut(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The round button at the top right of every tab that opens Settings.
+class SettingsButton extends StatelessWidget {
+  const SettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 12, left: 4),
+      child: IconButton.outlined(
+        tooltip: 'Settings',
+        style: IconButton.styleFrom(
+          backgroundColor: theme.cardTheme.color,
+          side: BorderSide(color: theme.colorScheme.outlineVariant),
+          foregroundColor: theme.colorScheme.onSurfaceVariant,
+        ),
+        icon: const Icon(Icons.person_outline),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+        ),
       ),
     );
   }

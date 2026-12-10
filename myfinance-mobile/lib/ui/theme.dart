@@ -2,40 +2,46 @@ import 'package:flutter/material.dart';
 
 import '../domain/budget_pace.dart';
 
-/// Colours taken from the website, so a category that reads as trouble in the
-/// browser reads the same on the phone.
-///
-/// The website is dark-only, so its exact values work there but not on a light
-/// background. The light variants below are darkened until they carry enough
-/// contrast against white while staying recognisably the same hue.
+/// The phone's own look (2.0.0): paper and ink on a warm counter by day, cream
+/// on dark walnut by night, frosted cards, the rounded Nunito typeface.
+/// Colour only where it means something: leaf green going well, amber worth a
+/// look, red over.
 abstract final class AppColors {
-  /// The new look's accent (website `styles/new-look.css`, 1.3.0). A solid
-  /// button keeps white text readable on it in both themes.
-  static const primary = Color(0xFF3F68CF);
+  /// The counter the cards lie on, top to bottom (see CounterBackdrop).
+  static const lightCounter = [Color(0xFFF8F4EC), Color(0xFFEFE6D7)];
+  static const darkCounter = [Color(0xFF1D1915), Color(0xFF12100D)];
 
-  /// Under budget, money in, a good change.
-  static const healthy = Color(0xFF7ACFA4);
-  static const healthyOnLight = Color(0xFF2A7D5D);
+  /// Opaque page colour, for sheets and dialogs that cover the counter.
+  static const lightPage = Color(0xFFF6F2EA);
+  static const darkPage = Color(0xFF171411);
 
-  /// Approaching the limit (from 80 %).
-  static const close = Color(0xFFE7C16E);
-  static const closeOnLight = Color(0xFF8E5B12);
+  /// Ink: text and the one accent. Soft, never pure black or white.
+  static const lightInk = Color(0xFF2B2723);
+  static const lightMuted = Color(0xFF6A645A);
+  static const darkInk = Color(0xFFF1EBE2);
+  static const darkMuted = Color(0xFFABA296);
 
-  /// At or past the limit (from 100 %).
-  static const over = Color(0xFFEE9A92);
-  static const overOnLight = Color(0xFFB5473C);
+  /// Frosted paper: a card's fill and its light edge.
+  static const lightGlass = Color(0x80FFFDF8);
+  static const lightGlassEdge = Color(0xBFFFFFFF);
+  static const darkGlass = Color(0x8C2C261F);
+  static const darkGlassEdge = Color(0x1AFFF0DC);
 
-  /// Page and card backgrounds of the new look.
-  static const lightBackground = Color(0xFFEEF1F6);
-  static const lightCard = Color(0xFFFFFFFF);
-  static const darkBackground = Color(0xFF0B0F17);
-  static const darkSurface = Color(0xFF171C25);
+  /// Leaf green: a bar's fill, and the darker shade for text.
+  static const goodFill = Color(0xFF4DB37E);
+  static const goodText = Color(0xFF22774A);
+  static const goodFillNight = Color(0xFF5CC48E);
+  static const goodTextNight = Color(0xFF7AD3A3);
 
-  /// Text, softer than black and white.
-  static const lightText = Color(0xFF273142);
-  static const lightMuted = Color(0xFF566173);
-  static const darkText = Color(0xFFDDE2EA);
-  static const darkMuted = Color(0xFFA3ACBA);
+  /// Amber: worth a look.
+  static const watchFill = Color(0xFFC98A1E);
+  static const watchText = Color(0xFF8A5A10);
+  static const watchFillNight = Color(0xFFD49A34);
+  static const watchTextNight = Color(0xFFE6B65E);
+
+  /// Red: over.
+  static const over = Color(0xFFB4483C);
+  static const overNight = Color(0xFFEF8F84);
 }
 
 /// Whether a figure is good news, worth watching, or bad news.
@@ -46,126 +52,166 @@ abstract final class AppColors {
 /// where there is none.
 enum SemanticTone { positive, caution, negative }
 
-/// The colour for a tone, picked for the current brightness.
+/// The text colour for a tone, picked for the current brightness.
 Color colorForTone(SemanticTone tone, Brightness brightness) {
-  final light = brightness == Brightness.light;
+  final day = brightness == Brightness.light;
   return switch (tone) {
-    SemanticTone.positive =>
-      light ? AppColors.healthyOnLight : AppColors.healthy,
-    SemanticTone.caution => light ? AppColors.closeOnLight : AppColors.close,
-    SemanticTone.negative => light ? AppColors.overOnLight : AppColors.over,
+    SemanticTone.positive => day ? AppColors.goodText : AppColors.goodTextNight,
+    SemanticTone.caution => day ? AppColors.watchText : AppColors.watchTextNight,
+    SemanticTone.negative => day ? AppColors.over : AppColors.overNight,
   };
 }
 
-/// The colour for a budget severity.
+/// The fill colour for a tone: lighter than the text shade, for bars.
+Color fillForTone(SemanticTone tone, Brightness brightness) {
+  final day = brightness == Brightness.light;
+  return switch (tone) {
+    SemanticTone.positive => day ? AppColors.goodFill : AppColors.goodFillNight,
+    SemanticTone.caution => day ? AppColors.watchFill : AppColors.watchFillNight,
+    SemanticTone.negative => day ? AppColors.over : AppColors.overNight,
+  };
+}
+
+SemanticTone toneOf(BudgetLevel level) => switch (level) {
+      BudgetLevel.healthy => SemanticTone.positive,
+      BudgetLevel.close => SemanticTone.caution,
+      BudgetLevel.over => SemanticTone.negative,
+    };
+
+/// The text colour for a budget severity.
 Color colorForLevel(BudgetLevel level, Brightness brightness) =>
-    colorForTone(
-      switch (level) {
-        BudgetLevel.healthy => SemanticTone.positive,
-        BudgetLevel.close => SemanticTone.caution,
-        BudgetLevel.over => SemanticTone.negative,
-      },
-      brightness,
-    );
-
-ThemeData buildLightTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
-    brightness: Brightness.light,
-  ).copyWith(
-    primary: AppColors.primary,
-    surface: AppColors.lightBackground,
-    surfaceContainerLow: AppColors.lightCard,
-    surfaceContainer: AppColors.lightCard,
-    onSurface: AppColors.lightText,
-    onSurfaceVariant: AppColors.lightMuted,
-    error: AppColors.overOnLight,
-  );
-  return _base(scheme);
-}
-
-ThemeData buildDarkTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
-    brightness: Brightness.dark,
-  ).copyWith(
-    // A softer blue for text and icons on the dark background; solid buttons
-    // keep the darker one (see _base) so white text stays readable.
-    primary: const Color(0xFF9BBCF3),
-    onPrimary: const Color(0xFF0B1220),
-    surface: AppColors.darkBackground,
-    surfaceContainerLow: AppColors.darkSurface,
-    surfaceContainer: AppColors.darkSurface,
-    onSurface: AppColors.darkText,
-    onSurfaceVariant: AppColors.darkMuted,
-    error: AppColors.over,
-  );
-  return _base(scheme);
-}
+    colorForTone(toneOf(level), brightness);
 
 /// Equal-width digits: amounts in a list line up, so the eye can compare them.
 const tabularFigures = [FontFeature.tabularFigures()];
 
-ThemeData _base(ColorScheme scheme) {
-  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
-  // Semi-bold at most, as on the website's new look.
-  final text = base.textTheme.apply(
-    bodyColor: scheme.onSurface,
-    displayColor: scheme.onSurface,
-  ).copyWith(
-    displaySmall: base.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
-    headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
-    headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
-    titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
-    titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
-    bodyLarge: base.textTheme.bodyLarge?.copyWith(fontFeatures: tabularFigures),
-    bodyMedium: base.textTheme.bodyMedium?.copyWith(fontFeatures: tabularFigures),
+ThemeData buildLightTheme() => _build(Brightness.light);
+
+ThemeData buildDarkTheme() => _build(Brightness.dark);
+
+ThemeData _build(Brightness brightness) {
+  final day = brightness == Brightness.light;
+  final ink = day ? AppColors.lightInk : AppColors.darkInk;
+  final muted = day ? AppColors.lightMuted : AppColors.darkMuted;
+  final page = day ? AppColors.lightPage : AppColors.darkPage;
+  final scheme = ColorScheme.fromSeed(seedColor: ink, brightness: brightness).copyWith(
+    primary: ink,
+    onPrimary: page,
+    secondary: ink,
+    onSecondary: page,
+    secondaryContainer: ink.withValues(alpha: 0.10),
+    onSecondaryContainer: ink,
+    surface: page,
+    surfaceContainerLowest: page,
+    surfaceContainerLow: page,
+    surfaceContainer: page,
+    surfaceContainerHigh: page,
+    surfaceContainerHighest: ink.withValues(alpha: 0.06),
+    onSurface: ink,
+    onSurfaceVariant: muted,
+    outline: muted,
+    outlineVariant: ink.withValues(alpha: 0.12),
+    error: day ? AppColors.over : AppColors.overNight,
+    surfaceTint: Colors.transparent,
   );
-  final dark = scheme.brightness == Brightness.dark;
+
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Nunito');
+  TextStyle? figures(TextStyle? s, [FontWeight weight = FontWeight.w600]) =>
+      s?.copyWith(fontWeight: weight, fontFeatures: tabularFigures);
+  // Semi-bold at most; size and colour carry the hierarchy.
+  final text = base.textTheme
+      .apply(bodyColor: ink, displayColor: ink)
+      .copyWith(
+        displayMedium: figures(base.textTheme.displayMedium),
+        displaySmall: figures(base.textTheme.displaySmall),
+        headlineMedium: figures(base.textTheme.headlineMedium),
+        headlineSmall: figures(base.textTheme.headlineSmall),
+        titleLarge: figures(base.textTheme.titleLarge),
+        titleMedium: figures(base.textTheme.titleMedium),
+        titleSmall: figures(base.textTheme.titleSmall),
+        bodyLarge: figures(base.textTheme.bodyLarge, FontWeight.w500),
+        bodyMedium: figures(base.textTheme.bodyMedium, FontWeight.w500),
+        bodySmall: figures(base.textTheme.bodySmall, FontWeight.w500),
+      );
+
   return base.copyWith(
-    scaffoldBackgroundColor: scheme.surface,
+    // The counter (CounterBackdrop, under every page) shows through.
+    scaffoldBackgroundColor: Colors.transparent,
     textTheme: text,
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: text.titleLarge,
+      foregroundColor: ink,
+      // Sized here: the text theme only gets its sizes later, in Theme.of.
+      titleTextStyle: TextStyle(fontFamily: 'Nunito', fontSize: 28, fontWeight: FontWeight.w600, color: ink),
     ),
-    // The tab bar is drawn see-through over a blur (HomeShell).
+    // The tab bar is frosted over a blur (HomeShell). The chosen tab is ink
+    // and semi-bold, the others muted: no coloured pill.
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: (dark ? const Color(0xFF10141C) : Colors.white).withValues(alpha: 0.72),
+      backgroundColor: day ? const Color(0x8CFAF6EE) : const Color(0x9E181512),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      indicatorColor: AppColors.primary.withValues(alpha: dark ? 0.24 : 0.14),
-      labelTextStyle: WidgetStatePropertyAll(text.labelMedium),
+      indicatorColor: ink.withValues(alpha: 0.08),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? ink : muted),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => text.labelMedium?.copyWith(
+          color: s.contains(WidgetState.selected) ? ink : muted,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       filled: true,
+      fillColor: day ? AppColors.lightGlass : AppColors.darkGlass,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: ink,
+        foregroundColor: page,
         minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: 'Nunito', fontSize: 16, fontWeight: FontWeight.w700),
       ),
     ),
-    // Opaque under every figure (PLAN.md): legibility first, and no blur
-    // above a scrolling list.
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: Colors.transparent,
+      selectedColor: ink,
+      checkmarkColor: page,
+      side: BorderSide(color: ink.withValues(alpha: 0.16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      labelStyle: WidgetStateTextStyle.resolveWith(
+        (s) => (text.bodyMedium ?? const TextStyle()).copyWith(color: s.contains(WidgetState.selected) ? page : ink),
+      ),
+    ),
+    // Frosted paper; SoftCard adds the blur behind it.
     cardTheme: CardThemeData(
       elevation: 0,
-      color: scheme.surfaceContainer,
+      color: day ? AppColors.lightGlass : AppColors.darkGlass,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.25 : 0.35)),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: day ? AppColors.lightGlassEdge : AppColors.darkGlassEdge),
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    dividerTheme: DividerThemeData(color: ink.withValues(alpha: 0.08), space: 1),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: ink),
+    // Sheets and dialogs cover the counter, so they are opaque paper.
+    bottomSheetTheme: BottomSheetThemeData(
       showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+      backgroundColor: page,
+      modalBackgroundColor: page,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: page, surfaceTintColor: Colors.transparent),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: ink,
+      contentTextStyle: text.bodyMedium?.copyWith(color: page),
+      behavior: SnackBarBehavior.floating,
     ),
   );
 }

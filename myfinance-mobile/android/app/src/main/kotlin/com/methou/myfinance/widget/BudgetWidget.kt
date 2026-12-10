@@ -48,8 +48,8 @@ import es.antonborri.home_widget.HomeWidgetGlanceStateDefinition
 import es.antonborri.home_widget.actionStartActivity
 
 /**
- * The widget's colours, for its two looks (1.4.0): liquid glass (default) and
- * solid. Severity keeps its meaning in both — green under, amber from 80 %,
+ * The widget's colours, for its two looks (1.4.0): frosted (default) and
+ * plain. Severity keeps its meaning in both — green under, amber from 80 %,
  * red from 100 % — only the shades change so they stay readable.
  *
  * Each is held as a day/night pair rather than only as a [ColorProvider],
@@ -63,21 +63,22 @@ import es.antonborri.home_widget.actionStartActivity
 private object WidgetColors {
     var glass: Boolean = true
 
-    // Solid: the new look's card (website styles/new-look.css).
-    private val backgroundPair = Color(0xFFFFFFFF) to Color(0xFF171C25)
-    private val onBackgroundPair = Color(0xFF273142) to Color(0xFFDDE2EA)
-    private val mutedPair = Color(0xFF566173) to Color(0xFFA3ACBA)
-    private val trackPair = Color(0xFFE3E6EB) to Color(0xFF2A303B)
-    private val healthyPair = Color(0xFF2A7D5D) to Color(0xFF7ACFA4)
-    private val closePair = Color(0xFF8E5B12) to Color(0xFFE7C16E)
-    private val overPair = Color(0xFFB5473C) to Color(0xFFEE9A92)
+    // Plain (2.0.0): the app's paper by day and walnut by night, ink text,
+    // leaf green, amber and red as in the app.
+    private val backgroundPair = Color(0xFFFBF8F2) to Color(0xFF1D1915)
+    private val onBackgroundPair = Color(0xFF2B2723) to Color(0xFFF1EBE2)
+    private val mutedPair = Color(0xFF6A645A) to Color(0xFFABA296)
+    private val trackPair = Color(0xFFE8E2D8) to Color(0xFF2E2924)
+    private val healthyPair = Color(0xFF22774A) to Color(0xFF7AD3A3)
+    private val closePair = Color(0xFF8A5A10) to Color(0xFFE6B65E)
+    private val overPair = Color(0xFFB4483C) to Color(0xFFEF8F84)
 
     // Glass: white text over the wallpaper, day and night alike, and lighter
     // severity shades that read on a see-through card.
     private val glassText = Color(0xFFFFFFFF).let { it to it }
     private val glassMuted = Color(0xD1FFFFFF).let { it to it }
     private val glassTrack = Color(0x38FFFFFF).let { it to it }
-    private val glassHealthy = Color(0xFF9CF0C4).let { it to it }
+    private val glassHealthy = Color(0xFFA6F0C6).let { it to it }
     private val glassClose = Color(0xFFFFD98A).let { it to it }
     private val glassOver = Color(0xFFFFB3AA).let { it to it }
 
@@ -148,7 +149,7 @@ class BudgetWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<HomeWidgetGlanceState>().preferences
             val payload = BudgetPayload.parse(prefs.getString(BudgetPayload.STORAGE_KEY, null))
-            // Liquid glass unless solid was chosen in the app's settings.
+            // Frosted unless Plain was chosen in the app's settings (stored as "solid").
             WidgetColors.glass = prefs.getString(STYLE_KEY, "glass") != "solid"
             WidgetBody(payload)
         }

@@ -185,6 +185,10 @@ class BudgetOverview {
   /// Percentage points by which spending leads the month. Negative when behind.
   double get deltaPoints => (spent - pace) * 100;
 
+  /// Money spent beyond an even pace through the month: positive when ahead,
+  /// negative when under. What the screens say instead of percentage points.
+  double get aheadOfPace => actual - budget * pace;
+
   /// Spending at month end if the current rate holds.
   double? get projection => projectedTotal(actual, pace);
 }

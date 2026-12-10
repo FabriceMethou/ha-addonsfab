@@ -43,7 +43,8 @@ void main() {
 
     test('says how the month is going in words', () {
       expect(payload.verdict, 'behind');
-      expect(payload.verdictLabel, contains('under pace'));
+      // Money, not percentage points (2.0.0).
+      expect(payload.verdictLabel, matches(RegExp(r'^\S*\d[\d,.]*\S* under an even pace$')));
     });
 
     test('counts the days left', () {

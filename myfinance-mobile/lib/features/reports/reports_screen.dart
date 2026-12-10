@@ -10,6 +10,7 @@ import '../../domain/models/reports.dart';
 import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
+import '../settings/settings_screen.dart';
 
 /// How far back the charts look.
 enum ReportRange {
@@ -96,7 +97,7 @@ class ReportsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Reports'),
-        actions: const [OpenOnWebsiteButton(path: '/reports')],
+        actions: const [OpenOnWebsiteButton(path: '/reports'), SettingsButton()],
       ),
       body: Column(
         children: [
@@ -318,11 +319,7 @@ class _NetWorthChart extends StatelessWidget {
                   ),
                   belowBarData: BarAreaData(
                     show: true,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [curveColor.withValues(alpha: 0.22), curveColor.withValues(alpha: 0)],
-                    ),
+                    color: curveColor.withValues(alpha: 0.06),
                   ),
                 ),
               ],
@@ -362,14 +359,15 @@ class _FlowSummary extends StatelessWidget {
         // 1.5.0: two bars against the larger of the two. The single split
         // bar turned all green whenever spending was small and said nothing.
         if (total > 0) ...[
-          GradientBar(
+          FillBar(
             fraction: flow.income / (flow.income > flow.expenses ? flow.income : flow.expenses),
-            color: colorForTone(SemanticTone.positive, theme.brightness),
+            color: fillForTone(SemanticTone.positive, theme.brightness),
           ),
           const SizedBox(height: 8),
-          GradientBar(
+          // Spending is not bad news by itself: plain ink, not red.
+          FillBar(
             fraction: flow.expenses / (flow.income > flow.expenses ? flow.income : flow.expenses),
-            color: colorForTone(SemanticTone.negative, theme.brightness),
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
           ),
         ],
         const SizedBox(height: 10),
@@ -386,7 +384,7 @@ class _FlowSummary extends StatelessWidget {
               child: _Legend(
                 label: 'Out',
                 value: formatMoney(flow.expenses, flow.currency),
-                tone: SemanticTone.negative,
+                tone: null,
                 alignEnd: true,
               ),
             ),
@@ -407,7 +405,8 @@ class _Legend extends StatelessWidget {
 
   final String label;
   final String value;
-  final SemanticTone tone;
+  /// Null for plain ink: money out, which is not bad news by itself.
+  final SemanticTone? tone;
   final bool alignEnd;
 
   @override
@@ -425,7 +424,9 @@ class _Legend extends StatelessWidget {
               width: 8,
               height: 8,
               decoration: BoxDecoration(
-                color: colorForTone(tone, theme.brightness),
+                color: tone == null
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
+                    : fillForTone(tone!, theme.brightness),
                 shape: BoxShape.circle,
               ),
             ),
@@ -538,7 +539,7 @@ class _CategoryBar extends StatelessWidget {
           // Share of total spending, not of a budget: no threshold applies,
           // so this stays a neutral accent rather than borrowing the
           // red/amber/green that means "against a limit".
-          GradientBar(fraction: share, color: theme.colorScheme.primary, height: 7),
+          FillBar(fraction: share, color: theme.colorScheme.onSurface.withValues(alpha: 0.55), height: 7),
         ],
       ),
     );

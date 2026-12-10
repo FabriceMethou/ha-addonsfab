@@ -13,6 +13,7 @@ import '../../ui/pace_widgets.dart';
 import '../../ui/surfaces.dart';
 import '../../ui/theme.dart';
 import '../../ui/views.dart';
+import '../settings/settings_screen.dart';
 
 /// Which month the screen is showing. Held as year and month rather than a
 /// DateTime so stepping past a month boundary cannot land on the 31st of a
@@ -76,6 +77,7 @@ class BudgetsScreen extends ConsumerWidget {
         title: const Text('Budgets'),
         actions: [
           const OpenOnWebsiteButton(path: '/budgets'),
+          const SettingsButton(),
         ],
       ),
       body: Column(
@@ -191,112 +193,89 @@ class _BudgetList extends StatelessWidget {
       ..sort((a, b) => b.percentage.compareTo(a.percentage));
 
     return ListView(
-      // Room for the see-through tab bar the list scrolls under.
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 32 + MediaQuery.paddingOf(context).bottom),
+      // Room for the frosted tab bar the list scrolls under.
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (cached.isStale)
           StaleBanner(fetchedAt: cached.fetchedAt, onRetry: onRetry),
-        // 1.5.0: the month in one card, the budgets in another, as on Home.
-        SoftCard(child: _Summary(data: data, overview: overview)),
-        const SizedBox(height: 12),
-        SoftCard(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-          child: Column(
-            children: [
-              for (final category in categories)
-                _CategoryTile(
-                  category: category,
-                  pace: overview.pace,
-                  currency: data.displayCurrency,
-                  converted: data.isConverted(category),
-                ),
-            ],
+        _Summary(data: data, overview: overview, categories: categories),
+        for (final category in categories) ...[
+          _CategoryTile(
+            category: category,
+            pace: overview.pace,
+            currency: data.displayCurrency,
+            converted: data.isConverted(category),
           ),
-        ),
+          const SizedBox(height: 10),
+        ],
       ],
     );
   }
 }
 
+/// The month in one sentence (2.0.0): how much is used against how much of
+/// the month is gone, how many budgets are on track.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.data, required this.overview});
+  const _Summary({required this.data, required this.overview, required this.categories});
   final BudgetVsActual data;
   final BudgetOverview overview;
+  final List<BudgetCategory> categories;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final level = levelOf(overview.spent * 100);
-    final verdictColor = switch (overview.verdict) {
-      PaceVerdict.ahead => colorForLevel(BudgetLevel.close, theme.brightness),
-      PaceVerdict.behind => colorForLevel(BudgetLevel.healthy, theme.brightness),
-      PaceVerdict.onPace => theme.colorScheme.onSurfaceVariant,
-    };
-    final verdict = switch (overview.verdict) {
-      PaceVerdict.ahead =>
-        '${overview.deltaPoints.round()} points ahead of pace',
-      PaceVerdict.behind =>
-        '${overview.deltaPoints.abs().round()} points under pace',
-      PaceVerdict.onPace => 'On pace',
-    };
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final currency = data.displayCurrency;
+    final monthOver = overview.pace >= 1;
+    final onTrack = categories.where((c) => c.level == BudgetLevel.healthy).length;
+    final words = ['No budget is', 'One budget is', 'Two budgets are', 'Three budgets are', 'Four budgets are', 'Five budgets are'];
+    final onTrackText = onTrack < words.length ? words[onTrack] : '$onTrack budgets are';
+    final remaining = overview.remaining;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        BudgetRing(
-          spent: overview.spent,
-          pace: overview.pace,
-          level: level,
-          label: formatPercent(overview.spent * 100),
-          caption: 'spent',
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(
+              text: monthOver
+                  ? '${formatPercent(overview.spent * 100)} used. '
+                  : '${formatPercent(overview.spent * 100)} used, with ${formatPercent(overview.pace * 100)} of the month gone. ',
+            ),
+            if (onTrack > 0)
+              TextSpan(
+                text: '$onTrackText on track. ',
+                style: TextStyle(color: colorForTone(SemanticTone.positive, theme.brightness)),
+              ),
+            if (!monthOver)
+              TextSpan(
+                text: 'The notch on each bar is today',
+                style: TextStyle(color: muted, fontWeight: FontWeight.w500),
+              ),
+          ]),
+          style: theme.textTheme.titleLarge?.copyWith(height: 1.35),
         ),
-        const SizedBox(width: 20),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                formatMoney(overview.actual, data.displayCurrency),
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                'of ${formatMoney(overview.budget, data.displayCurrency)}',
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                verdict,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: verdictColor, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                overview.remaining >= 0
-                    ? '${formatMoney(overview.remaining, data.displayCurrency)} left'
-                    : '${formatMoney(overview.remaining.abs(), data.displayCurrency)} over',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-              if (overview.droppedAsDuplicate > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    // Surfaced rather than hidden: the totals above exclude
-                    // these, and an unexplained gap between this screen and
-                    // the website would be worse than a line of explanation.
-                    '${overview.droppedAsDuplicate} all-owner '
-                    '${overview.droppedAsDuplicate == 1 ? 'budget' : 'budgets'} '
-                    'left out of the total to avoid counting twice',
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ),
-            ],
+        const SizedBox(height: 6),
+        Text(
+          remaining >= 0
+              ? '${formatMoney(overview.actual, currency)} spent of ${formatMoney(overview.budget, currency)}, ${formatMoney(remaining, currency)} left'
+              : '${formatMoney(overview.actual, currency)} spent of ${formatMoney(overview.budget, currency)}, ${formatMoney(-remaining, currency)} over',
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+        ),
+        if (overview.droppedAsDuplicate > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              // Surfaced rather than hidden: the totals above exclude these,
+              // and an unexplained gap between this screen and the website
+              // would be worse than a line of explanation.
+              '${overview.droppedAsDuplicate} '
+              '${overview.droppedAsDuplicate == 1 ? 'budget' : 'budgets'} for everyone '
+              'left out of the total, so nothing is counted twice',
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
           ),
-        ),
-      ],
+      ]),
     );
   }
 }
@@ -317,14 +296,17 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = colorForLevel(category.level, theme.brightness);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final remaining = category.remaining;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               if (category.icon.isNotEmpty) ...[
                 Text(category.icon, style: const TextStyle(fontSize: 16)),
@@ -332,45 +314,33 @@ class _CategoryTile extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  category.typeName,
+                  category.ownerName == null ? category.typeName : '${category.typeName} · ${category.ownerName}',
                   style: theme.textTheme.titleSmall,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               Text(
-                formatPercent(category.percentage),
-                style: theme.textTheme.titleSmall
-                    ?.copyWith(color: color, fontWeight: FontWeight.w700),
+                remaining < 0 ? '${formatMoney(-remaining, currency)} over' : '${formatMoney(remaining, currency)} left',
+                style: theme.textTheme.titleMedium?.copyWith(color: colorForLevel(category.level, theme.brightness)),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          PacedBar(
-            fraction: category.percentage / 100,
-            pace: pace,
-            level: category.level,
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
+          BudgetStrip(fraction: category.percentage / 100, pace: pace),
           DefaultTextStyle(
-            style: theme.textTheme.bodySmall!
-                .copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodySmall!.copyWith(color: muted),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    '${formatMoney(category.actual, currency)} '
-                    'of ${formatMoney(category.budget, currency)}'
-                    '${category.ownerName == null ? '' : ' · ${category.ownerName}'}',
+                    '${formatMoney(category.actual, currency)} of ${formatMoney(category.budget, currency)}'
+                    // The stored limit is in another currency; showing only
+                    // the converted figure would look wrong to whoever set it.
+                    '${converted ? ' (${formatMoney(category.budgetOriginal, category.budgetCurrency)} budgeted)' : ''}',
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (converted)
-                  // The stored limit is in another currency; showing only the
-                  // converted figure would look wrong to whoever set it.
-                  Text(
-                    '${formatMoney(category.budgetOriginal, category.budgetCurrency)} '
-                    'budgeted',
-                  ),
+                Text(formatPercent(category.percentage)),
               ],
             ),
           ),
@@ -379,4 +349,3 @@ class _CategoryTile extends StatelessWidget {
     );
   }
 }
-

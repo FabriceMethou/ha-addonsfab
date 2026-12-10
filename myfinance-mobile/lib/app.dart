@@ -8,6 +8,7 @@ import 'domain/models/auth.dart';
 import 'features/lock/app_lock.dart';
 import 'features/shell/home_shell.dart';
 import 'features/setup/setup_screen.dart';
+import 'ui/surfaces.dart';
 import 'ui/theme.dart';
 
 /// Turns a change of session stage into something GoRouter will listen to.
@@ -99,7 +100,12 @@ class MyFinanceApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       // Wraps whatever the router built, so the gate covers every screen
       // including the sign-in flow.
-      builder: (context, child) => AppLock(child: child ?? const SizedBox()),
+      // The counter lies under every page, which are see-through (theme.dart).
+      // One blur group, so the frosted cards share one read of it.
+      builder: (context, child) => Stack(children: [
+        const Positioned.fill(child: CounterBackdrop()),
+        BackdropGroup(child: AppLock(child: child ?? const SizedBox())),
+      ]),
     );
   }
 }

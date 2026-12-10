@@ -22,6 +22,15 @@ String formatMoney(num amount, String currencyCode, {String? locale}) {
   return format.format(amount);
 }
 
+/// Formats [amount] to the whole unit, for a rough figure ("about €62 a day").
+String formatWholeMoney(num amount, String currencyCode, {String? locale}) =>
+    NumberFormat.currency(
+      locale: locale,
+      name: currencyCode,
+      symbol: _symbolFor(currencyCode, locale),
+      decimalDigits: 0,
+    ).format(amount);
+
 /// Formats [amount] without any currency marker, for columns that carry their
 /// unit in the header.
 String formatAmount(num amount, {String? locale}) =>

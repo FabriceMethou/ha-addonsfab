@@ -7,6 +7,7 @@ import '../../core/net/api_exception.dart';
 import '../../core/providers.dart';
 import '../../domain/models/account.dart';
 import '../../ui/views.dart';
+import '../settings/settings_screen.dart';
 
 /// Balances by owner, plus the accounts behind each figure.
 ///
@@ -55,7 +56,7 @@ class AccountsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Accounts'),
-        actions: const [OpenOnWebsiteButton(path: '/accounts')],
+        actions: const [OpenOnWebsiteButton(path: '/accounts'), SettingsButton()],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(accountsProvider.future),
@@ -155,12 +156,8 @@ class _HouseholdTotal extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'ALL ACCOUNTS',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            letterSpacing: 1.1,
-            fontWeight: FontWeight.w600,
-          ),
+          'All accounts',
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 4),
         Text(
