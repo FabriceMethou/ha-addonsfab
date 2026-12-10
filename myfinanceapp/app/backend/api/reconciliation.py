@@ -120,6 +120,9 @@ def parse_european_amount(amount_str: str) -> float:
     if '.' in cleaned and ',' in cleaned:
         # Dot is thousands separator, comma is decimal
         cleaned = cleaned.replace('.', '')
+    elif re.fullmatch(r'\d{1,3}(\.\d{3})+', cleaned):
+        # "1.000" with no comma is a thousand, not one
+        cleaned = cleaned.replace('.', '')
 
     # Replace comma decimal separator with dot
     cleaned = cleaned.replace(',', '.')

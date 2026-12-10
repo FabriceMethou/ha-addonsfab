@@ -130,6 +130,9 @@ def run_forever(db, check: Callable[[], object] = None) -> None:
             # Also what waited for the Signal server to come back.
             import signal_notify
             signal_notify.deliver_pending(db)
+            # The daily spending e-mail, when e-mail is set up.
+            import alerts
+            alerts.check_daily_spending_email(db)
     time.sleep(FIRST_CHECK_AFTER_SECONDS)
     while True:
         try:

@@ -206,7 +206,7 @@ def rebook_old_loan_payment(db, payment: Dict[str, Any]) -> None:
         written = {}
         for part, amount in parts:
             type_id, subtype_id = categories[part]
-            written[part] = db._add_transaction(conn, {
+            written[part] = db.add_transaction_in(conn, {
                 'account_id': payment['account_id'],
                 'transaction_date': payment['payment_date'],
                 'amount': -abs(amount),
@@ -228,7 +228,7 @@ def rebook_old_loan_payment(db, payment: Dict[str, Any]) -> None:
             (written.get('interest'), written.get('principal'), interest, payment['id']))
         # _delete_transaction, not a raw DELETE: the old row still counts against
         # the balance, and dropping it in SQL would debit the payment twice.
-        db._delete_transaction(conn, payment['transaction_id'])
+        db.delete_transaction_in(conn, payment['transaction_id'])
 
 
 def repair_old_loan_payments(db) -> int:
@@ -268,7 +268,7 @@ def repair_old_sales(db) -> int:
                          (capital['type_id'], capital['subtype_id'], sale['linked_transaction_id']))
         # Two rows that add up to the same cash, so no balance moves.
         for holding_id in {sale['holding_id'] for sale in sales}:
-            db._resplit_sales(conn.cursor(), holding_id)
+            db.resplit_sales(conn.cursor(), holding_id)
     return len(sales)
 
 

@@ -33,28 +33,6 @@ import threading
 # which would cause partial model file writes and potential corruption.
 _categorizer_train_lock = threading.Lock()
 
-# Alert deduplication: track sent alerts to avoid sending the same alert multiple times per day
-_alert_lock = threading.Lock()
-_sent_alerts: set = set()
-
-def _is_alert_sent_today(alert: dict) -> bool:
-    """Check if an alert of this type was already sent today."""
-    from datetime import date as date_cls
-    today = date_cls.today().isoformat()
-    alert_key = (alert['type'], alert.get('category', 'daily'), today)
-    with _alert_lock:
-        return alert_key in _sent_alerts
-
-def _mark_alert_sent(alert: dict):
-    """Mark an alert as sent for today."""
-    from datetime import date as date_cls
-    today = date_cls.today().isoformat()
-    alert_key = (alert['type'], alert.get('category', 'daily'), today)
-    with _alert_lock:
-        _sent_alerts.add(alert_key)
-        # Clean up old entries (keep only today's)
-        _sent_alerts.difference_update({k for k in _sent_alerts if k[2] != today})
-
 # Pydantic models
 class TransactionCreate(BaseModel):
     account_id: int
@@ -270,8 +248,7 @@ def create_transaction(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=APP_OWNED_SUBTYPE)
     try:
         # Get transaction type category from database directly
-        conn = db._get_connection()
-        try:
+        with db.db_connection(commit=False) as conn:
             cursor = conn.cursor()
             cursor.execute("SELECT name, category FROM transaction_types WHERE id = ?", (transaction.type_id,))
             result = cursor.fetchone()
@@ -322,8 +299,6 @@ def create_transaction(
                     destinataire = transaction.description
             else:
                 destinataire = transaction.description
-        finally:
-            conn.close()
 
         # Auto-detect and set is_transfer flag
         # Transfers should update BOTH accounts (source and destination)
@@ -355,43 +330,6 @@ def create_transaction(
                 detail="Failed to create transaction"
             )
 
-        # Check alerts after successful transaction creation
-        # Wrap in try/except so alert failures don't block the transaction
-        try:
-            from alerts import AlertManager
-            alert_mgr = AlertManager()
-            if alert_mgr.config.get('email', {}).get('enabled', False):
-                from datetime import date as date_cls
-                today = date_cls.today()
-
-                # Budget alerts are in the app (budget_alerts.py), not by
-                # e-mail. Check daily spending
-                # Get today's transactions to calculate daily total
-                today_filters = {
-                    'start_date': today.isoformat(),
-                    'end_date': today.isoformat()
-                }
-                daily_transactions = db.get_transactions(filters=today_filters)
-                _display_currency = db.get_preference('display_currency', 'EUR')
-                _exchange_rates = db.get_exchange_rates_map()
-                daily_total = sum(
-                    db.convert_with_rates(
-                        income_and_expense(t.get('category'), t['amount'])[1],
-                        t.get('account_currency', 'EUR'),
-                        _display_currency,
-                        _exchange_rates,
-                    )
-                    for t in daily_transactions
-                )
-
-                daily_alert = alert_mgr.check_daily_spending(daily_total)
-                if daily_alert and not _is_alert_sent_today(daily_alert):
-                    alert_mgr.send_alert_notification(daily_alert)
-                    _mark_alert_sent(daily_alert)
-        except Exception:
-            # Don't block transaction creation if alerts fail
-            pass
-
         return {
             "message": "Transaction created successfully",
             "transaction_id": transaction_id
@@ -407,110 +345,6 @@ def create_transaction(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=error_detail
         )
-
-@router.post("/bulk")
-def create_transactions_bulk(
-    transactions: List[TransactionCreate],
-    current_user: User = Depends(get_current_user)
-):
-    """Create multiple transactions at once"""
-    created_ids = []
-    errors = []
-
-    for idx, transaction in enumerate(transactions):
-        if not transaction.subtype_id:
-            errors.append({"index": idx, "error": "Choose a subcategory"})
-            continue
-        if transaction.subtype_id in db.get_app_owned_subtype_ids():
-            errors.append({"index": idx, "error": APP_OWNED_SUBTYPE})
-            continue
-        try:
-            # Get transaction type category from database directly
-            conn = db._get_connection()
-            try:
-                cursor = conn.cursor()
-                cursor.execute("SELECT category FROM transaction_types WHERE id = ?", (transaction.type_id,))
-                result = cursor.fetchone()
-
-                if not result:
-                    errors.append({
-                        "index": idx,
-                        "error": "Invalid transaction type"
-                    })
-                    continue
-
-                category = result['category']
-
-                amount = _signed_amount(category, transaction.amount, transaction.transfer_account_id)
-
-                # Get account currency
-                cursor.execute("SELECT currency FROM accounts WHERE id = ?", (transaction.account_id,))
-                account_result = cursor.fetchone()
-                if not account_result:
-                    errors.append({
-                        "index": idx,
-                        "error": f"Account {transaction.account_id} not found"
-                    })
-                    continue
-                account_currency = account_result['currency']
-
-                # Determine destinataire - priority: explicit destinataire > transfer account name > description
-                if transaction.destinataire:
-                    destinataire = transaction.destinataire
-                elif category == 'transfer' and transaction.transfer_account_id:
-                    cursor.execute("SELECT name FROM accounts WHERE id = ?", (transaction.transfer_account_id,))
-                    dest_account_result = cursor.fetchone()
-                    if dest_account_result:
-                        destinataire = dest_account_result['name']
-                    else:
-                        destinataire = transaction.description
-                else:
-                    destinataire = transaction.description
-            finally:
-                conn.close()
-
-            # Auto-detect and set is_transfer flag
-            is_transfer = bool(category == 'transfer' and transaction.transfer_account_id)
-
-            # Add transaction - map API fields to database fields
-            transaction_data = {
-                'account_id': transaction.account_id,
-                'transaction_date': transaction.date,  # API uses 'date', DB uses 'transaction_date'
-                'amount': amount,
-                'type_id': transaction.type_id,
-                'subtype_id': transaction.subtype_id,
-                'description': transaction.description,
-                'destinataire': destinataire,
-                'currency': account_currency,  # Use account's currency
-                'transfer_account_id': transaction.transfer_account_id,
-                'transfer_amount': transaction.transfer_amount,  # For cross-currency transfers
-                'is_transfer': is_transfer,  # Auto-detected: True when it's a transfer with destination
-                'confirmed': not transaction.is_pending,  # Inverted: pending=True means confirmed=False
-                'tags': transaction.tags,
-                'owner_id': transaction.owner_id,  # None = inherit from account
-            }
-            transaction_id = db.add_transaction(transaction_data)
-
-            if transaction_id:
-                created_ids.append(transaction_id)
-            else:
-                errors.append({
-                    "index": idx,
-                    "error": "Failed to create transaction"
-                })
-
-        except Exception as e:
-            errors.append({
-                "index": idx,
-                "error": str(e)
-            })
-
-    return {
-        "message": f"Created {len(created_ids)} transactions",
-        "created_count": len(created_ids),
-        "created_ids": created_ids,
-        "errors": errors
-    }
 
 @router.put("/{transaction_id}")
 def update_transaction(

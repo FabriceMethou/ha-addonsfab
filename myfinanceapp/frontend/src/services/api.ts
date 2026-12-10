@@ -313,8 +313,6 @@ export const transactionsAPI = {
   getById: (id: number) => api.get(`/api/transactions/${id}`),
   create: (data: Record<string, unknown>) =>
     api.post("/api/transactions/", data),
-  createBulk: (data: Record<string, unknown>[]) =>
-    api.post("/api/transactions/bulk", data),
   update: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/transactions/${id}`, data),
   delete: (id: number) => api.delete(`/api/transactions/${id}`),

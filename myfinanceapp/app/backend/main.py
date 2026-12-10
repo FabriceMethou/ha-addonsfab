@@ -11,21 +11,14 @@ from contextlib import asynccontextmanager
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(PROJECT_ROOT)
 
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from datetime import datetime, timedelta
-from typing import Optional
-import jwt
-import os
+from datetime import datetime
 
 import price_refresh
 import budget_alerts
 import exchange_rates
 from deps import lazy_db
-from alerts import AlertManager
-from categorizer import TransactionCategorizer
-from predictions import SpendingPredictor
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +33,6 @@ if not SECRET_KEY:
         "This is required for secure authentication. "
         "Please set it before starting the application."
     )
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 # Initialize FastAPI app — disable docs in production
 _docs_url = "/docs" if os.getenv("ENVIRONMENT", "production") != "production" else None
@@ -59,7 +50,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="Finance Tracker API",
     description="Personal finance management API with transaction tracking and reporting",
-    version="2.58.0",
+    version="2.59.0",
     docs_url=_docs_url,
     redoc_url=_redoc_url,
 )
@@ -76,15 +67,7 @@ app.add_middleware(
 # Security headers are handled by nginx (X-Frame-Options, X-Content-Type-Options, X-XSS-Protection).
 # Avoid BaseHTTPMiddleware here — it buffers every response and can deadlock behind reverse proxies.
 
-# Initialize services. DB_PATH and the backup directory both come from
-# paths.py via deps, so a stray cwd cannot split them apart.
-from deps import DB_PATH
-db = lazy_db   # built on first use; see backend/deps.py
 BACKUP_CHECK_EVERY_SECONDS = 3600
-alert_manager = AlertManager()
-
-# Password hashing
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/token")
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

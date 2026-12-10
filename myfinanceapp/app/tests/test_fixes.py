@@ -451,7 +451,7 @@ class TestInvestmentCategory:
         )
 
 
-# ── _init_database connection safety ─────────────────────────────────────────
+# ── init_database connection safety ─────────────────────────────────────────
 
 class TestInitDatabase:
     def test_initializes_without_lock(self):
@@ -465,10 +465,10 @@ class TestInitDatabase:
         os.unlink(f.name)
 
     def test_try_finally_in_source(self):
-        """Confirm _init_database wraps its body in try/finally."""
+        """Confirm init_database wraps its body in try/finally."""
         import inspect
-        src = inspect.getsource(FinanceDatabase._init_database)
-        assert "finally" in src, "_init_database must have try/finally for conn.close()"
+        src = inspect.getsource(FinanceDatabase.init_database)
+        assert "finally" in src, "init_database must have try/finally for conn.close()"
 
 
 if __name__ == "__main__":

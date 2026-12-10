@@ -19,7 +19,8 @@ import {
   type BankFormData,
   type OwnerFormData,
 } from "../lib/validations";
-import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
+import { formatCurrency } from "../lib/utils";
+import { format } from "date-fns";
 import {
   StatementValueDialog,
   statementNote,
@@ -621,7 +622,7 @@ export default function AccountsPage() {
 
     const data = {
       account_id: validatingAccount.id,
-      validation_date: new Date().toISOString().split("T")[0],
+      validation_date: format(new Date(), "yyyy-MM-dd"),
       actual_balance: parseFloat(validationForm.actual_balance),
       notes: validationForm.notes || null,
     };
@@ -629,9 +630,6 @@ export default function AccountsPage() {
     createValidationMutation.mutate(data);
   };
 
-  const formatCurrency = (amount: number, currency: string = "EUR") => {
-    return formatCurrencyUtil(amount, currency);
-  };
 
   // Format balance to 2 decimal places (except for investment accounts)
   const formatBalanceInput = (

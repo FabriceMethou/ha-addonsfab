@@ -102,7 +102,7 @@ def restore_backup(backup_id: str, current_user: User = Depends(get_current_user
             raise HTTPException(status_code=400, detail="Failed to restore backup")
         # A backup from an older version gets this version's upgrades now,
         # not at the next restart.
-        db._init_database()
+        db.init_database()
         return {"message": "Backup restored successfully"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

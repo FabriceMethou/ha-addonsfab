@@ -12,6 +12,11 @@ import os
 from pathlib import Path
 
 import paths
+from utils import income_and_expense
+
+#: The day the daily spending e-mail last went out, as a preference, so a
+#: restart does not send it twice.
+DAILY_EMAIL_SENT_ON = 'daily_spending_email_sent_on'
 
 
 class AlertManager:
@@ -205,7 +210,7 @@ Your threshold: €{alert['threshold']:.2f}
             subject = "Finance Tracker Alert"
             body = str(alert)
 
-        self.send_email(subject, body)
+        return self.send_email(subject, body)
 
     def _log_alert(self, alert_type: str, message: str, status: str):
         """Log alert to history."""
@@ -223,3 +228,23 @@ Your threshold: €{alert['threshold']:.2f}
     def get_alert_history(self, limit: int = 20) -> List[Dict]:
         """Get recent alert history."""
         return self.config['alerts_log'][-limit:][::-1]
+
+def check_daily_spending_email(db, manager: Optional[AlertManager] = None) -> Optional[Dict]:
+    """Send the daily spending e-mail at most once a day, when today's spending
+    is over the threshold. Returns the alert when spending is over it."""
+    manager = manager or AlertManager()
+    if not manager.config.get('email', {}).get('enabled', False):
+        return None
+    today = datetime.now().date().isoformat()
+    display_currency = db.get_preference('display_currency', 'EUR')
+    rates = db.get_exchange_rates_map()
+    total = sum(
+        db.convert_with_rates(income_and_expense(t.get('category'), t['amount'])[1],
+                              t.get('account_currency', 'EUR'), display_currency, rates)
+        for t in db.get_transactions(filters={'start_date': today, 'end_date': today})
+    )
+    alert = manager.check_daily_spending(total)
+    if alert and db.get_preference(DAILY_EMAIL_SENT_ON, '') != today:
+        if manager.send_alert_notification(alert):
+            db.set_preference(DAILY_EMAIL_SENT_ON, today)
+    return alert

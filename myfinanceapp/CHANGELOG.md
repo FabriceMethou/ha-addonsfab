@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.59.0
+
+**Correct amounts and dates**
+- A bank statement amount like *1.000* is now read as one thousand, not one
+- Checking an account's balance late in the evening saves today's date, not tomorrow's
+- The daily spending e-mail now comes even on a day you add nothing after going over the limit, and a restart no longer sends it a second time
+- The daily spending e-mail counts every currency at its rate, as the rest of the app does
+
+**Behind the scenes**
+- About 1,000 lines of old code that nothing used are gone. Nothing changes on screen
+
 ## 2.58.0
 
 **Backups you can count on**

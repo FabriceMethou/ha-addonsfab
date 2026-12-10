@@ -19,7 +19,7 @@ from functools import wraps
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-#: Schema revision, written to PRAGMA user_version after _init_database() runs.
+#: Schema revision, written to PRAGMA user_version after init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
 SCHEMA_VERSION = 18
 
@@ -517,7 +517,7 @@ class FinanceDatabase:
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
         self.db_path = db_path
-        self._init_database()
+        self.init_database()
 
         # Initialize CRUD helpers for simple tables
         self._bank_crud = SimpleCRUD(self, 'banks', {'accounts': 'bank_id'})
@@ -653,7 +653,7 @@ class FinanceDatabase:
             logger.error(f"Failed to update {table} {item_id}: {e}")
             raise
 
-    def _init_database(self):
+    def init_database(self):
         """Create database tables if they don't exist."""
         conn = self._get_connection()
         try:
@@ -2120,31 +2120,6 @@ class FinanceDatabase:
         """Delete an owner if not used."""
         return self._owner_crud.delete(owner_id)
 
-    # ==================== ACCOUNT TYPES ====================
-
-    def add_account_type(self, name: str) -> int:
-        """Add a new account type."""
-        with self.db_connection(commit=True) as conn:
-            cursor = conn.cursor()
-            cursor.execute("INSERT INTO account_types (name, is_default) VALUES (?, 0)", (name,))
-            type_id = cursor.lastrowid
-            logger.info(f"Added account type: {name}")
-            return type_id
-
-    def delete_account_type(self, type_id: int) -> bool:
-        """Delete an account type if not used."""
-        with self.db_connection(commit=True) as conn:
-            cursor = conn.cursor()
-        
-            # Check if type has accounts
-            cursor.execute("SELECT COUNT(*) FROM accounts WHERE account_type = (SELECT name FROM account_types WHERE id = ?)", (type_id,))
-            if cursor.fetchone()[0] > 0:
-                return False
-        
-            cursor.execute("DELETE FROM account_types WHERE id = ? AND is_default = 0", (type_id,))
-            success = cursor.rowcount > 0
-            return success
-
     # ==================== CURRENCIES ====================
 
     def get_currencies(self, active_only: bool = True) -> List[Dict[str, Any]]:
@@ -2767,150 +2742,6 @@ class FinanceDatabase:
         validations = self.get_balance_validations(account_id, limit=1)
         return validations[0] if validations else None
 
-    def get_all_latest_validations(self) -> List[Dict[str, Any]]:
-        """
-        Get the most recent balance validation for each account.
-
-        Returns:
-            List of latest validation records for all accounts
-        """
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-
-            cursor.execute("""
-                SELECT bv.*, a.name as account_name, a.currency
-                FROM balance_validations bv
-                JOIN accounts a ON bv.account_id = a.id
-                WHERE bv.id IN (
-                    SELECT MAX(id)
-                    FROM balance_validations
-                    GROUP BY account_id
-                )
-                ORDER BY bv.validation_date DESC
-            """)
-
-            rows = cursor.fetchall()
-
-            return [dict(row) for row in rows]
-
-    def calculate_balance_between_validations(self, account_id: int, start_date: Optional[str] = None, end_date: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Calculate expected balance between two validation checkpoints.
-
-        This method is used to verify account balance by:
-        1. Starting from the most recent validation checkpoint (or opening balance)
-        2. Adding/subtracting all non-historical transactions since that checkpoint
-        3. Returning the calculated balance to compare with actual bank balance
-
-        Args:
-            account_id: Account ID
-            start_date: Start date (ISO format). If None, uses most recent validation date.
-            end_date: End date (ISO format). If None, uses today.
-
-        Returns:
-            Dict with:
-                - starting_balance: float
-                - starting_date: str
-                - ending_date: str
-                - transaction_count: int
-                - calculated_balance: float
-                - transactions: List[Dict] (for debugging)
-        """
-        from datetime import date as dt_date
-
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-
-            # Get account info
-            cursor.execute("SELECT opening_date, opening_balance, balance FROM accounts WHERE id = ?", (account_id,))
-            account = cursor.fetchone()
-            if not account:
-                raise ValueError(f"Account {account_id} not found")
-
-            # Determine start date and starting balance
-            if start_date is None:
-                # Use most recent validation
-                latest_validation = self.get_latest_balance_validation(account_id)
-                if latest_validation:
-                    start_date = latest_validation['validation_date']
-                    starting_balance = latest_validation['actual_balance']
-                    logger.info(f"Using last validation checkpoint: {start_date} with balance {starting_balance}")
-                else:
-                    # No validation exists, use opening balance
-                    start_date = account['opening_date']
-                    starting_balance = account['opening_balance'] if account['opening_balance'] is not None else 0
-                    logger.info(f"No validation found, using opening balance: {starting_balance} from {start_date}")
-            else:
-                # Start date provided, find validation at or before that date
-                cursor.execute("""
-                    SELECT actual_balance, validation_date
-                    FROM balance_validations
-                    WHERE account_id = ? AND validation_date <= ?
-                    ORDER BY validation_date DESC
-                    LIMIT 1
-                """, (account_id, start_date))
-                validation = cursor.fetchone()
-                if validation:
-                    starting_balance = validation['actual_balance']
-                    start_date = validation['validation_date']
-                else:
-                    starting_balance = account['opening_balance'] if account['opening_balance'] is not None else 0
-                    start_date = account['opening_date']
-
-            # Determine end date
-            if end_date is None:
-                end_date = dt_date.today().isoformat()
-
-            # Get all non-historical confirmed transactions between start and end date
-            cursor.execute("""
-                SELECT t.*, tt.category, tt.name as type_name, ts.name as subtype_name
-                FROM transactions t
-                JOIN transaction_types tt ON t.type_id = tt.id
-                LEFT JOIN transaction_subtypes ts ON t.subtype_id = ts.id
-                WHERE t.account_id = ?
-                  AND t.transaction_date > ?
-                  AND t.transaction_date <= ?
-                  AND t.confirmed = 1
-                  AND t.is_historical = 0
-                ORDER BY t.transaction_date ASC, t.created_at ASC
-            """, (account_id, start_date, end_date))
-
-            transactions = cursor.fetchall()
-
-            # Calculate balance changes
-            balance = starting_balance
-            transaction_list = []
-
-            for trans in transactions:
-                trans_dict = dict(trans)
-                category = trans_dict['category']
-                amount = trans_dict['amount']
-
-                # Calculate impact on balance
-                # Amounts are already signed (income=positive, expense=negative, transfer=signed)
-                balance += amount
-                impact = amount
-
-                transaction_list.append({
-                    'id': trans_dict['id'],
-                    'date': trans_dict['transaction_date'],
-                    'type': trans_dict['type_name'],
-                    'subtype': trans_dict['subtype_name'],
-                    'amount': amount,
-                    'impact': impact,
-                    'balance_after': balance,
-                    'destinataire': trans_dict['destinataire']
-                })
-
-            return {
-                'starting_balance': starting_balance,
-                'starting_date': start_date,
-                'ending_date': end_date,
-                'transaction_count': len(transactions),
-                'calculated_balance': balance,
-                'transactions': transaction_list
-            }
-
     # ==================== WORK PROFILES ====================
 
     def add_or_update_work_profile(self, profile_data: Dict[str, Any]) -> int:
@@ -3151,7 +2982,7 @@ class FinanceDatabase:
         """Create the catalogue if missing and add every payee not yet in it.
 
         Runs at startup and before each read, because restoring a backup swaps
-        the database file without running _init_database again: the catalogue
+        the database file without running init_database again: the catalogue
         may be missing, or older than the ledger it describes.
 
         When a name is stored with several spellings, the most used one is
@@ -3455,33 +3286,6 @@ class FinanceDatabase:
         rewritten = sum(g['affected'] for g in duplicates)
         logger.info(f"Unified {len(duplicates)} recipient(s), rewrote {rewritten} transaction(s)")
         return {'recipients': len(duplicates), 'transactions': rewritten}
-
-    def get_distinct_recipients(self, limit: int = 100) -> List[str]:
-        """Get distinct recipients from transactions, ordered by most recent usage."""
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-
-            cursor.execute("""
-                -- One entry per payee regardless of how it was capitalised.
-                SELECT DISTINCT destinataire
-                FROM transactions
-                WHERE destinataire IS NOT NULL AND destinataire != ''
-                ORDER BY id DESC
-                LIMIT ?
-            """, (limit,))
-
-            rows = cursor.fetchall()
-
-            # Return unique recipients (removing duplicates while preserving order)
-            recipients = []
-            seen = set()
-            for row in rows:
-                recipient = row['destinataire']
-                if recipient and recipient not in seen:
-                    recipients.append(recipient)
-                    seen.add(recipient)
-
-            return sorted(recipients)  # Sort alphabetically for easier selection
 
     def get_first_transaction_year(self) -> int:
         """Get the year of the first transaction in the database."""
@@ -4046,9 +3850,9 @@ class FinanceDatabase:
         and do not affect the account balance.
         """
         with self.db_connection(commit=True) as conn:
-            return self._add_transaction(conn, transaction_data)
+            return self.add_transaction_in(conn, transaction_data)
 
-    def _add_transaction(self, conn, transaction_data: Dict[str, Any]) -> int:
+    def add_transaction_in(self, conn, transaction_data: Dict[str, Any]) -> int:
         """Body of add_transaction, running inside a managed connection.
 
         A transfer writes two rows and touches two balances; all of it has to
@@ -4770,7 +4574,7 @@ class FinanceDatabase:
                                          on=refund.get('transaction_date'))
             currency = cursor.execute("SELECT currency FROM accounts WHERE id = ?",
                                       (refund['account_id'],)).fetchone()['currency']
-            return self._add_transaction(conn, {
+            return self.add_transaction_in(conn, {
                 'account_id': refund['account_id'],
                 'transaction_date': refund['transaction_date'],
                 'amount': amount,
@@ -4842,7 +4646,7 @@ class FinanceDatabase:
                                              first_amount - row['amount'], 'income')
             ids = [transaction_id]
             for (expense_id, amount), expense in zip(parts[1:], expenses[1:]):
-                ids.append(self._add_transaction(conn, {
+                ids.append(self.add_transaction_in(conn, {
                     'account_id': row['account_id'],
                     'transaction_date': row['transaction_date'],
                     'amount': amount,
@@ -4894,7 +4698,7 @@ class FinanceDatabase:
                                    (data['account_id'],)).fetchone()
             if not account:
                 raise ValueError("Choose the account the money arrived on")
-            return self._add_transaction(conn, {
+            return self.add_transaction_in(conn, {
                 'account_id': data['account_id'],
                 'transaction_date': data['transaction_date'],
                 'amount': amount,
@@ -5035,9 +4839,9 @@ class FinanceDatabase:
     def delete_transaction(self, transaction_id: int) -> bool:
         """Delete a transaction. If it's a transfer with a linked mirror, delete both sides."""
         with self.db_connection(commit=True) as conn:
-            return self._delete_transaction(conn, transaction_id)
+            return self.delete_transaction_in(conn, transaction_id)
 
-    def _delete_transaction(self, conn, transaction_id: int) -> bool:
+    def delete_transaction_in(self, conn, transaction_id: int) -> bool:
         """Body of delete_transaction, running inside a managed connection.
 
         The caller owns the transaction: commit and rollback are handled by
@@ -5596,65 +5400,6 @@ class FinanceDatabase:
             rows = cursor.fetchall()
             return [dict(row) for row in rows]
 
-    def get_envelope_progress(self, envelope_id: int) -> Dict[str, Any]:
-        """Calculate envelope progress."""
-        envelope = self.get_envelope(envelope_id)
-        if not envelope:
-            return {}
-
-        current = envelope['current_amount']
-        target = envelope['target_amount']
-        percentage = (current / target * 100) if target > 0 else 0
-        remaining = target - current
-
-        # Calculate days until deadline if set
-        days_remaining = None
-        months_remaining = None
-        monthly_target = None
-
-        if envelope['deadline']:
-            deadline = datetime.fromisoformat(envelope['deadline']).date()
-            today = datetime.now().date()
-            days_remaining = (deadline - today).days
-
-            # Calculate months remaining (more accurate for monthly planning)
-            # Use relativedelta for accurate month calculation
-            from dateutil.relativedelta import relativedelta
-
-            # Calculate total months from today to deadline
-            delta = relativedelta(deadline, today)
-            months_remaining = delta.years * 12 + delta.months
-
-            # If there are remaining days in the current month, count it as a partial month
-            if delta.days > 0:
-                months_remaining += 1
-
-            # Calculate monthly target based on remaining amount (not total target)
-            # This way it updates automatically as user adds money
-            if months_remaining > 0 and remaining > 0:
-                monthly_target = remaining / months_remaining
-            elif remaining <= 0:
-                # Goal already reached!
-                monthly_target = 0
-            else:
-                # Deadline passed or no months remaining
-                monthly_target = remaining  # Need to allocate everything now
-
-        return {
-            'envelope_id': envelope_id,
-            'name': envelope['name'],
-            'current_amount': current,
-            'target_amount': target,
-            'percentage': round(percentage, 1),
-            'remaining_amount': remaining,
-            'deadline': envelope['deadline'],
-            'days_remaining': days_remaining,
-            'months_remaining': months_remaining,
-            'monthly_target': round(monthly_target, 2) if monthly_target is not None else None,
-            'is_complete': current >= target,
-            'color': envelope['color']
-        }
-
  # ==================== DEBTS ====================
 
     def get_debts(self, include_inactive: bool = False) -> List[Dict[str, Any]]:
@@ -5859,53 +5604,6 @@ class FinanceDatabase:
         sibling so they can be told apart at a glance.
         """
         return f"{debt_name} (extra)" if payment_type == 'extra' else debt_name
-
-    def get_or_create_debt_subtype(self, debt_name: str) -> tuple[int, int]:
-        """
-        Get or create a subtype for a specific debt under the 'Debt' transaction type.
-
-        Returns:
-            tuple: (type_id, subtype_id) for the Debt type and specific debt subtype
-        """
-        with self.db_connection(commit=True) as conn:
-            cursor = conn.cursor()
-
-            # Get or create the 'Debt' transaction type
-            cursor.execute("SELECT id FROM transaction_types WHERE name = 'Debt'")
-            result = cursor.fetchone()
-
-            if not result:
-                # Create the Debt transaction type if it doesn't exist
-                cursor.execute(
-                    "INSERT INTO transaction_types (name, category, icon, color) VALUES (?, ?, ?, ?)",
-                    ('Debt', 'expense', '💳', '#E17055')
-                )
-                debt_type_id = cursor.lastrowid
-                logger.info("Created 'Debt' transaction type")
-            else:
-                debt_type_id = result['id']
-
-            # Check if subtype for this debt already exists
-            cursor.execute("""
-                SELECT id FROM transaction_subtypes
-                WHERE type_id = ? AND name = ?
-            """, (debt_type_id, debt_name))
-
-            subtype_result = cursor.fetchone()
-
-            if subtype_result:
-                subtype_id = subtype_result['id']
-                logger.info(f"Using existing debt subtype: {debt_name}")
-            else:
-                # Create new subtype for this debt
-                cursor.execute("""
-                    INSERT INTO transaction_subtypes (type_id, name)
-                    VALUES (?, ?)
-                """, (debt_type_id, debt_name))
-                subtype_id = cursor.lastrowid
-                logger.info(f"Created new debt subtype: {debt_name}")
-
-            return (debt_type_id, subtype_id)
 
     def ensure_investment_types_exist(self):
         """
@@ -6144,7 +5842,7 @@ class FinanceDatabase:
             if not amount:
                 continue
             type_id, subtype_id = categories[part]
-            rows[part] = self._add_transaction(conn, {
+            rows[part] = self.add_transaction_in(conn, {
                 'account_id': account_id,
                 'transaction_date': data['payment_date'],
                 'amount': -abs(amount),
@@ -6210,7 +5908,7 @@ class FinanceDatabase:
             if not row_id:
                 continue
             # _delete_transaction knows a row that never moved the balance.
-            self._delete_transaction(conn, row_id)
+            self.delete_transaction_in(conn, row_id)
 
         logger.info(f"Deleted debt payment {payment['id']}, restored {restored:.2f} to debt {payment['debt_id']}")
 
@@ -7964,7 +7662,7 @@ class FinanceDatabase:
             """, (trans_data['holding_id'], trans_data['transaction_date'], trans_data['price_per_share']))
 
         # A buy dated before an existing sale changes what that sale cost.
-        self._resplit_sales(cursor, trans_data['holding_id'])
+        self.resplit_sales(cursor, trans_data['holding_id'])
 
         # The trade changed the position, so the account holding it is worth
         # something different now.
@@ -7991,7 +7689,7 @@ class FinanceDatabase:
         cost_of_sold = round(min(avg_cost * shares_sold, bought['gross_cost']), 2)
         return cost_of_sold, round(cash_received - cost_of_sold, 2)
 
-    def _resplit_sales(self, cursor, holding_id: int) -> None:
+    def resplit_sales(self, cursor, holding_id: int) -> None:
         """Recompute the capital/gain split of every sale of a holding.
 
         Adding, editing or deleting a buy changes the cost of the shares later
@@ -8197,32 +7895,11 @@ class FinanceDatabase:
                 cursor.execute("DELETE FROM transactions WHERE id = ?", (row_id,))
 
         if success:
-            self._resplit_sales(cursor, trans['holding_id'])
+            self.resplit_sales(cursor, trans['holding_id'])
             self._sync_investment_account_balance(cursor, investment_account_id)
             logger.info(f"Deleted investment transaction {transaction_id}")
         return success
 
-    def get_training_data(self, min_transactions: int = 100) -> List[Dict]:
-        #"""Get transactions for ML training."""
-        with self.db_connection(commit=False) as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT
-                    t.description,
-                    t.type_id,
-                    t.subtype_id,
-                    tt.category,
-                    COUNT(*) as frequency
-                FROM transactions t
-                JOIN transaction_types tt ON t.type_id = tt.id
-                WHERE t.description IS NOT NULL AND t.description != ''
-                GROUP BY t.description, t.type_id, t.subtype_id
-                HAVING frequency >= 1
-                ORDER BY frequency DESC
-                LIMIT ?
-            """, (min_transactions * 10,))
-            data = [dict(row) for row in cursor.fetchall()]
-            return data
     # ==================== Machine Learning====================
     def get_transactions_for_prediction(self, months: int = 24, display_currency: str = None,
                                         confirmed_only: bool = False) -> List[Dict]:

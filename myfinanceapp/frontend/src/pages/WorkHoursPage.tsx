@@ -42,7 +42,7 @@ import {
   FormField,
 } from '../components/shadcn';
 import { workProfilesAPI, accountsAPI, currenciesAPI, settingsAPI } from '../services/api';
-import { formatCurrency as formatCurrencyUtil } from '../lib/utils';
+import { formatCurrency } from '../lib/utils';
 
 export default function WorkHoursPage() {
   const toast = useToast();
@@ -248,9 +248,6 @@ export default function WorkHoursPage() {
     }
   };
 
-  const formatCurrency = (amount: number, currency: string = 'EUR') => {
-    return formatCurrencyUtil(amount, currency);
-  };
 
   if (isLoading) {
     return (

@@ -384,15 +384,18 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `auth.py` — users, passwords, MFA, lockout, phone keys (see below).
 - `utils.py` — `income_and_expense(category, amount)`, through which **every**
   income/expense total goes.
-- `alerts.py` sends budget alerts by SMTP only (apprise was removed in
-  2.29.2), and nothing schedules it: `POST /api/alerts/check` runs the checks.
+- `alerts.py` sends e-mail by SMTP only (apprise was removed in 2.29.2).
+  The daily spending e-mail (`check_daily_spending_email`) runs from the
+  hourly `budget_alerts.run_forever` and from `POST /api/alerts/check`, once a
+  day at most: the day it went out is the `daily_spending_email_sent_on`
+  preference.
 - `scripts/` — `check_integrity.py` (run on a copy before an upgrade:
   `--db` on a backup copy) and `normalise_recipients.py` (reports unless
   `--apply`). Repairs live in the Data check (`integrity.py`, Backup page);
   the old one-off migrations and repairs were removed once a copy of the
-  live data showed nothing left for them (9 Dec. 2026, git history keeps them). `tools/` — old balance diagnostics.
+  live data showed nothing left for them (9 Dec. 2026, git history keeps them). `tools/` — the shop lookup study (`SHOP_LOOKUP.md`).
 
-**Schema changes:** in `_init_database()`. Migrations are `PRAGMA table_info`
+**Schema changes:** in `init_database()`. Migrations are `PRAGMA table_info`
 guarded ALTERs, idempotent; bump `SCHEMA_VERSION` (stamped into
 `PRAGMA user_version`). Never a bare `except` around a migration. Foreign keys
 are enforced (`PRAGMA foreign_keys=ON`).

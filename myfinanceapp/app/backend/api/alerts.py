@@ -18,7 +18,6 @@ alert_manager = AlertManager()
 
 # Resolved centrally so every module reads and writes the same database.
 from deps import DB_PATH
-from utils import income_and_expense
 db = lazy_db   # built on first use; see backend/deps.py
 
 class EmailSettings(BaseModel):
@@ -136,25 +135,10 @@ def run_alert_checks(current_user: User = Depends(get_current_user)):
     e-mail when e-mail is set up."""
     try:
         import budget_alerts
-        from datetime import date as date_cls
-        today = date_cls.today()
+        from alerts import check_daily_spending_email
 
         budget_alerts_created = budget_alerts.check_budgets(db)
-
-        daily_alert = None
-        if alert_manager.config.get('email', {}).get('enabled', False):
-            today_filters = {
-                'start_date': today.isoformat(),
-                'end_date': today.isoformat()
-            }
-            daily_transactions = db.get_transactions(filters=today_filters)
-            daily_total = sum(
-                income_and_expense(t.get('category'), t['amount'])[1]
-                for t in daily_transactions
-            )
-            daily_alert = alert_manager.check_daily_spending(daily_total)
-            if daily_alert:
-                alert_manager.send_alert_notification(daily_alert)
+        daily_alert = check_daily_spending_email(db, alert_manager)
 
         return {
             "message": f"Alert checks completed. {len(budget_alerts_created)} budget alert(s).",

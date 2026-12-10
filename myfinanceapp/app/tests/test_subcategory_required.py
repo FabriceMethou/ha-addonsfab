@@ -45,11 +45,3 @@ def test_a_transaction_without_subcategory_is_refused_plainly(api):
             account_id=account, date="2026-10-21", amount=12.3, type_id=food,
             destinataire="Lidl"), current_user=None)
     assert (err.value.status_code, err.value.detail) == (400, "Choose a subcategory")
-
-
-def test_a_bulk_row_without_subcategory_is_reported(api):
-    transactions_api, account, food = api
-    result = transactions_api.create_transactions_bulk([transactions_api.TransactionCreate(
-        account_id=account, date="2026-10-21", amount=12.3, type_id=food,
-        destinataire="Lidl")], current_user=None)
-    assert result["errors"] == [{"index": 0, "error": "Choose a subcategory"}]
