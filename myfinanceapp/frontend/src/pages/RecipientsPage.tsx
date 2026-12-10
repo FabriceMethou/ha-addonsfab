@@ -1,7 +1,7 @@
 // Recipients Page - add, rename, merge and delete the payees typed on transactions
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { formatDate } from '../lib/utils';
 import {
   AlertTriangle,
@@ -14,7 +14,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  Autocomplete,
   Badge,
   Button,
   Card,
@@ -44,52 +43,20 @@ import {
 import { recipientsAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import ConfirmDialog from "../components/ConfirmDialog";
+import EditRecipientDialog from "../components/recipients/EditRecipientDialog";
+import UnifyDialog from "../components/recipients/UnifyDialog";
+import { errorDetail, plural, useRefreshRecipients, type EditMode, type Recipient } from "../components/recipients/shared";
 
-interface Recipient {
-  id: number;
-  name: string;
-  transaction_count: number;
-  first_used: string | null;
-  last_used: string | null;
-  /** Transactions filed under this recipient with another spelling. */
-  variant_count: number;
-}
-
-interface RenamePreview {
-  old_name: string;
-  new_name: string;
-  affected: number;
-  existing_count: number;
-  merges_into_existing: boolean;
-}
-
-interface DuplicateGroup {
-  id: number;
-  name: string;
-  keep: string;
-  spellings: { name: string; transaction_count: number }[];
-  affected: number;
-}
-
-type EditMode = 'rename' | 'merge';
-
-const plural = (n: number, word: string) => `${n} ${word}${n !== 1 ? 's' : ''}`;
-
-const errorDetail = (error: any) =>
-  error.response?.data?.detail || error.message || 'Unknown error';
 
 export default function RecipientsPage() {
   const toast = useToast();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
   const [filterTab, setFilterTab] = useState<number | string>('all');
   const [addOpen, setAddOpen] = useState(false);
   const [newRecipient, setNewRecipient] = useState('');
   const [editing, setEditing] = useState<{ recipient: Recipient; mode: EditMode } | null>(null);
-  const [newName, setNewName] = useState('');
-  const [preview, setPreview] = useState<RenamePreview | null>(null);
   const [deleting, setDeleting] = useState<Recipient | null>(null);
   const [unifyOpen, setUnifyOpen] = useState(false);
 
@@ -106,23 +73,8 @@ export default function RecipientsPage() {
     },
   });
 
-  const { data: duplicates, isLoading: duplicatesLoading } = useQuery({
-    queryKey: ['recipient-duplicates'],
-    queryFn: async () => {
-      const response = await recipientsAPI.getDuplicates();
-      return response.data.duplicates as DuplicateGroup[];
-    },
-    enabled: unifyOpen,
-  });
 
-  // A change to recipients relabels transactions and changes what the
-  // recipient field of the transaction form offers.
-  const refreshAll = () => {
-    queryClient.invalidateQueries({ queryKey: ['recipients-manage'] });
-    queryClient.invalidateQueries({ queryKey: ['recipient-duplicates'] });
-    queryClient.invalidateQueries({ queryKey: ['recipients'] });
-    queryClient.invalidateQueries({ queryKey: ['transactions'] });
-  };
+  const refreshAll = useRefreshRecipients();
 
   const createMutation = useMutation({
     mutationFn: (name: string) => recipientsAPI.create(name),
@@ -135,24 +87,6 @@ export default function RecipientsPage() {
     onError: (error: any) => toast.error(`Failed to add recipient: ${errorDetail(error)}`),
   });
 
-  const previewMutation = useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      recipientsAPI.rename(id, name, false),
-    onSuccess: (response) => setPreview(response.data),
-    onError: (error: any) => toast.error(`Could not check that change: ${errorDetail(error)}`),
-  });
-
-  const applyMutation = useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      recipientsAPI.rename(id, name, true),
-    onSuccess: (response) => {
-      refreshAll();
-      closeEdit();
-      toast.success(response.data.message);
-    },
-    onError: (error: any) => toast.error(`Failed to rename: ${errorDetail(error)}`),
-  });
-
   const deleteMutation = useMutation({
     mutationFn: (id: number) => recipientsAPI.delete(id),
     onSuccess: () => {
@@ -162,28 +96,6 @@ export default function RecipientsPage() {
     },
     onError: (error: any) => toast.error(`Failed to delete recipient: ${errorDetail(error)}`),
   });
-
-  const unifyMutation = useMutation({
-    mutationFn: () => recipientsAPI.unifyDuplicates(),
-    onSuccess: (response) => {
-      refreshAll();
-      setUnifyOpen(false);
-      toast.success(response.data.message);
-    },
-    onError: (error: any) => toast.error(`Failed to unify: ${errorDetail(error)}`),
-  });
-
-  const openEdit = (recipient: Recipient, mode: EditMode) => {
-    setEditing({ recipient, mode });
-    setNewName(mode === 'rename' ? recipient.name : '');
-    setPreview(null);
-  };
-
-  const closeEdit = () => {
-    setEditing(null);
-    setNewName('');
-    setPreview(null);
-  };
 
   const viewTransactions = (recipient: Recipient) =>
     navigate('/transactions', { state: { presetFilters: { recipient: recipient.name } } });
@@ -200,14 +112,6 @@ export default function RecipientsPage() {
         (!needle || r.name.toLowerCase().includes(needle)),
     );
   }, [recipients, search, filterTab]);
-
-  const mergeTargets = useMemo(
-    () => recipients.filter((r) => r.id !== editing?.recipient.id).map((r) => r.name),
-    [recipients, editing],
-  );
-
-  const unchanged =
-    !editing || !newName.trim() || newName.trim() === editing.recipient.name;
 
   if (isError) {
     return <QueryError message="Failed to load recipients." onRetry={() => refetch()} />;
@@ -345,7 +249,7 @@ export default function RecipientsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => openEdit(r, 'rename')}
+                      onClick={() => setEditing({ recipient: r, mode: 'rename' })}
                       title="Rename"
                       aria-label={`Rename ${r.name}`}
                     >
@@ -354,7 +258,7 @@ export default function RecipientsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => openEdit(r, 'merge')}
+                      onClick={() => setEditing({ recipient: r, mode: 'merge' })}
                       disabled={recipients.length < 2}
                       title="Merge into another recipient"
                       aria-label={`Merge ${r.name} into another recipient`}
@@ -429,105 +333,7 @@ export default function RecipientsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Rename / Merge Dialog: nothing changes until the preview is confirmed */}
-      <Dialog open={!!editing} onOpenChange={(open) => !open && closeEdit()}>
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>
-              {editing?.mode === 'merge' ? 'Merge Recipient' : 'Rename Recipient'}
-            </DialogTitle>
-            <DialogDescription>
-              {editing?.mode === 'merge'
-                ? `Every transaction of "${editing?.recipient.name}" moves to the recipient you pick, and "${editing?.recipient.name}" is removed.`
-                : `Every transaction of "${editing?.recipient.name}" will carry the new name.`}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="recipient-new-name">
-                {editing?.mode === 'merge' ? 'Merge into' : 'New name'}
-              </Label>
-              {editing?.mode === 'merge' ? (
-                <Autocomplete
-                  id="recipient-new-name"
-                  options={mergeTargets}
-                  value={newName}
-                  // Autocomplete re-reports its value on any click outside it,
-                  // the Merge button included: only a real change voids the preview.
-                  onChange={(value) => {
-                    if (value === newName) return;
-                    setNewName(value);
-                    setPreview(null);
-                  }}
-                  placeholder="Search recipient..."
-                />
-              ) : (
-                <Input
-                  id="recipient-new-name"
-                  value={newName}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    setPreview(null);
-                  }}
-                  autoFocus
-                />
-              )}
-            </div>
-
-            {preview && (
-              <div className="rounded-lg border border-warning/20 bg-warning/10 p-4 space-y-2">
-                <p className="flex items-start gap-2 text-sm font-medium text-warning">
-                  <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                  Confirm before this goes ahead
-                </p>
-                <p className="text-sm text-foreground">
-                  <strong>{plural(preview.affected, 'transaction')}</strong> will move from "
-                  {preview.old_name}" to "{preview.new_name}".
-                </p>
-                {preview.merges_into_existing && (
-                  <p className="text-sm text-foreground">
-                    "{preview.new_name}" already has{' '}
-                    <strong>{plural(preview.existing_count, 'transaction')}</strong>: the two
-                    recipients become one.
-                  </p>
-                )}
-                <p className="text-sm text-foreground-muted">
-                  This cannot be undone. Amounts, accounts and balances are not affected.
-                </p>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={closeEdit}>
-              Cancel
-            </Button>
-            {!preview ? (
-              <Button
-                onClick={() =>
-                  editing &&
-                  previewMutation.mutate({ id: editing.recipient.id, name: newName.trim() })
-                }
-                loading={previewMutation.isPending}
-                disabled={unchanged}
-              >
-                Review change
-              </Button>
-            ) : (
-              <Button
-                onClick={() =>
-                  editing &&
-                  applyMutation.mutate({ id: editing.recipient.id, name: newName.trim() })
-                }
-                loading={applyMutation.isPending}
-              >
-                {preview.merges_into_existing ? 'Merge' : 'Rename'}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EditRecipientDialog editing={editing} recipients={recipients} onClose={() => setEditing(null)} />
 
       <ConfirmDialog
         open={!!deleting}
@@ -539,64 +345,8 @@ export default function RecipientsPage() {
         size="sm"
       />
 
-      {/* Unify Duplicates Dialog */}
-      <Dialog open={unifyOpen} onOpenChange={setUnifyOpen}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle>Unify Spellings</DialogTitle>
-            <DialogDescription>
-              Each recipient keeps the spelling it uses most. You can rename any of them
-              afterwards. Transfers, investments and debt payments are not touched.
-            </DialogDescription>
-          </DialogHeader>
 
-          <div className="py-4 max-h-[50vh] overflow-y-auto">
-            {duplicatesLoading ? (
-              <div className="flex justify-center py-8">
-                <Spinner className="w-5 h-5" />
-              </div>
-            ) : duplicates && duplicates.length > 0 ? (
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {duplicates.map((group) => (
-                  <li key={group.id} className="px-4 py-3 space-y-1">
-                    <p className="text-sm text-foreground">
-                      {group.spellings.map((s, i) => (
-                        <span key={s.name}>
-                          {i > 0 && <span className="text-foreground-muted">, </span>}"{s.name}"{' '}
-                          <span className="text-foreground-muted">({s.transaction_count})</span>
-                        </span>
-                      ))}
-                    </p>
-                    <p className="text-xs text-foreground-muted">
-                      Keeps <strong className="text-foreground">"{group.keep}"</strong>
-                      {group.affected > 0 && ` · ${plural(group.affected, 'transaction')} renamed`}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-foreground-muted text-center py-6">
-                Every recipient already uses a single spelling.
-              </p>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUnifyOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => unifyMutation.mutate()}
-              loading={unifyMutation.isPending}
-              disabled={!duplicates || duplicates.length === 0}
-            >
-              {duplicates && duplicates.length > 0
-                ? `Unify ${plural(duplicates.reduce((n, g) => n + g.affected, 0), 'transaction')}`
-                : 'Unify'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <UnifyDialog open={unifyOpen} onClose={() => setUnifyOpen(false)} />
     </div>
   );
 }
