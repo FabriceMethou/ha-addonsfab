@@ -1,3 +1,4 @@
+import { occasionLabel } from "../lib/occasions";
 import { Fragment, useState, useEffect, useMemo } from "react";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -461,6 +462,11 @@ export default function TransactionsPage() {
                     {transaction.refund_of && (
                       <Badge variant="info" size="sm" className="ml-2">
                         Refund
+                      </Badge>
+                    )}
+                    {occasionLabel(transaction.occasion) && (
+                      <Badge variant="secondary" size="sm" className="ml-2">
+                        {occasionLabel(transaction.occasion)}
                       </Badge>
                     )}
                     {LINKED_ROWS[transaction.origin] && (

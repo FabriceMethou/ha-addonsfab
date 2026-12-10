@@ -168,7 +168,7 @@ def test_correcting_a_payment_with_no_ledger_rows_creates_no_cash(api):
             VALUES (?, '2026-02-01', 50, 50, 0, 0)
         """, (debt,))
 
-    response = api.put(f"/api/debts/payments/{payment_rows(db, debt)[0]['id']}", json={"notes": "x"})
+    response = api.put(f"/api/debts/payments/{payment_rows(db, debt)[0]['id']}", json={"amount": 60})
 
     assert response.status_code == 400
     assert "no ledger" in response.json()["detail"]

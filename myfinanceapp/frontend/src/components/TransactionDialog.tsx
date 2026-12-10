@@ -3,6 +3,7 @@
 // Reconcile page. Its rules live here once: refunds and reimbursements, loan
 // payments booked like the Debts page, transfers, and what is refreshed after
 // a save.
+import { OCCASIONS, occasionLabel } from "../lib/occasions";
 import {
   createContext,
   useCallback,
@@ -194,7 +195,10 @@ function TransactionDialog({
   const queryClient = useQueryClient();
 
   const [selectedFormOwner, setSelectedFormOwner] = useState<string>("");
-  // The add window's "More" (owner, due date, description, tags), 2.53.0.
+  // What an expense was for (lib/occasions.ts); "" = the usual spending. Kept
+  // for the next line, like the date: a holiday is usually several lines.
+  const [occasion, setOccasion] = useState("");
+  // The add window's "More" (owner, due date, note, tags), 2.53.0.
   const [showMore, setShowMore] = useState(false);
   // For a category that is neither income nor spending: did the money come in?
   const [moneyIn, setMoneyIn] = useState(false);
@@ -467,6 +471,7 @@ function TransactionDialog({
   const resetFormCompletely = (preset: Partial<TransactionFormData> = {}) => {
     resetForm({ ...emptyForm(), ...preset });
     setSelectedFormOwner("");
+    setOccasion("");
     setAutoCategorizerConfidence(null);
     setRuleApplied(null);
     setAlwaysRule(false);
@@ -498,6 +503,7 @@ function TransactionDialog({
     const effectiveOwnerId =
       transaction.owner_id ?? transaction.effective_owner_id;
     setSelectedFormOwner(effectiveOwnerId?.toString() || "");
+    setOccasion(transaction.occasion || "");
     resetForm({
       account_id: transaction.account_id.toString(),
       date: transaction.date || format(new Date(), "yyyy-MM-dd"),
@@ -929,6 +935,7 @@ function TransactionDialog({
       is_pending: false,
       tags: formValues.tags || null,
       owner_id: selectedFormOwner ? parseInt(selectedFormOwner) : null,
+      occasion: selectedType?.category === "expense" ? occasion || null : null,
     };
 
     // Money arriving on this account: the transfer is entered from the account
@@ -1130,6 +1137,25 @@ function TransactionDialog({
             />
           </FormField>
     </>
+  );
+  // Only for spending: still counted, shown apart from the usual (2.67.0).
+  const occasionBlock = selectedType?.category === "expense" && (
+    <FormField
+      label="What was it for?"
+      helperText="Holidays and things for friends or family still count as spending, and show apart from your usual spending"
+    >
+      <Select value={occasion} onValueChange={setOccasion}>
+        <SelectTrigger id="transaction-occasion" aria-label="What was it for?">
+          <SelectValue>{occasionLabel(occasion) || "Our usual spending"}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="">Our usual spending</SelectItem>
+          {OCCASIONS.map((o) => (
+            <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FormField>
   );
   const dateBlock = (
     <>
@@ -1398,9 +1424,7 @@ function TransactionDialog({
     <>
           {/* Description Field */}
           <FormField
-            label={
-              isPickMode ? "Notes" : "Description"
-            }
+            label="Note"
             htmlFor="transaction-description"
             className="sm:col-span-2"
           >
@@ -1429,7 +1453,7 @@ function TransactionDialog({
                     onChange={field.onChange}
                     placeholder="Tags, separated by commas"
                     freeSolo
-                    helperText="For example: holiday, gift"
+                    helperText="For example: gift, work"
                   />
                 )}
               />
@@ -1484,6 +1508,7 @@ function TransactionDialog({
                   {afterCategoryBlock}
                   {accountBlock}
                   {dateBlock}
+                  {occasionBlock}
                   {moreShown ? (
                     <>
                       {ownerBlock}
@@ -1500,7 +1525,7 @@ function TransactionDialog({
                         aria-expanded={false}
                       >
                         <ChevronDown className="w-4 h-4 mr-2" />
-                        More: owner, due date, description, tags
+                        More: owner, due date, note, tags
                       </Button>
                     </div>
                   )}

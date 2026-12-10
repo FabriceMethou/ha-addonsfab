@@ -5,9 +5,70 @@ from datetime import datetime
 import json
 from utils import normalise_recipient
 from finance_db.base import DatabaseError
-from finance_db.sql import FLOW_CLAUSES, _BOND_COST_PRICE, _HOLDINGLESS_INVESTMENT_ACCOUNTS, _LATEST_BUY_PRICE, _LEDGER_BALANCE, _LOCKED_ROW_COLUMNS, _TRADE_ROW_IDS
+from finance_db.sql import FLOW_CLAUSES, _BOND_COST_PRICE, _HOLDINGLESS_INVESTMENT_ACCOUNTS, _LATEST_BUY_PRICE, _LEDGER_BALANCE, _LOAN_PAYMENT_ROW_IDS, _LOCKED_ROW_COLUMNS, _TRADE_ROW_IDS, OCCASIONS
 
 logger = logging.getLogger(__name__)
+
+
+def _filter_sql(filters: Optional[Dict[str, Any]]):
+    """The WHERE conditions of the transaction list, its count and its summary,
+    for `t` (transactions) joined to `a` (its account): one place, so the three
+    always describe the same lines."""
+    query, params = "", []
+    if not filters:
+        return query, params
+    if 'account_id' in filters:
+        query += " AND t.account_id = ?"
+        params.append(filters['account_id'])
+    if 'start_date' in filters:
+        query += " AND t.transaction_date >= ?"
+        params.append(filters['start_date'])
+    if 'end_date' in filters:
+        query += " AND t.transaction_date <= ?"
+        params.append(filters['end_date'])
+    if 'type_id' in filters:
+        # The household "Debt" category also shows every loan payment, both
+        # its rows (filed under Debt Interest and Debt Principal), as the Debt
+        # budget counts them (2.67.0: picking Debt found none of them).
+        query += f""" AND (t.type_id = ? OR (t.id IN ({_LOAN_PAYMENT_ROW_IDS})
+                     AND ? IN (SELECT id FROM transaction_types
+                                WHERE name = 'Debt' AND category = 'expense')))"""
+        params += [filters['type_id'], filters['type_id']]
+    if 'subtype_id' in filters:
+        query += " AND t.subtype_id = ?"
+        params.append(filters['subtype_id'])
+    if 'destinataire' in filters:
+        # Case-insensitive and partial: the field invites free text but
+        # matched exactly, so typing "carref" found nothing and
+        # "CARREFOUR" and "Carrefour" behaved as different payees.
+        query += " AND LOWER(t.destinataire) LIKE LOWER(?)"
+        params.append(f"%{filters['destinataire']}%")
+    if 'tags' in filters:
+        query += " AND t.tags LIKE ?"
+        params.append(f"%{filters['tags']}%")
+    if 'occasion' in filters:
+        # 'usual' = no occasion; 'exceptional' = any of them.
+        if filters['occasion'] == 'usual':
+            query += " AND t.occasion IS NULL"
+        elif filters['occasion'] == 'exceptional':
+            query += " AND t.occasion IS NOT NULL"
+        else:
+            query += " AND t.occasion = ?"
+            params.append(filters['occasion'])
+    if 'flow' in filters:
+        query += f" AND ({FLOW_CLAUSES[filters['flow']]})"
+    if 'owner_id' in filters:
+        query += " AND COALESCE(t.owner_id, a.owner_id) = ?"
+        params.append(filters['owner_id'])
+    if 'transfer_account_id' in filters:
+        query += " AND t.transfer_account_id = ?"
+        params.append(filters['transfer_account_id'])
+    if filters.get('trades_only'):
+        query += f" AND t.id IN ({_TRADE_ROW_IDS})"
+    if 'holding_id' in filters:
+        query += f" AND t.id IN ({_TRADE_ROW_IDS} AND holding_id = ?)"
+        params.append(filters['holding_id'])
+    return query, params
 
 
 class TransactionsMixin:
@@ -352,8 +413,8 @@ class TransactionsMixin:
             (account_id, transaction_date, due_date, amount, currency, description,
              destinataire, type_id, subtype_id, tags, transfer_account_id,
              is_transfer, linked_transfer_id, is_duplicate_flag, recurring_template_id, confirmed, is_historical, transfer_amount, owner_id,
-             refund_of_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             refund_of_id, occasion)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             transaction_data['account_id'],
             transaction_data['transaction_date'],
@@ -374,7 +435,8 @@ class TransactionsMixin:
             is_historical,
             transaction_data.get('transfer_amount'),
             transaction_data.get('owner_id'),
-            transaction_data.get('refund_of_id')
+            transaction_data.get('refund_of_id'),
+            transaction_data.get('occasion')
         ))
 
         transaction_id = cursor.lastrowid
@@ -513,46 +575,9 @@ class TransactionsMixin:
                 LEFT JOIN banks tb ON ta.bank_id = tb.id
                 WHERE 1=1
             """
-            params = []
 
-            if filters:
-                if 'account_id' in filters:
-                    query += " AND t.account_id = ?"
-                    params.append(filters['account_id'])
-                if 'start_date' in filters:
-                    query += " AND t.transaction_date >= ?"
-                    params.append(filters['start_date'])
-                if 'end_date' in filters:
-                    query += " AND t.transaction_date <= ?"
-                    params.append(filters['end_date'])
-                if 'type_id' in filters:
-                    query += " AND t.type_id = ?"
-                    params.append(filters['type_id'])
-                if 'subtype_id' in filters:
-                    query += " AND t.subtype_id = ?"
-                    params.append(filters['subtype_id'])
-                if 'destinataire' in filters:
-                    # Case-insensitive and partial: the field invites free text but
-                    # matched exactly, so typing "carref" found nothing and
-                    # "CARREFOUR" and "Carrefour" behaved as different payees.
-                    query += " AND LOWER(t.destinataire) LIKE LOWER(?)"
-                    params.append(f"%{filters['destinataire']}%")
-                if 'tags' in filters:
-                    query += " AND t.tags LIKE ?"
-                    params.append(f"%{filters['tags']}%")
-                if 'flow' in filters:
-                    query += f" AND ({FLOW_CLAUSES[filters['flow']]})"
-                if 'owner_id' in filters:
-                    query += " AND COALESCE(t.owner_id, a.owner_id) = ?"
-                    params.append(filters['owner_id'])
-                if 'transfer_account_id' in filters:
-                    query += " AND t.transfer_account_id = ?"
-                    params.append(filters['transfer_account_id'])
-                if filters.get('trades_only'):
-                    query += f" AND t.id IN ({_TRADE_ROW_IDS})"
-                if 'holding_id' in filters:
-                    query += f" AND t.id IN ({_TRADE_ROW_IDS} AND holding_id = ?)"
-                    params.append(filters['holding_id'])
+            where, params = _filter_sql(filters)
+            query += where
 
             query += " ORDER BY t.transaction_date DESC, t.created_at DESC"
 
@@ -575,47 +600,25 @@ class TransactionsMixin:
             cursor = conn.cursor()
 
             query = "SELECT COUNT(*) FROM transactions t JOIN accounts a ON t.account_id = a.id WHERE 1=1"
-            params = []
 
-            if filters:
-                if 'account_id' in filters:
-                    query += " AND t.account_id = ?"
-                    params.append(filters['account_id'])
-                if 'start_date' in filters:
-                    query += " AND t.transaction_date >= ?"
-                    params.append(filters['start_date'])
-                if 'end_date' in filters:
-                    query += " AND t.transaction_date <= ?"
-                    params.append(filters['end_date'])
-                if 'type_id' in filters:
-                    query += " AND t.type_id = ?"
-                    params.append(filters['type_id'])
-                if 'subtype_id' in filters:
-                    query += " AND t.subtype_id = ?"
-                    params.append(filters['subtype_id'])
-                if 'owner_id' in filters:
-                    query += " AND COALESCE(t.owner_id, a.owner_id) = ?"
-                    params.append(filters['owner_id'])
-                if 'destinataire' in filters:
-                    # Case-insensitive and partial: the field invites free text but
-                    # matched exactly, so typing "carref" found nothing and
-                    # "CARREFOUR" and "Carrefour" behaved as different payees.
-                    query += " AND LOWER(t.destinataire) LIKE LOWER(?)"
-                    params.append(f"%{filters['destinataire']}%")
-                if 'tags' in filters:
-                    query += " AND t.tags LIKE ?"
-                    params.append(f"%{filters['tags']}%")
-                if 'flow' in filters:
-                    query += f" AND ({FLOW_CLAUSES[filters['flow']]})"
-                if filters.get('trades_only'):
-                    query += f" AND t.id IN ({_TRADE_ROW_IDS})"
-                if 'holding_id' in filters:
-                    query += f" AND t.id IN ({_TRADE_ROW_IDS} AND holding_id = ?)"
-                    params.append(filters['holding_id'])
+            where, params = _filter_sql(filters)
+            query += where
 
             cursor.execute(query, params)
             count = cursor.fetchone()[0]
             return count
+
+    def set_occasion(self, transaction_ids: List[int], occasion: Optional[str]) -> int:
+        """What these lines were for (a key of OCCASIONS, None = usual
+        spending). Changes nothing else, so any line may take it."""
+        if occasion is not None and occasion not in OCCASIONS:
+            raise ValueError("Unknown occasion")
+        if not transaction_ids:
+            return 0
+        with self.db_connection(commit=True) as conn:
+            marks = ",".join("?" * len(transaction_ids))
+            return conn.execute(f"UPDATE transactions SET occasion = ? WHERE id IN ({marks})",
+                                [occasion, *transaction_ids]).rowcount
 
     def get_transaction(self, transaction_id: int) -> Optional[Dict[str, Any]]:
         """Get a single transaction by ID."""
@@ -758,7 +761,7 @@ class TransactionsMixin:
             'description', 'destinataire', 'tags', 'confirmed', 'is_transfer',
             'transfer_account_id', 'transfer_amount', 'linked_transfer_id', 'is_historical', 'notes',
             'currency', 'original_amount', 'original_currency', 'exchange_rate', 'owner_id',
-            'refund_of_id'
+            'refund_of_id', 'occasion'
         }
         updates = {k: v for k, v in updates.items() if k in ALLOWED_COLUMNS}
         if not updates:

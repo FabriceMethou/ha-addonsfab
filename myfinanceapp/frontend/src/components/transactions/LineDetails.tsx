@@ -1,3 +1,5 @@
+import { TransactionNote } from "../NoteEditor";
+import { occasionLabel } from "../../lib/occasions";
 import { Link } from "react-router-dom";
 import { WorkCost } from "../WorkCost";
 import { Button, Badge } from "../shadcn";
@@ -96,14 +98,14 @@ export default function LineDetails({
                 </p>
               </div>
             )}
-            {transaction.description && (
-              <div className="sm:col-span-2">
-                <p className="text-xs text-foreground-muted mb-1">
-                  Description
-                </p>
-                <p className="text-sm font-medium text-foreground">
-                  {transaction.description}
-                </p>
+            <div className="sm:col-span-2">
+              <p className="text-xs text-foreground-muted mb-1">Note</p>
+              <TransactionNote transaction={transaction} className="font-medium" />
+            </div>
+            {occasionLabel(transaction.occasion) && (
+              <div>
+                <p className="text-xs text-foreground-muted mb-1">What it was for</p>
+                <Badge variant="secondary" size="sm">{occasionLabel(transaction.occasion)}</Badge>
               </div>
             )}
             {transaction.transfer_account_name && (
@@ -243,15 +245,17 @@ export default function LineDetails({
                   Turn into a refund
                 </Button>
               )}
-            {transaction.category === "income" &&
-              transaction.amount > 0 &&
+            {/* Any ordinary money coming in, whatever its category (2.67.0):
+                the server takes the same ones. */}
+            {transaction.amount > 0 &&
               !transaction.refund_of &&
-              !transaction.origin && (
+              !transaction.origin &&
+              !String(transaction.subtype_name || "").endsWith("(received)") && (
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => onTurnIntoLoan(transaction)}
-                  title="Money lent to you, filed as income: make it money received from the loan"
+                  title="Money lent to you: make it money received from the loan. Its recipient stays"
                 >
                   <Landmark className="w-4 h-4 mr-2" />
                   Turn into: Loan received

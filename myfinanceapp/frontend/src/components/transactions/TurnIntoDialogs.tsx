@@ -122,7 +122,7 @@ export function TurnIntoLoanReceivedDialog({
           <DialogTitle>Turn into: Loan received</DialogTitle>
           <DialogDescription>
             {transaction &&
-              `${formatCurrencyUtil(transaction.amount, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"} was money lent to you: it will stop counting as income and show as received on the loan.`}
+              `${formatCurrencyUtil(transaction.amount, transaction.account_currency || "EUR")} from ${transaction.destinataire || "—"} was money lent to you: it shows as received on the loan, and counts as neither income nor spending. ${transaction.destinataire ? `${transaction.destinataire} stays its recipient.` : ""}`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2 py-4">

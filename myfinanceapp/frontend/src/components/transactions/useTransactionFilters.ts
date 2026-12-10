@@ -13,6 +13,8 @@ const EMPTY_FILTERS = {
   recipient: "",
   tags: "",
   flow: "",
+  // "usual", "exceptional", or one occasion's key (lib/occasions.ts).
+  occasion: "",
   // "all": investment trades only; a holding id: that holding's trades.
   trades: "",
 };
@@ -31,6 +33,7 @@ export function filterParams(f: TransactionFilters) {
   if (f.recipient) params.recipient = f.recipient;
   if (f.tags) params.tags = f.tags;
   if (f.flow) params.flow = f.flow;
+  if (f.occasion) params.occasion = f.occasion;
   if (f.trades === "all") params.trades_only = true;
   else if (f.trades) params.holding_id = f.trades;
   return params;
@@ -49,7 +52,7 @@ export function useTransactionFilters(categories: any[] | undefined) {
     subcategory?: string;
   } | null>(null);
 
-  // A preset handed over by Reports, Recipients, a dashboard card or a holding.
+  // A preset handed over by Reports, Recipients, a dashboard card, a budget or a holding.
   useEffect(() => {
     const preset = (location.state as any)?.presetFilters;
     if (!preset) return;
@@ -59,6 +62,8 @@ export function useTransactionFilters(categories: any[] | undefined) {
       end_date: preset.end_date || "",
       recipient: preset.recipient || "",
       flow: preset.flow || "",
+      owner_id: preset.owner_id ? String(preset.owner_id) : "",
+      occasion: preset.occasion || "",
       trades: preset.holding_id ? String(preset.holding_id) : "",
     };
     if (preset.holding_id) setTradesOf(preset.holding_name || "this holding");
@@ -67,7 +72,7 @@ export function useTransactionFilters(categories: any[] | undefined) {
     // A dashboard card's banner explains the filter; keep the list in view.
     setShowFilters(!preset.flow);
     // The Recipients page and the dashboard cards explain their own preset.
-    setFromReports(!preset.recipient && !preset.flow && !preset.holding_id);
+    setFromReports(!preset.recipient && !preset.flow && !preset.holding_id && !preset.from_budget);
     if (preset.category_name)
       setCategoryName({ category: preset.category_name, subcategory: preset.subcategory_name });
     // Clear state so back-navigation doesn't re-apply

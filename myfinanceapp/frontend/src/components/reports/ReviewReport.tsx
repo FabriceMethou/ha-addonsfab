@@ -1,6 +1,7 @@
 // Reports › Review (2.39.0): a month or a year on one page, for the monthly
 // and yearly reviews. Every figure comes from the same rules as the other
 // tabs (app/review.py), so they always agree.
+import { OCCASIONS } from "../../lib/occasions";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -394,6 +395,15 @@ export default function ReviewReport({
               {money(totals[f.key])}
             </p>
             <p className="text-xs text-foreground-muted mb-3">{f.hint}</p>
+            {/* Of it, holidays and friends & family: still spending (2.67.0) */}
+            {f.key === "expenses" && (data.exceptional?.total ?? 0) > 0.005 && (
+              <p className="text-xs text-foreground-muted -mt-2 mb-3 tabular-nums">
+                Usual {money(data.exceptional!.usual)}
+                {OCCASIONS.filter((o) => data.exceptional!.by_occasion[o.value]).map((o) => (
+                  <span key={o.value}> · {o.label} {money(data.exceptional!.by_occasion[o.value])}</span>
+                ))}
+              </p>
+            )}
             {/* Paid back on loans: money that left, not spending (2.41.1) */}
             {f.key === "expenses" && data.loan_repaid > 0.005 && (
               <p className="text-xs text-foreground-muted -mt-2 mb-3">

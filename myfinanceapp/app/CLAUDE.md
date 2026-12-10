@@ -36,11 +36,10 @@ Come back to these once the current clean-up is finished; ask before starting.
   - **Wallet payments**: step 1 (2.29.0) collects the phone's raw
     notifications (`captured_notifications`); **step 2 is built (2.44.0)**
     for Trade Republic and Google Wallet, see *Phone payments* below. The
-    user chose to **review every line before it is added** at first. Still
-    to do, agreed: per-shop "add automatically" once trusted; reviewing on
-    the phone (the key may then confirm proposals, nothing more; phone key
-    write paths are listed in `get_current_user`, `PHONE_CAPTURE_PATH`);
-    Samsung Wallet once a real notification has been collected.
+    user chose to **review every line before it is added** at first; since
+    2.67.0 also from the phone app (see *Phone payments*). Still to do,
+    agreed: per-shop "add automatically" once trusted; Samsung Wallet once a
+    real notification has been collected.
   - **REWE eBon: on hold** (2026-12-02). The Wallet notifications give the
     amount and shop, and the user wants no item details and never pays cash
     at REWE. If it comes back: the server reads Gmail over IMAP (app password
@@ -375,7 +374,12 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `onSaved(saved)` passes transaction_id / payment_id to `/done`, which
   learns from it. The page uses its own query keys (`phone-*`): the new-look
   dashboard caches `investment-holdings` as the whole response, which
-  crashed it (`e2e/phone.spec.ts`).
+  crashed it (`e2e/phone.spec.ts`). 2.67.0: the page shows only To review
+  and Skipped (`TABS`; `STATUSES` names every status); `POST
+  /proposals/{id}/accept` adds a proposal exactly as `view` suggests it
+  (the phone app's Accept; a missing choice → 400 "finish it on the
+  website"). A phone key may post `accept`, `skip` and `already`
+  (`PHONE_REVIEW_PATH` in `api/auth.py`), nothing else.
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`
@@ -593,6 +597,25 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   one place every budget figure comes from (Budgets page, alerts, Monthly
   Summary, Review). Rows still filed under Debt itself count once.
   `test_release_2_41_0.py`.
+- **What an expense was for** (2.67.0, schema 19): `transactions.occasion`,
+  NULL = usual spending, else a key of `OCCASIONS` (`finance_db/sql.py`,
+  labels also in `frontend/src/lib/occasions.ts`: a new one goes in both).
+  Still spending and still in its budget; shown apart: each budget's
+  `by_occasion` in `get_budget_vs_actual`, Review's `exceptional`, the
+  dashboard's "Exceptional" card (summary with `occasion=exceptional`), the
+  `occasion` filter (`usual`, `exceptional` or a key) and
+  `POST /transactions/occasion` for ticked lines. Set in the add window
+  ("What was it for?", expenses only, kept for the next line).
+- **Filtering on "Debt"** (2.67.0): `_filter_sql` in
+  `finance_db/transactions.py` (the one WHERE builder of the list, its count
+  and its summary) also gives every loan payment row
+  (`_LOAN_PAYMENT_ROW_IDS`), as the Debt budget counts them. By Category ›
+  Debt relabels those rows "<loan> (paid back)".
+- **Notes** (2.67.0): `NoteEditor` (`TransactionNote`, `PaymentNote`) changes
+  a line's description, or a loan payment's own note, in place: line details,
+  Debts payments, the statement page's app lines. A note alone never locks
+  (not in `_LOCKED_ROW_COLUMNS`), and `update_debt_payment` with only
+  `notes` changes the note without recording the payment again.
 - `recategorize(ids, subtype)` changes the category of ticked lines (Transactions
   page) and backs "Move its lines" on the Categories page: trade and loan
   payment rows and refunds stay, transfers only go to a transfer category.
@@ -638,8 +661,10 @@ trades and loan payments are not recipients (`_PAYEE_ROW`).
   password change is enforced in `get_current_user`.
 - **Phone access keys** (`device_keys`, prefix `mfk_`, only a SHA-256 hash
   stored) are created by the phone app from a signed-in session. They are
-  read-only (GET only, plus `DELETE /auth/device-keys/current`), never admin,
-  and valid until revoked on the Security page or from the phone.
+  read-only (GET only, plus `DELETE /auth/device-keys/current`, posting
+  captured notifications, and accept / skip / already on a phone payment,
+  2.67.0), never admin, and valid until revoked on the Security page or from
+  the phone.
 - Every endpoint but `/api/auth/*` and `/health` requires a token.
 
 ## Tests

@@ -4,7 +4,11 @@ import logging
 
 #: Schema revision, written to PRAGMA user_version after init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
+#: What an expense was for when it is not the usual spending (schema 19): the
+#: key stored in transactions.occasion, and its label. NULL = usual spending.
+#: The web labels are in frontend/src/lib/occasions.ts.
+OCCASIONS = {'holiday': 'Holiday', 'family': 'Friends & family'}
 #: The oldest schema init_database() still opens. The upgrades from older ones
 #: were removed in 2.61.0; such a database is refused rather than half-upgraded.
 OLDEST_SCHEMA = 18
@@ -25,6 +29,11 @@ _APP_WRITTEN_ROW_IDS = """
 #: Subcategories only the app files rows under: picking one by hand writes a row
 #: with no loan payment or trade behind it. The Debt category itself stays open,
 #: because bank fees and credit cards live there next to each loan's subcategory.
+#: The ledger rows of loan payments: the interest row and the capital row.
+_LOAN_PAYMENT_ROW_IDS = """SELECT transaction_id FROM debt_payments WHERE transaction_id IS NOT NULL
+    UNION SELECT principal_transaction_id FROM debt_payments
+           WHERE principal_transaction_id IS NOT NULL"""
+
 _APP_OWNED_SUBTYPE_IDS = """
     SELECT ts.id FROM transaction_subtypes ts
       JOIN transaction_types tt ON tt.id = ts.type_id

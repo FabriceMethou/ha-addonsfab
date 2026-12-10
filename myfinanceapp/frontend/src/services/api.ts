@@ -338,6 +338,9 @@ export const transactionsAPI = {
       transaction_ids: transactionIds,
       subtype_id: subtypeId,
     }),
+  /** Mark the ticked lines as holiday, friends & family, or usual (null). */
+  setOccasion: (transactionIds: number[], occasion: string | null) =>
+    api.post("/api/transactions/occasion", { transaction_ids: transactionIds, occasion }),
   createRefund: (expenseId: number, data: Record<string, unknown>) =>
     api.post(`/api/transactions/${expenseId}/refunds`, data),
   /** Recent expenses that can still take a refund, searched by text or amount. */

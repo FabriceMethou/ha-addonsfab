@@ -3,8 +3,8 @@ Transactions API endpoints
 Manage financial transactions
 """
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import AfterValidator, BaseModel
+from typing import Annotated, List, Optional
 from datetime import datetime, date
 import sys
 import os
@@ -12,6 +12,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
 from database import FLOW_CLAUSES
+from finance_db.sql import OCCASIONS
 from utils import income_and_expense
 from api.auth import get_current_user, User
 from categorizer import TransactionCategorizer
@@ -33,6 +34,18 @@ import threading
 # which would cause partial model file writes and potential corruption.
 _categorizer_train_lock = threading.Lock()
 
+def _known_occasion(value: Optional[str]) -> Optional[str]:
+    """What an expense was for: a key of OCCASIONS; empty = usual spending."""
+    if not value:
+        return None
+    if value not in OCCASIONS:
+        raise ValueError(f"Unknown occasion: {value}")
+    return value
+
+
+Occasion = Annotated[Optional[str], AfterValidator(_known_occasion)]
+
+
 # Pydantic models
 class TransactionCreate(BaseModel):
     account_id: int
@@ -51,6 +64,7 @@ class TransactionCreate(BaseModel):
     # The expense this pays back (a refund or reimbursement): it then takes that
     # expense's category, with a positive amount. See database.add_refund.
     refund_of_id: Optional[int] = None
+    occasion: Occasion = None
 
 
 class RefundCreate(BaseModel):
@@ -76,6 +90,7 @@ class TransactionUpdate(BaseModel):
     is_pending: Optional[bool] = None
     tags: Optional[str] = None
     owner_id: Optional[int] = None  # Override owner; None = inherit from account
+    occasion: Occasion = None
 
 class TransactionFilter(BaseModel):
     account_id: Optional[int] = None
@@ -130,6 +145,7 @@ def get_transactions(
     recipient: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
+    occasion: Optional[str] = None,
     trades_only: bool = False,
     holding_id: Optional[int] = None,
     limit: int = Query(100, le=1000),
@@ -162,6 +178,8 @@ def get_transactions(
         filters['destinataire'] = recipient
     if tags:
         filters['tags'] = tags
+    if occasion:
+        filters['occasion'] = _check_occasion_filter(occasion)
     # Investment trades only, or the trades of one holding (its "See its trades").
     if trades_only:
         filters['trades_only'] = True
@@ -320,6 +338,7 @@ def create_transaction(
             'confirmed': not transaction.is_pending,  # Inverted: pending=True means confirmed=False
             'tags': transaction.tags,
             'owner_id': transaction.owner_id,  # None = inherit from account
+            'occasion': transaction.occasion,
             # A debt payment is left out of recipient management, spelling included.
         }
         transaction_id = db.add_transaction(transaction_data)
@@ -477,6 +496,28 @@ def make_refund(transaction_id: int, body: MakeRefund,
             "transaction_ids": ids}
 
 
+def _check_occasion_filter(occasion: str) -> str:
+    if occasion not in ('usual', 'exceptional', *OCCASIONS):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Unknown occasion: {occasion}")
+    return occasion
+
+
+class SetOccasion(BaseModel):
+    transaction_ids: List[int]
+    occasion: Occasion = None
+
+
+@router.post("/occasion")
+def set_occasion(body: SetOccasion, current_user: User = Depends(get_current_user)):
+    """Mark the lines ticked on the Transactions page as spent on a holiday,
+    for friends & family, or back to the usual spending."""
+    changed = db.set_occasion(body.transaction_ids, body.occasion)
+    label = OCCASIONS.get(body.occasion, 'usual spending')
+    return {"changed": changed,
+            "message": f"{changed} line{'s' if changed != 1 else ''} marked as {label}"}
+
+
 class Recategorize(BaseModel):
     transaction_ids: List[int]
     subtype_id: int
@@ -577,6 +618,7 @@ def get_transaction_summary(
     recipient: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
+    occasion: Optional[str] = None,
     trades_only: bool = False,
     holding_id: Optional[int] = None,
     current_user: User = Depends(get_current_user)
@@ -607,6 +649,8 @@ def get_transaction_summary(
         filters['destinataire'] = recipient
     if tags:
         filters['tags'] = tags
+    if occasion:
+        filters['occasion'] = _check_occasion_filter(occasion)
     if flow:
         filters['flow'] = _check_flow(flow)
     if trades_only:

@@ -1070,19 +1070,15 @@ def category_breakdown(
         }
         if owner_id:
             filters['owner_id'] = owner_id
+        # Filtering on "Debt" also gives every loan payment, both rows
+        # (2.67.0). They show as "<loan> (paid back)" (2.43.0): as the Debt
+        # budget, the Review and Spending Trends count them.
         transactions = db.get_transactions(filters=filters)
-        # "Debt" also shows every loan payment, both rows, as "<loan> (paid
-        # back)" (2.43.0): as the Debt budget, the Review and Spending Trends
-        # count it.
-        with_loans = type_row['name'] == 'Debt' and type_row['category'] == 'expense'
-        if with_loans:
-            loan_filters = {k: v for k, v in filters.items() if k != 'type_id'}
-            loan_rows = [dict(t, subtype_name=f"{t.get('subtype_name') or 'Loan'} (paid back)",
-                              category='expense')
-                         for t in db.get_transactions(filters=loan_filters)
-                         if t.get('origin') == 'loan_payment' and t.get('type_id') != type_id]
-            with_loans = bool(loan_rows)
-            transactions = transactions + loan_rows
+        loan_rows = [dict(t, subtype_name=f"{t.get('subtype_name') or 'Loan'} (paid back)",
+                          category='expense')
+                     for t in transactions if t.get('type_id') != type_id]
+        with_loans = bool(loan_rows)
+        transactions = [t for t in transactions if t.get('type_id') == type_id] + loan_rows
 
         # Aggregate by subcategory and by month. Income and expense categories
         # both read as a positive magnitude, and a refund lowers its expense

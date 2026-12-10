@@ -210,6 +210,36 @@ class Done(BaseModel):
     payment_id: Optional[int] = None
 
 
+@router.post("/proposals/{proposal_id}/accept")
+def accept(proposal_id: int, current_user: User = Depends(get_current_user)):
+    """Add the line exactly as suggested: the phone app's Accept (2.67.0). The
+    phone key may approve what the server proposes, never send its own
+    choices; a proposal missing a choice is finished on the website."""
+    p = _proposal(proposal_id)
+    if p['status'] != 'new':
+        raise HTTPException(status_code=400, detail="This one was already reviewed")
+    s = pp.view(db, p, {})['suggestion']
+    kind = p['kind']
+    category = s.get('category') or {}
+    body = Approval(account_id=s.get('account_id'))
+    if kind in ('card', 'wallet_card'):
+        body.type_id, body.subtype_id = category.get('type_id'), category.get('subtype_id')
+    elif kind == 'transfer_out':
+        body.loan_id, body.to_account_id = s.get('loan_id'), None if s.get('loan_id') else s.get('to_account_id')
+    elif kind == 'transfer_in':
+        body.from_account_id = s.get('from_account_id')
+    if kind in pp.INVEST_KINDS:
+        body.holding_id = s.get('holding_id')
+        body.shares = (s.get('shares_held') or 0) if kind == 'dividend' else s.get('shares')
+        if not body.holding_id or (kind != 'dividend' and not body.shares):
+            raise HTTPException(status_code=400, detail="Something is missing: finish it on the website")
+    if not body.account_id and kind != 'dividend':
+        raise HTTPException(status_code=400, detail="Something is missing: finish it on the website")
+    if kind == 'unknown':
+        raise HTTPException(status_code=400, detail="The app does not know this wording: finish it on the website")
+    return add(proposal_id, body, current_user)
+
+
 @router.post("/proposals/{proposal_id}/done")
 def added_by_hand(proposal_id: int, body: Optional[Done] = None,
                   current_user: User = Depends(get_current_user)):

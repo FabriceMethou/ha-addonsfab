@@ -532,6 +532,12 @@ class DebtsMixin:
         one transaction. `changes` may hold amount, payment_date, payment_type,
         account_id and notes. The other payments keep the split they were given.
         """
+        if set(changes) == {'notes'}:
+            # A note alone moves no money: no need to record the payment again.
+            with self.db_connection(commit=True) as conn:
+                found = conn.execute("UPDATE debt_payments SET notes = ? WHERE id = ?",
+                                     (changes['notes'], payment_id)).rowcount
+            return {'payment_id': payment_id} if found else None
         with self.db_connection(commit=False) as conn:
             payment = conn.execute("SELECT * FROM debt_payments WHERE id = ?", (payment_id,)).fetchone()
             if not payment:

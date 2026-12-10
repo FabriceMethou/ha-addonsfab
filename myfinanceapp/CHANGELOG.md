@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.67.0
+
+**What changes for you**
+- **Usual or exceptional spending.** When you add or change an expense, a new choice "What was it for?" says whether it was your usual spending, a **Holiday**, or something for **Friends & family**. It still counts as spending and in its budget, but it shows apart:
+  - each budget card says how much of it was usual, holiday, or friends & family
+  - the dashboard shows "Exceptional" this month, next to "Spent"
+  - Reports › Review splits the month's money out the same way
+  - on the Transactions page, tick several lines and choose "or mark them as" to mark a whole trip at once. The filters also have "What it was for"
+- **Click a budget** on the Budgets page to see the exact lines it counts for this month (or this year, for a yearly budget)
+- **Filtering on "Debt"** on the Transactions page shows your loan payments again
+- **Money lent to you** (like the car loan from family): "Turn into: Loan received" is now offered on any money that came in, whatever its category. The person who lent it stays its recipient
+- **Notes** can be changed right where you see them, without opening the whole line: on the Transactions page (every line, loan payments too), on the Debts page's payments, and on the bank statement page. The add window calls it "Note" too
+- **Phone payments** shows only what is left to review, and what you skipped (in case you want it back)
+- **On the phone app** (once its next version is installed): a card on Home says how many payments are waiting, and each can be accepted as suggested, marked already entered, or skipped. Anything still to choose is finished on the website
+
+**Behind the scenes**
+- The database gets one new column for "What was it for?"; it is added by itself when the add-on starts
+- The phone's access key may now accept, skip or mark "already entered" a payment waiting for review, and still nothing else
+- Changing only a loan payment's note no longer records the payment again
+
 ## 2.66.0
 
 **What changes for you**

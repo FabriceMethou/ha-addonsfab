@@ -190,6 +190,8 @@ class SchemaMixin:
                     owner_id INTEGER REFERENCES owners(id),
                     -- A refund points at the expense it pays back (schema 4)
                     refund_of_id INTEGER REFERENCES transactions(id),
+                    -- NULL: usual spending; else a key of OCCASIONS (schema 19)
+                    occasion TEXT,
                     FOREIGN KEY (account_id) REFERENCES accounts(id),
                     FOREIGN KEY (type_id) REFERENCES transaction_types(id),
                     FOREIGN KEY (subtype_id) REFERENCES transaction_subtypes(id),
@@ -692,6 +694,10 @@ class SchemaMixin:
                     PRIMARY KEY (month, account_id)
                 )
             """)
+
+            # Schema 19 (2.67.0): what an expense was for, apart from the usual.
+            if 'occasion' not in {c[1] for c in cursor.execute("PRAGMA table_info(transactions)")}:
+                cursor.execute("ALTER TABLE transactions ADD COLUMN occasion TEXT")
 
             # Stamp the schema revision. A migration added from now on is a
             # PRAGMA table_info guarded ALTER, and bumps SCHEMA_VERSION.

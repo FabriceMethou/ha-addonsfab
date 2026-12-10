@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { transactionsAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
+import { OCCASIONS } from "../../lib/occasions";
 
 /** Lines whose category can change: a trade's or loan payment's keeps the
  * app's, and a refund takes its expense's. */
@@ -13,7 +14,7 @@ export const canRecategorize = (t: any) =>
 const APP_ONLY_CATEGORIES = ["Investments", "Debt Interest", "Debt Principal"];
 
 /** Above the list: tick all the lines of the page, and give the ticked lines
- * another category and subcategory in one go. */
+ * another category and subcategory, or mark what they were for, in one go. */
 export default function SelectionBar({
   selected,
   selectable,
@@ -41,6 +42,17 @@ export default function SelectionBar({
     },
     onError: (error: any) =>
       toast.error(`Could not change them: ${error.response?.data?.detail || error.message}`),
+  });
+  const markOccasion = useMutation({
+    mutationFn: (occasion: string) =>
+      transactionsAPI.setOccasion([...selected], occasion === "usual" ? null : occasion),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries();
+      toast.success(response.data.message);
+      onSelect(new Set());
+    },
+    onError: (error: any) =>
+      toast.error(`Could not mark them: ${error.response?.data?.detail || error.message}`),
   });
   const allTicked =
     selectable.length > 0 && selectable.every((t) => selected.has(t.id));
@@ -113,6 +125,18 @@ export default function SelectionBar({
           >
             Apply
           </Button>
+          <span className="text-sm text-foreground-muted">or mark them as</span>
+          <Select value="" onValueChange={(value) => value && markOccasion.mutate(value)}>
+            <SelectTrigger className="w-48" aria-label="Mark what they were for">
+              <SelectValue placeholder="What they were for" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="usual">Our usual spending</SelectItem>
+              {OCCASIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button size="sm" variant="outline" onClick={() => onSelect(new Set())}>
             Clear
           </Button>

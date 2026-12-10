@@ -122,6 +122,9 @@ class _Lines:
         self.tracked = 0
         # Category name -> {'id', 'amount'}: spending by category, refunds deducted.
         self.by_category: Dict[str, Dict[str, Any]] = {}
+        # Occasion key -> spending marked as such (holiday, friends & family):
+        # counted in the spending above, shown apart from the usual (2.67.0).
+        self.by_occasion: Dict[str, float] = {}
         for t in self.rows:
             if t.get('origin') == 'loan_payment' and t.get('type_name') != 'Debt':
                 paid = rates.convert(-t['amount'], t.get('account_currency') or 'EUR', currency,
@@ -141,6 +144,8 @@ class _Lines:
             self.expenses += spent
             if exp:
                 self.daily[on] = self.daily.get(on, 0.0) + spent
+                if t.get('occasion'):
+                    self.by_occasion[t['occasion']] = self.by_occasion.get(t['occasion'], 0.0) + spent
             if t.get('category') == 'expense':
                 name = t.get('type_name') or 'Uncategorized'
                 entry = self.by_category.setdefault(name, {'id': t.get('type_id'), 'amount': 0.0})
@@ -605,6 +610,13 @@ def review(db, year: int, month: Optional[int], owner_id: Optional[int] = None,
         'period': period,
         'owner_id': owner_id,
         'totals': lines.totals(),
+        # Of the spending, what went on holidays or on friends & family; the
+        # rest is the usual spending.
+        'exceptional': {
+            'total': round(sum(lines.by_occasion.values()), 2),
+            'by_occasion': {k: round(v, 2) for k, v in lines.by_occasion.items()},
+            'usual': round(lines.expenses - sum(lines.by_occasion.values()), 2),
+        },
         'compared': compared,
         'changes': changes,
         # Charts (2.40.0)

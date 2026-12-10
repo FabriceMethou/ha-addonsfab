@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import jwt
+import re
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -16,6 +17,7 @@ from auth import AuthManager, DEVICE_KEY_PREFIX
 
 #: The only path a phone access key may write to (api/capture.py).
 PHONE_CAPTURE_PATH = "/api/capture/notifications"
+PHONE_REVIEW_PATH = re.compile(r"/api/phone/proposals/\d+/(accept|skip|already)")
 
 # Configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
@@ -162,11 +164,14 @@ def get_current_user(request: Request, token: str = Depends(oauth2_scheme)):
             raise credentials_exception
         disconnecting = (request.method == "DELETE"
                          and request.url.path.endswith("/api/auth/device-keys/current"))
-        # The one write a phone may make, agreed with the user: handing over
-        # the payment notifications it saw (api/capture.py). Nothing else.
+        # The writes a phone may make, agreed with the user: handing over the
+        # payment notifications it saw (api/capture.py), and since 2.67.0
+        # reviewing them: accept as suggested, skip, already entered.
         capturing = (request.method == "POST"
                      and request.url.path.rstrip("/") == PHONE_CAPTURE_PATH)
-        if request.method != "GET" and not disconnecting and not capturing:
+        reviewing = (request.method == "POST"
+                     and PHONE_REVIEW_PATH.fullmatch(request.url.path.rstrip("/")) is not None)
+        if request.method != "GET" and not disconnecting and not capturing and not reviewing:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                                 detail="A phone access key can only read")
         if key["requires_password_change"] and not request.url.path.startswith(_PASSWORD_CHANGE_PATHS):

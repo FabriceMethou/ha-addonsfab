@@ -1,3 +1,4 @@
+import { TransactionNote } from '../NoteEditor';
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { formatDate } from "../../lib/utils";
@@ -574,8 +575,9 @@ export default function StatementResults(props: Props) {
                           <TableCell className={`text-right font-medium ${tx.amount < 0 ? 'text-error' : 'text-success'}`}>
                             {formatCurrency(tx.amount)}
                           </TableCell>
-                          <TableCell hiddenOnMobile title={tx.destinataire || tx.description || ''}>
-                            {tx.destinataire || tx.description || '-'}
+                          <TableCell hiddenOnMobile title={tx.destinataire || ''}>
+                            {tx.destinataire || '-'}
+                            <TransactionNote transaction={tx} className="block text-xs mt-0.5" />
                             {(() => {
                               const hint = appHint(id);
                               if (hint?.kind === 'duplicate' && hint.other_date) {

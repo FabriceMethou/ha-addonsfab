@@ -1,5 +1,6 @@
 // Payment History of one loan: correcting or undoing a payment moves its ledger
 // rows and the loan balance together.
+import { PaymentNote } from "./NoteEditor";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit2, Trash2 } from "lucide-react";
@@ -183,7 +184,7 @@ export default function DebtPayments({
                 {payment.account_name || "-"}
               </TableCell>
               <TableCell className="text-sm">
-                {payment.notes || payment.description || "-"}
+                <PaymentNote payment={payment} />
               </TableCell>
               <TableCell className="text-right whitespace-nowrap">
                 <Button

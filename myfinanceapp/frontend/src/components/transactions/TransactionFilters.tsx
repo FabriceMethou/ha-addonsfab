@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { transactionsAPI } from "../../services/api";
 import { useAccounts, useOwners } from "../../hooks/useLists";
 import type { TransactionFilters as Filters } from "./useTransactionFilters";
+import { OCCASIONS } from "../../lib/occasions";
 
 interface Props {
   fromReports: boolean;
@@ -232,6 +233,27 @@ export default function TransactionFilters({
             placeholder="Any tag"
             freeSolo
           />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filter-occasion">What it was for</Label>
+          <Select
+            value={pendingFilters.occasion}
+            onValueChange={(value) =>
+              setPendingFilters({ ...pendingFilters, occasion: value })
+            }
+          >
+            <SelectTrigger id="filter-occasion">
+              <SelectValue placeholder="Everything" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Everything</SelectItem>
+              <SelectItem value="usual">Our usual spending</SelectItem>
+              <SelectItem value="exceptional">Exceptional (all kinds)</SelectItem>
+              {OCCASIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
       <div className="flex flex-wrap justify-between items-center gap-3 mt-4">

@@ -1,5 +1,6 @@
 // Budgets Page
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../contexts/ToastContext";
 import {
@@ -25,12 +26,13 @@ import {
 import { budgetsAPI } from "../services/api";
 import { format } from "date-fns";
 import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
-import { sumMoney, absMoney, subtractMoney } from "../lib/money";
+import { sumMoney, sumMoneyArray, absMoney, subtractMoney } from "../lib/money";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import PageHeader from "../components/PageHeader";
 import KPICard from "../components/KPICard";
 import ConfirmDialog from "../components/ConfirmDialog";
 import BudgetDialog from "../components/budgets/BudgetDialog";
+import { OCCASIONS } from "../lib/occasions";
 
 export default function BudgetsPage() {
   const toast = useToast();
@@ -41,6 +43,25 @@ export default function BudgetsPage() {
   const [expandedBudget, setExpandedBudget] = useState<number | null>(null);
   const [currentYear] = useState(new Date().getFullYear());
   const [currentMonth] = useState(new Date().getMonth() + 1);
+  const navigate = useNavigate();
+  // The lines a budget counts: its category and person, over its period (the
+  // month, or 1 January to the month's end for a yearly one).
+  const showLines = (item: any) => {
+    const monthEnd = format(new Date(currentYear, currentMonth, 0), "yyyy-MM-dd");
+    navigate("/transactions", {
+      state: {
+        presetFilters: {
+          category_name: item.type_name,
+          owner_id: item.owner_id || undefined,
+          start_date: item.period === "yearly"
+            ? `${currentYear}-01-01`
+            : format(new Date(currentYear, currentMonth - 1, 1), "yyyy-MM-dd"),
+          end_date: monthEnd,
+          from_budget: true,
+        },
+      },
+    });
+  };
 
   const queryClient = useQueryClient();
 
@@ -172,7 +193,20 @@ export default function BudgetsPage() {
               const remaining = item.budget - item.actual;
 
               return (
-                <Card key={item.budget_id} className="p-4 border border-border">
+                <div
+                  key={item.budget_id}
+                  className="glass p-4 border border-border cursor-pointer hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`${item.type_name}: show the lines counted in this budget`}
+                  onClick={() => showLines(item)}
+                  onKeyDown={(e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      showLines(item);
+                    }
+                  }}
+                >
                   <div className="flex justify-between items-center mb-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <h3 className="font-medium text-foreground truncate">
@@ -214,7 +248,17 @@ export default function BudgetsPage() {
                     {item.alert_levels?.length > 0 &&
                       ` · extra alerts at ${item.alert_levels.map((l: number) => `${l}%`).join(", ")}`}
                   </p>
-                </Card>
+                  {Object.keys(item.by_occasion || {}).length > 0 && (
+                    <p className="text-xs text-foreground-muted mt-1 tabular-nums">
+                      {[
+                        `Usual ${formatCurrency(subtractMoney(item.actual, sumMoneyArray(Object.values(item.by_occasion) as number[])))}`,
+                        ...OCCASIONS.filter((o) => item.by_occasion[o.value]).map(
+                          (o) => `${o.label} ${formatCurrency(item.by_occasion[o.value])}`,
+                        ),
+                      ].join(" · ")}
+                    </p>
+                  )}
+                </div>
               );
             })}
           </div>

@@ -1,7 +1,7 @@
 """FinanceDatabase methods: reports."""
 from typing import List, Dict, Any
 from finance_db.base import RateBook, parse_alert_levels
-from finance_db.sql import _APP_OWNED_SUBTYPE_IDS, _APP_WRITTEN_ROW_IDS, _BOND_COST_PRICE, _LAST_BUY_PRICE
+from finance_db.sql import _LOAN_PAYMENT_ROW_IDS, _APP_OWNED_SUBTYPE_IDS, _APP_WRITTEN_ROW_IDS, _BOND_COST_PRICE, _LAST_BUY_PRICE
 
 
 class ReportsMixin:
@@ -125,7 +125,7 @@ class ReportsMixin:
             cursor = conn.cursor()
             cursor.execute("""
                 SELECT t.type_id, COALESCE(t.owner_id, a.owner_id) AS owner_id,
-                       a.currency as account_currency, t.transaction_date,
+                       a.currency as account_currency, t.transaction_date, t.occasion,
                        SUM(-t.amount) as total
                 FROM transactions t
                 JOIN transaction_types tt ON t.type_id = tt.id
@@ -133,7 +133,8 @@ class ReportsMixin:
                 WHERE tt.category = 'expense'
                   AND t.transaction_date >= ?
                   AND t.transaction_date < ?
-                GROUP BY t.type_id, COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date
+                GROUP BY t.type_id, COALESCE(t.owner_id, a.owner_id), a.currency,
+                         t.transaction_date, t.occasion
             """, (year_start.isoformat(), next_month_start))
             rows = cursor.fetchall()
 
@@ -147,21 +148,18 @@ class ReportsMixin:
                 "SELECT id FROM transaction_types WHERE name = 'Debt' AND category = 'expense'"
             ).fetchone()
             if debt_type:
-                rows = list(rows) + cursor.execute("""
+                rows = list(rows) + cursor.execute(f"""
                     SELECT ? AS type_id, COALESCE(t.owner_id, a.owner_id) AS owner_id,
-                           a.currency AS account_currency, t.transaction_date,
+                           a.currency AS account_currency, t.transaction_date, t.occasion,
                            SUM(-t.amount) AS total
                     FROM transactions t
                     JOIN accounts a ON t.account_id = a.id
-                    WHERE t.id IN (SELECT transaction_id FROM debt_payments
-                                    WHERE transaction_id IS NOT NULL
-                                   UNION
-                                   SELECT principal_transaction_id FROM debt_payments
-                                    WHERE principal_transaction_id IS NOT NULL)
+                    WHERE t.id IN ({_LOAN_PAYMENT_ROW_IDS})
                       AND t.type_id != ?
                       AND t.transaction_date >= ?
                       AND t.transaction_date < ?
-                    GROUP BY COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date
+                    GROUP BY COALESCE(t.owner_id, a.owner_id), a.currency, t.transaction_date,
+                             t.occasion
                 """, (debt_type['id'], debt_type['id'], year_start.isoformat(),
                       next_month_start)).fetchall()
 
@@ -179,6 +177,9 @@ class ReportsMixin:
             # The same, since 1 January, for yearly budgets
             year_by_type_and_owner = {}
             year_by_type_all = {}
+            # The part of each of these spent on an occasion (holiday, friends
+            # & family): (bucket, key, occasion) -> amount; still counted above.
+            on_occasion = {}
 
             for row in rows:
                 type_id = row['type_id']
@@ -203,6 +204,13 @@ class ReportsMixin:
                 year_by_type_all[type_id] = year_by_type_all.get(type_id, 0) + converted_all
                 if in_month:
                     actual_by_type_all[type_id] = actual_by_type_all.get(type_id, 0) + converted_all
+                occasion = row['occasion']
+                if occasion:
+                    for bucket, k, value in (('year', key, converted_owner),
+                                             ('year', type_id, converted_all),
+                                             ('month', key, converted_owner if in_month else 0),
+                                             ('month', type_id, converted_all if in_month else 0)):
+                        on_occasion[bucket, k, occasion] = on_occasion.get((bucket, k, occasion), 0) + value
 
             # Compare budgets vs actual
             results = []
@@ -223,6 +231,11 @@ class ReportsMixin:
                     actual = by_type.get(budget['type_id'], 0)
                 # Refunds larger than the month's spending leave nothing spent.
                 actual = max(0.0, actual)
+                scope = (budget['type_id'], budget_owner_id) if budget_owner_id else budget['type_id']
+                bucket = 'year' if yearly else 'month'
+                by_occasion = {occ: round(rates.convert(amount, budget_currency, display_currency), 2)
+                               for (b, k, occ), amount in on_occasion.items()
+                               if b == bucket and k == scope and round(amount, 2) > 0}
 
                 difference = budget_amount - actual
                 percentage = (actual / budget_amount * 100) if budget_amount > 0 else 0
@@ -256,7 +269,9 @@ class ReportsMixin:
                     'status': 'over' if difference < 0 else 'under' if difference > 0 else 'exact',
                     'budget_currency': budget_currency,
                     'budget_original': round(budget_amount, 2),
-                    'actual_original': round(actual, 2)
+                    'actual_original': round(actual, 2),
+                    # Of `actual`, what went on each occasion, in the display currency.
+                    'by_occasion': by_occasion,
                 })
 
             return {

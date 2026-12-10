@@ -70,6 +70,9 @@ function readLayout(key: string): Layout {
 }
 
 
+// Spelled out so Tailwind keeps each class: 4 to 6 cards in "This month".
+const XL_COLUMNS: Record<number, string> = { 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
+
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -102,6 +105,12 @@ export default function DashboardPage() {
     queryKey: ["transactions-summary", monthStart, monthEnd],
     queryFn: async () => (await transactionsAPI.getSummary({ start_date: monthStart, end_date: monthEnd })).data,
   });
+  // Spending marked as holiday or friends & family: part of Spent, shown apart.
+  const { data: exceptionalSummary } = useQuery({
+    queryKey: ["transactions-summary", "exceptional", monthStart, monthEnd],
+    queryFn: async () => (await transactionsAPI.getSummary({
+      start_date: monthStart, end_date: monthEnd, occasion: "exceptional" })).data,
+  });
   const { data: prevSummary } = useQuery({
     queryKey: ["transactions-summary-previous", prevStart, prevEnd],
     queryFn: async () => (await transactionsAPI.getSummary({ start_date: prevStart, end_date: prevEnd })).data,
@@ -122,8 +131,8 @@ export default function DashboardPage() {
 
   const { data: forecast } = useSpendingForecast(viewDate);
 
-  const showTransactions = (flow: string) =>
-    navigate("/transactions", { state: { presetFilters: { start_date: monthStart, end_date: monthEnd, flow } } });
+  const showTransactions = (flow: string, occasion?: string) =>
+    navigate("/transactions", { state: { presetFilters: { start_date: monthStart, end_date: monthEnd, flow, occasion } } });
 
   // ── Figures ───────────────────────────────────────────────────────────────
   const monthly = useMemo(
@@ -149,6 +158,7 @@ export default function DashboardPage() {
 
   const income = summary.data?.total_income ?? 0;
   const spent = summary.data?.total_expense ?? 0;
+  const exceptional = exceptionalSummary?.total_expense ?? 0;
   const saved = subtractMoney(income, spent);
   const prevIncome = prevSummary?.total_income ?? 0;
   const prevSpent = prevSummary?.total_expense ?? 0;
@@ -239,10 +249,15 @@ export default function DashboardPage() {
     month: (
       <section aria-labelledby="month-title" className="flex flex-col gap-3">
         <h2 id="month-title" className="text-lg font-semibold text-foreground">This month</h2>
-        <div className={`grid gap-4 grid-cols-2 ${repaidNow > 0.005 || repaidBefore > 0.005 ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+        <div className={`grid gap-4 grid-cols-2 ${XL_COLUMNS[4 + Number(repaidNow > 0.005 || repaidBefore > 0.005) + Number(exceptional > 0.005)]}`}>
           {[
             { label: "Money in", value: income, note: compare(income, prevIncome, true), flow: "income" },
             { label: "Spent", value: spent, note: compare(spent, prevSpent, false), flow: "expense" },
+            ...(exceptional > 0.005
+              ? [{ label: "Exceptional", value: exceptional,
+                   note: { text: "Holiday, friends & family: part of Spent", tone: "muted" },
+                   flow: "expense", occasion: "exceptional" }]
+              : []),
             { label: "Saved", value: saved,
               note: { text: `${income > 0 ? `${Math.round((saved / income) * 100)}% of what came in` : "Nothing came in yet"}. ${savingsWent}`, tone: "muted" },
               flow: "savings" },
@@ -252,7 +267,7 @@ export default function DashboardPage() {
                    note: { text: "Not spending: what you owe went down", tone: "muted" }, flow: "loan_repaid" }]
               : []),
           ].map((k) => (
-            <button key={k.label} type="button" onClick={() => showTransactions(k.flow)}
+            <button key={k.label} type="button" onClick={() => showTransactions(k.flow, "occasion" in k ? k.occasion : undefined)}
                     className={`${card} p-5 text-left flex flex-col justify-start hover:bg-card-hover transition-colors [&:last-child:nth-child(odd)]:col-span-2 xl:[&:last-child:nth-child(odd)]:col-span-1`}
                     aria-label={`${k.label}: ${money(k.value)}. Show the lines`}>
               <div className="text-sm text-foreground-muted">{k.label}</div>

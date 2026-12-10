@@ -39,7 +39,8 @@ export type Proposal = {
 };
 
 /** The review's tabs, by status. */
-export const TABS = [
+// Every status, for a proposal's badge; the page offers only TABS.
+export const STATUSES = [
   { value: "new", label: "To review" },
   { value: "added", label: "Added" },
   { value: "already", label: "Already entered" },
@@ -47,6 +48,8 @@ export const TABS = [
   { value: "dropped", label: "Dropped" },
   { value: "merged", label: "Merged" },
 ];
+// What is handled needs no looking at (2.67.0); a skip can still be undone.
+export const TABS = STATUSES.filter((t) => t.value === "new" || t.value === "skipped");
 
 const CARD = ["card", "wallet_card"];
 const INVEST = ["savings_plan", "saveback", "dividend"];
@@ -248,7 +251,7 @@ export default function ProposalCard({
         </div>
         {!isNew && (
           <Badge variant="outline">
-            {TABS.find((t) => t.value === p.status)?.label}
+            {STATUSES.find((t) => t.value === p.status)?.label}
             {p.decided_by ? ` by ${p.decided_by}` : ""}
           </Badge>
         )}
