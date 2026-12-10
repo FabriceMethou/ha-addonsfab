@@ -78,6 +78,7 @@ export {
   SelectLabel,
   SelectItem,
   SelectSeparator,
+  shownPlaceholder,
 } from "./Select";
 
 // Table exports

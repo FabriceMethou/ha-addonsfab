@@ -155,3 +155,8 @@ export {
   SelectScrollUpButton,
   SelectScrollDownButton,
 }
+
+/** A Select's placeholder while its value is "" (Radix 1 shows its own only
+ * for undefined); with a value, the chosen option shows as usual. */
+export const shownPlaceholder = (value: string | undefined, text: string) =>
+  value ? undefined : <span className="text-foreground-muted">{text}</span>;

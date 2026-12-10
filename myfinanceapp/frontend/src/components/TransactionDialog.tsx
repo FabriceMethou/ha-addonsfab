@@ -46,6 +46,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  shownPlaceholder,
 } from "./shadcn";
 import { AccountOptions } from "./AccountOptions";
 import { WorkCost } from "./WorkCost";
@@ -55,8 +56,6 @@ import {
   LOAN_CATEGORY,
   LOAN_RECEIVED_CATEGORY,
   REFUND_CATEGORY,
-  RefundExpensePicker,
-  RefundSplit,
   SpecialCategoryItems,
   refundSplitReady,
   type RefundPart,
@@ -68,11 +67,9 @@ import {
 // A refund has no subcategory of its own: it takes the expense's on saving. The
 // form's required field holds this until then.
 import InvestmentTradeEntry from "./transactions/InvestmentTradeEntry";
+import TransferFields from "./transactions/TransferFields";
+import { GoalFields, LoanFields, PaidFromGoalField, RefundFields } from "./transactions/SpecialEntryFields";
 import { useAccounts, useOwners } from "../hooks/useLists";
-/** A Select's placeholder while its value is "" (Radix 1 shows its own only
- * for undefined); with a value, the chosen option shows as usual. */
-const shownPlaceholder = (value: string | undefined, text: string) =>
-  value ? undefined : <span className="text-foreground-muted">{text}</span>;
 
 const REFUND_SUBTYPE = "refund";
 
@@ -1156,233 +1153,53 @@ function TransactionDialog({
           )}
     </>
   );
+  const form = { control, clearErrors, setValue, lockAccount: options.lockAccount };
   const modesBlock = (
     <>
-          {/* Refund or reimbursement: the expense it pays back, then how much */}
-          {mode === "refund" && !refundParts && (
-            <RefundExpensePicker
-              value={refundOf}
-              onChange={handleRefundOf}
-              editing={!!editingTransaction}
-            />
-          )}
-          {mode === "refund" &&
-            (refundOf || editingTransaction) &&
-            amountField}
-          {/* One payment back for several expenses: a part for each */}
-          {mode === "refund" && refundParts && (
-            <RefundSplit
-              total={Math.abs(parseFloat(formData.amount || "0"))}
-              currency={
-                sourceAccount?.currency || refundOf?.currency || "EUR"
-              }
-              parts={refundParts}
-              onChange={(parts) => {
-                setRefundParts(parts);
-                setRefundOf(parts[0]?.expense ?? null);
-              }}
-            />
-          )}
-          {mode === "refund" &&
-            refundOf &&
-            !refundParts &&
-            !editingTransaction && (
-              <div className="sm:col-span-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setRefundParts([
-                      { expense: refundOf, amount: "" },
-                      { expense: null, amount: "" },
-                    ])
-                  }
-                >
-                  It also pays back another expense
-                </Button>
-              </div>
-            )}
-
-          {/* Loan payment or money received: which loan */}
-          {isLoanMode && (
-            <FormField
-              label="Loan"
-              required
-              error={errors.subtype_id && "Choose the loan"}
-            >
-              <Controller
-                name="subtype_id"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value || ""}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      clearErrors("subtype_id");
-                      // Paid from the loan's account unless changed.
-                      const picked = activeLoans.find(
-                        (d: any) => String(d.id) === value,
-                      );
-                      if (picked?.linked_account_id && !options.lockAccount)
-                        setValue(
-                          "account_id",
-                          String(picked.linked_account_id),
-                          { shouldValidate: true },
-                        );
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose the loan" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {activeLoans.map((debt: any) => (
-                        <SelectItem key={debt.id} value={String(debt.id)}>
-                          {debt.creditor} —{" "}
-                          {formatCurrencyUtil(
-                            debt.current_balance,
-                            debt.currency,
-                          )}{" "}
-                          remaining
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          )}
-          {loan && amountField}
-          {loan && mode === "loan_received" && (
-            <p className="sm:col-span-2 text-xs text-foreground-muted">
-              Money lent to you, arriving on this account: neither income
-              nor spending. A loan paid out in parts takes one line per
-              part. What you owe does not change.
-            </p>
-          )}
-          {loan && mode === "loan" && (
-            <FormField label="Payment type">
-              <Select
-                value={loanPaymentType}
-                onValueChange={(value) =>
-                  setLoanPaymentType(value as "monthly" | "extra")
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="monthly">Monthly payment</SelectItem>
-                  <SelectItem value="extra">Extra payment</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormField>
-          )}
-          {loan && mode === "loan" && (
-            <p className="sm:col-span-2 text-xs text-foreground-muted">
-              {loanPaymentType === "monthly"
-                ? "Booked as on the Debts page: this month's interest as an expense (Debt Interest), the rest as capital repaid (Debt Principal)."
-                : "An extra payment is all capital repaid (Debt Principal): it lowers the loan and is not an expense."}
-            </p>
-          )}
-
-          {/* Put aside for a goal (2.42.0): which goal, then how much */}
-          {mode === "goal" && (
-            <FormField
-              label="Savings goal"
-              required
-              error={errors.subtype_id && "Choose the goal"}
-            >
-              <Controller
-                name="subtype_id"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value || ""}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      clearErrors("subtype_id");
-                      // Kept on the goal's account unless changed.
-                      const picked = activeGoals.find(
-                        (g: any) => String(g.id) === value,
-                      );
-                      if (picked?.account_id && !options.lockAccount)
-                        setValue("account_id", String(picked.account_id), {
-                          shouldValidate: true,
-                        });
-                      if (
-                        picked?.plan?.this_month_left > 0 &&
-                        !formData.amount
-                      )
-                        setValue(
-                          "amount",
-                          String(picked.plan.this_month_left),
-                          {
-                            shouldValidate: true,
-                          },
-                        );
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose the goal" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {activeGoals.map((g: any) => (
-                        <SelectItem key={g.id} value={String(g.id)}>
-                          {g.name} —{" "}
-                          {formatCurrencyUtil(g.current_amount, g.currency)}{" "}
-                          of{" "}
-                          {formatCurrencyUtil(g.target_amount, g.currency)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          )}
-          {goal && amountField}
-          {goal && (
-            <p
-              className={`sm:col-span-2 text-xs ${goalCurrencyError ? "text-error" : "text-foreground-muted"}`}
-            >
-              {goalCurrencyError ||
-                "The money stays on this account: the goal notes that this much of it is for the goal. Nothing is spent."}
-            </p>
-          )}
-
-          {/* Paid from a savings goal (2.42.0): a new expense lowers it */}
-          {!mode &&
-            !editingTransaction &&
-            selectedType?.category === "expense" &&
-            spendableGoals.length > 0 && (
-              <FormField
-                label="Paid from a savings goal (optional)"
-                helperText="For a purchase you saved for: the goal goes down by its amount"
-                className="sm:col-span-2"
-              >
-                <Select
-                  value={paidFromGoal}
-                  onValueChange={setPaidFromGoal}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="No, an ordinary expense" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">
-                      No, an ordinary expense
-                    </SelectItem>
-                    {spendableGoals.map((g: any) => (
-                      <SelectItem key={g.id} value={String(g.id)}>
-                        {g.name} —{" "}
-                        {formatCurrencyUtil(g.current_amount, g.currency)}{" "}
-                        saved
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-            )}
+      {mode === "refund" && (
+        <RefundFields
+          refundOf={refundOf}
+          onRefundOf={handleRefundOf}
+          parts={refundParts}
+          onParts={(parts) => {
+            setRefundParts(parts);
+            setRefundOf(parts[0]?.expense ?? null);
+          }}
+          editing={!!editingTransaction}
+          amountField={amountField}
+          total={Math.abs(parseFloat(formData.amount || "0"))}
+          currency={sourceAccount?.currency || refundOf?.currency || "EUR"}
+        />
+      )}
+      {isLoanMode && (
+        <LoanFields
+          form={form}
+          mode={mode}
+          loans={activeLoans}
+          loan={loan}
+          missing={!!errors.subtype_id}
+          amountField={amountField}
+          paymentType={loanPaymentType}
+          onPaymentType={setLoanPaymentType}
+        />
+      )}
+      {mode === "goal" && (
+        <GoalFields
+          form={form}
+          goals={activeGoals}
+          goal={goal}
+          missing={!!errors.subtype_id}
+          amountField={amountField}
+          currencyError={goalCurrencyError}
+          amountTyped={!!formData.amount}
+        />
+      )}
+      {!mode &&
+        !editingTransaction &&
+        selectedType?.category === "expense" &&
+        spendableGoals.length > 0 && (
+          <PaidFromGoalField goals={spendableGoals} value={paidFromGoal} onChange={setPaidFromGoal} />
+        )}
     </>
   );
   const afterCategoryBlock = (
@@ -1490,76 +1307,20 @@ function TransactionDialog({
             </FormField>
           )}
 
-          {/* Transfer Destination Account (the source, for an incoming line) */}
           {isTransfer && (
-            <FormField
-              label={
-                incomingTransfer ? "From account" : "To account"
-              }
-              required
-              error={errors.transfer_account_id?.message}
-              helperText={
-                incomingTransfer
-                  ? "The money arrived on this account; it came from there"
-                  : "The account the money goes to"
-              }
-              className="sm:col-span-2"
-            >
-              <Controller
-                name="transfer_account_id"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value || ""}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      clearErrors("transfer_account_id");
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue>
-                {shownPlaceholder(
-                  field.value,
-                  incomingTransfer ? "Choose the account it came from" : "Choose the account",
-                )}
-              </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <AccountOptions
-                        accounts={accountsData}
-                        exclude={formData.account_id}
-                      />
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
-          )}
-
-          {/* Cross-currency Transfer Amount */}
-          {isDifferentCurrency && (
-            <FormField
-              label={
-                incomingTransfer
-                  ? `Amount sent, in ${destinationAccount?.currency || "its currency"}`
-                  : `Amount in ${destinationAccount?.currency || "destination currency"}`
-              }
-              className="sm:col-span-2"
-              required
-              error={errors.transfer_amount?.message}
-              helperText={
-                incomingTransfer
-                  ? `Received: ${formData.amount} ${sourceAccount?.currency || ""}`
-                  : `Source: ${formData.amount} ${sourceAccount?.currency || ""} → Destination: ${destinationAccount?.currency || ""}`
-              }
-            >
-              <Input
-                type="number"
-                step="0.01"
-                {...register("transfer_amount")}
-                placeholder={`Amount in ${destinationAccount?.currency || ""}`}
-              />
-            </FormField>
+            <TransferFields
+              control={control}
+              register={register}
+              clearErrors={clearErrors}
+              accountError={errors.transfer_account_id?.message}
+              amountError={errors.transfer_amount?.message}
+              incoming={incomingTransfer}
+              accounts={accountsData}
+              fromAccountId={formData.account_id}
+              amount={formData.amount}
+              sourceCurrency={sourceAccount?.currency}
+              otherCurrency={isDifferentCurrency ? destinationAccount?.currency : undefined}
+            />
           )}
     </>
   );

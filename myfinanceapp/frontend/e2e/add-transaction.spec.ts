@@ -91,3 +91,26 @@ test("the add window keeps the rarely used fields under More", async ({ page }) 
   await expect(dialog.locator("#transaction-description")).toBeVisible();
   await expect(selectOf(dialog, "Owner")).toBeVisible();
 });
+
+test("a transfer: picks the other account and writes both sides", async ({ page }) => {
+  const headers = await signIn(page, "/transactions");
+  const dialog = await openAddWindow(page);
+
+  await pick(dialog, "Account", "E2E Checking");
+  await selectOf(dialog, "Category").click();
+  await page.getByRole("option", { name: "Transfer", exact: true }).click();
+  await selectOf(dialog, "Subcategory").click();
+  await page.getByRole("option").first().click();
+  await pick(dialog, "To account", "E2E Broker");
+  await amountField(dialog).fill("42");
+  await dialog.getByRole("button", { name: "Add Transaction" }).click();
+
+  await expect
+    .poll(async () =>
+      (await rowsOf(page.request, headers))
+        .filter((t: any) => Math.abs(t.amount) === 42 && t.linked_transfer_id)
+        .map((t: any) => t.amount)
+        .sort(),
+    )
+    .toEqual([-42, 42]);
+});
