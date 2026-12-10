@@ -1,5 +1,4 @@
 import { Fragment, useState, useEffect, useMemo } from "react";
-import { useLocation } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,6 +46,8 @@ import { TurnIntoRefundDialog, TurnIntoLoanReceivedDialog } from "../components/
 import { formatCurrency, formatTransactionDate } from "../components/transactions/format";
 import { useAccounts, useOwners } from "../hooks/useLists";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { filterParams, useTransactionFilters } from "../components/transactions/useTransactionFilters";
+import { exportTransactionsCsv } from "../components/transactions/exportCsv";
 
 
 
@@ -66,7 +67,6 @@ function dayLabel(date: string): string {
 
 export default function TransactionsPage() {
   const toast = useToast();
-  const location = useLocation();
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
   // Money that came in, filed as income, becoming a refund of an expense or
   // money received from a loan.
@@ -74,7 +74,6 @@ export default function TransactionsPage() {
   const [turningIntoLoan, setTurningIntoLoan] = useState<any>(null);
   // Lines ticked for "Change category".
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [showFilters, setShowFilters] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   // The expense whose "Record refund" dialog is open.
 
@@ -82,56 +81,6 @@ export default function TransactionsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  // Pending filters (what user is currently editing)
-  const [pendingFilters, setPendingFilters] = useState({
-    account_id: "",
-    owner_id: "",
-    category_id: "",
-    subcategory_id: "",
-    start_date: "",
-    end_date: "",
-    recipient: "",
-    tags: "",
-    flow: "",
-    // "all": investment trades only; a holding id: that holding's trades.
-    trades: "",
-  });
-
-  // Applied filters (what's actually used for the query)
-  const [appliedFilters, setAppliedFilters] = useState({
-    account_id: "",
-    owner_id: "",
-    category_id: "",
-    subcategory_id: "",
-    start_date: "",
-    end_date: "",
-    recipient: "",
-    tags: "",
-    flow: "",
-    // "all": investment trades only; a holding id: that holding's trades.
-    trades: "",
-  });
-
-  const [fromReports, setFromReports] = useState(false);
-  // The holding whose trades are shown, when opened from "See its trades".
-  const [tradesOf, setTradesOf] = useState("");
-  const [pendingCategoryName, setPendingCategoryName] = useState<{
-    category: string;
-    subcategory?: string;
-  } | null>(null);
-
-  // Check if pending filters differ from applied filters
-  const hasUnappliedChanges =
-    JSON.stringify(pendingFilters) !== JSON.stringify(appliedFilters);
-
-  // Apply filters when button is clicked
-  const applyFilters = () => {
-    setAppliedFilters({ ...pendingFilters });
-  };
-
-  // For backward compatibility with existing code
-  const filters = pendingFilters;
-  const debouncedFilters = appliedFilters;
 
   const { openAdd, openEdit } = useTransactionDialog();
 
@@ -176,74 +125,41 @@ export default function TransactionsPage() {
 
   const queryClient = useQueryClient();
 
+  const { data: categoriesData } = useQuery({
+    queryKey: ["categories-hierarchy"],
+    queryFn: async () => {
+      const response = await categoriesAPI.getHierarchy();
+      return response.data.categories;
+    },
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const {
+    pending: filters,
+    setPending: setPendingFilters,
+    applied: appliedFilters,
+    showFilters,
+    setShowFilters,
+    fromReports,
+    tradesOf,
+    hasUnappliedChanges,
+    apply: applyFilters,
+    clear: clearFilters,
+    setFlow,
+  } = useTransactionFilters(categoriesData);
+
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedFilters, pageSize]);
-  useEffect(() => setSelected(new Set()), [debouncedFilters, currentPage, pageSize]);
-
-  // Pre-apply filters when navigated from Reports page
-  useEffect(() => {
-    const state = location.state as any;
-    if (state?.presetFilters) {
-      const preset = state.presetFilters;
-      const newFilters = {
-        account_id: "",
-        owner_id: "",
-        category_id: "",
-        subcategory_id: "",
-        start_date: preset.start_date || "",
-        end_date: preset.end_date || "",
-        recipient: preset.recipient || "",
-        tags: "",
-        flow: preset.flow || "",
-        trades: preset.holding_id ? String(preset.holding_id) : "",
-      };
-      if (preset.holding_id) setTradesOf(preset.holding_name || "this holding");
-      setPendingFilters(newFilters);
-      setAppliedFilters(newFilters);
-      // A dashboard card's banner explains the filter; keep the list in view.
-      setShowFilters(!preset.flow);
-      // The Recipients page and the dashboard cards explain their own preset.
-      setFromReports(!preset.recipient && !preset.flow && !preset.holding_id);
-      if (preset.category_name) {
-        setPendingCategoryName({
-          category: preset.category_name,
-          subcategory: preset.subcategory_name,
-        });
-      }
-      // Clear state so back-navigation doesn't re-apply
-      window.history.replaceState({}, document.title);
-    }
-    // Mount-only on purpose: this consumes the preset handed over by the
-    // Reports page exactly once, then erases it from history.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Translate the UI filters into API query params. Shared by the paginated
-  // list and the summary so both always describe the same set of transactions.
-  const buildFilterParams = (f: typeof appliedFilters) => {
-    const params: any = {};
-    if (f.start_date) params.start_date = f.start_date;
-    if (f.end_date) params.end_date = f.end_date;
-    if (f.account_id) params.account_id = f.account_id;
-    if (f.owner_id) params.owner_id = f.owner_id;
-    if (f.category_id) params.type_id = f.category_id;
-    if (f.subcategory_id) params.subtype_id = f.subcategory_id;
-    if (f.recipient) params.recipient = f.recipient;
-    if (f.tags) params.tags = f.tags;
-    if (f.flow) params.flow = f.flow;
-    if (f.trades === "all") params.trades_only = true;
-    else if (f.trades) params.holding_id = f.trades;
-    return params;
-  };
+  }, [appliedFilters, pageSize]);
+  useEffect(() => setSelected(new Set()), [appliedFilters, currentPage, pageSize]);
 
   const { data: transactionsResponse, isLoading: transactionsLoading } =
     useQuery({
-      queryKey: ["transactions", debouncedFilters, currentPage, pageSize],
+      queryKey: ["transactions", appliedFilters, currentPage, pageSize],
       queryFn: async () => {
         const params = {
-          ...buildFilterParams(debouncedFilters),
+          ...filterParams(appliedFilters),
           limit: pageSize,
           offset: (currentPage - 1) * pageSize,
         };
@@ -261,10 +177,10 @@ export default function TransactionsPage() {
   // Totals for the whole filtered set — deliberately NOT derived from the
   // current page, and converted to the display currency server-side.
   const { data: summaryData, isLoading: summaryLoading } = useQuery({
-    queryKey: ["transactions-summary", "filtered", debouncedFilters],
+    queryKey: ["transactions-summary", "filtered", appliedFilters],
     queryFn: async () => {
       const response = await transactionsAPI.getSummary(
-        buildFilterParams(debouncedFilters),
+        filterParams(appliedFilters),
       );
       return response.data;
     },
@@ -278,59 +194,23 @@ export default function TransactionsPage() {
   const { data: investedCard } = useQuery({
     queryKey: [
       "investments-monthly-banner",
-      debouncedFilters.start_date,
-      debouncedFilters.end_date,
+      appliedFilters.start_date,
+      appliedFilters.end_date,
     ],
     queryFn: async () => {
       const response = await investmentsAPI.getMonthly({
-        start_date: debouncedFilters.start_date || undefined,
-        end_date: debouncedFilters.end_date || undefined,
+        start_date: appliedFilters.start_date || undefined,
+        end_date: appliedFilters.end_date || undefined,
       });
       return response.data;
     },
-    enabled: debouncedFilters.flow === "invested",
+    enabled: appliedFilters.flow === "invested",
   });
-
-  const setFlow = (flow: string) => {
-    setPendingFilters((f) => ({ ...f, flow }));
-    setAppliedFilters((f) => ({ ...f, flow }));
-  };
 
   const { data: accountsData } = useAccounts();
 
   const { data: ownersData } = useOwners();
 
-  const { data: categoriesData } = useQuery({
-    queryKey: ["categories-hierarchy"],
-    queryFn: async () => {
-      const response = await categoriesAPI.getHierarchy();
-      return response.data.categories;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
-
-  // Resolve category/subcategory names → IDs once categories are loaded
-  // (set by navigation from Reports)
-  useEffect(() => {
-    if (!pendingCategoryName || !categoriesData) return;
-    const cat = categoriesData.find(
-      (c: any) => c.name === pendingCategoryName.category,
-    );
-    if (cat) {
-      const sub = pendingCategoryName.subcategory
-        ? cat.subtypes?.find(
-            (s: any) => s.name === pendingCategoryName.subcategory,
-          )
-        : undefined;
-      const resolved = {
-        category_id: cat.id.toString(),
-        subcategory_id: sub ? sub.id.toString() : "",
-      };
-      setPendingFilters((prev) => ({ ...prev, ...resolved }));
-      setAppliedFilters((prev) => ({ ...prev, ...resolved }));
-    }
-    setPendingCategoryName(null);
-  }, [pendingCategoryName, categoriesData]);
 
   const { data: tagsData } = useQuery({
     queryKey: ["tags"],
@@ -356,47 +236,13 @@ export default function TransactionsPage() {
       row.origin === "trade" && row.trade_id
         ? investmentsAPI.deleteTransaction(row.trade_id)
         : transactionsAPI.delete(row.id),
-    onMutate: async (deleted: any) => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({
-        queryKey: ["transactions", debouncedFilters],
-      });
-
-      // Snapshot the previous value
-      const previousTransactions = queryClient.getQueryData([
-        "transactions",
-        debouncedFilters,
-      ]);
-
-      // Optimistically remove from the list
-      queryClient.setQueryData(
-        ["transactions", debouncedFilters],
-        (old: any[] | undefined) => {
-          if (!old) return old;
-          return old.filter((t: any) => t.id !== deleted.id);
-        },
-      );
-
+    onMutate: () => {
       // Close UI elements immediately for better UX
       setDeleteConfirm(null);
       setExpandedRow(null);
-
-      // Return context with the previous value
-      return { previousTransactions };
     },
-    onError: (error: any, _deleted, context) => {
-      // Rollback to previous state on error
-      if (context?.previousTransactions) {
-        queryClient.setQueryData(
-          ["transactions", debouncedFilters],
-          context.previousTransactions,
-        );
-      }
-      console.error("Failed to delete transaction:", error);
-      const errorMessage =
-        error.response?.data?.detail || error.message || "Unknown error";
-      toast.error(`Failed to delete transaction: ${errorMessage}`);
-    },
+    onError: (error: any) =>
+      toast.error(`Failed to delete transaction: ${error.response?.data?.detail || error.message}`),
     onSuccess: () => {
       toast.success("Transaction deleted successfully!");
     },
@@ -413,91 +259,15 @@ export default function TransactionsPage() {
     },
   });
 
-  const clearFilters = () => {
-    const emptyFilters = {
-      account_id: "",
-      owner_id: "",
-      category_id: "",
-      subcategory_id: "",
-      start_date: "",
-      end_date: "",
-      recipient: "",
-      tags: "",
-      flow: "",
-      trades: "",
-    };
-    setPendingFilters(emptyFilters);
-    setAppliedFilters(emptyFilters);
-    setFromReports(false);
-  };
-
   const hasActiveFilters =
     Object.values(appliedFilters).some((v) => v) ||
-    Object.values(pendingFilters).some((v) => v);
+    Object.values(filters).some((v) => v);
 
 
 
   const exportToCSV = () => {
-    if (!transactionsData || transactionsData.length === 0) {
-      toast.warning("No transactions to export");
-      return;
-    }
-
-    const headers = [
-      "ID",
-      "Date",
-      "Account",
-      "Amount",
-      "Currency",
-      "Category",
-      "Subcategory",
-      "Description",
-      "Recipient",
-      "Tags",
-    ];
-    const rows = transactionsData.map((t: any) => [
-      t.id,
-      t.date || "",
-      t.account_name || "",
-      t.amount,
-      t.account_currency || "EUR",
-      t.type_name || "",
-      t.subtype_name || "",
-      t.description || "",
-      t.destinataire || "",
-      t.tags || "",
-    ]);
-
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row: any[]) =>
-        row
-          .map((field: any) => {
-            const stringField = String(field);
-            if (
-              stringField.includes(",") ||
-              stringField.includes('"') ||
-              stringField.includes("\n")
-            ) {
-              return `"${stringField.replace(/"/g, '""')}"`;
-            }
-            return stringField;
-          })
-          .join(","),
-      ),
-    ].join("\n");
-
-    const dataBlob = new Blob([csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(dataBlob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `transactions_${format(new Date(), "yyyy-MM-dd_HHmmss")}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    if (!transactionsData?.length) toast.warning("No transactions to export");
+    else exportTransactionsCsv(transactionsData);
   };
 
   // Summary statistics for every transaction matching the current filters,
@@ -614,7 +384,7 @@ export default function TransactionsPage() {
         <TransactionFilters
           fromReports={fromReports}
           tradesOf={tradesOf}
-          pendingFilters={pendingFilters}
+          pendingFilters={filters}
           setPendingFilters={setPendingFilters}
           accountsData={accountsData}
           categoriesData={categoriesData}
