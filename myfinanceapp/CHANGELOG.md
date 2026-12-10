@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.57.1
+
+- The notification bell shows dates like the rest of the app, for example *9 Dec 2026, 18:10*
+
 ## 2.57.0
 
 **Settings**

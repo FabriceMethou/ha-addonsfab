@@ -1,6 +1,7 @@
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
 import {
   LayoutDashboard,
   Receipt,
@@ -210,7 +211,7 @@ function NotificationBell() {
                       <p className="text-xs text-foreground-muted mt-0.5 whitespace-pre-line">{note.message}</p>
                       {note.created_at && (
                         <p className="text-[10px] text-foreground-subtle mt-1">
-                          {new Date(note.created_at.replace(" ", "T") + "Z").toLocaleString()}
+                          {format(new Date(note.created_at.replace(" ", "T") + "Z"), "d MMM yyyy, HH:mm")}
                         </p>
                       )}
                     </div>
