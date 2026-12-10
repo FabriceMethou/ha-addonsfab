@@ -173,7 +173,7 @@ Each step waits for the user's go and ships as its own release. Proposed order:
    - Bundle the Inter font.
 2. **"Download all my data"** (all entities, open format; `export_to_json`).
 3. **Python stack upgrade:** FastAPI, Pydantic and pandas to current versions; unpin the Alpine base.
-4. **New look,** one release, Classic the default (see Design decisions).
+4. **New look,** one release (2.32.0), Classic the default at first. Classic was removed in 2.52.0 (see Design decisions).
 5. **Categorization rules:** "REWE → Groceries", applied on import, capture and entry.
 6. **Wallet payments become lines "To check"** (agreed in `CLAUDE.md`), with "add automatically" as a rule.
 7. ~~REWE receipts from Gmail~~: **on hold since 2026-12-02**. The phone notifications give the amount and shop; no item details are wanted, and REWE is never paid in cash.
@@ -201,13 +201,12 @@ Not chased on purpose (ruled out by `CLAUDE.md`): local-first sync, iOS or deskt
   - Smooth chart curves with fading fills; thin rounded bars with gradients.
   - No glow behind each figure and no hover wiggle.
   - Exact colour values are in the mockup's `palette()` / `SOFT` (light and dark).
-- **Old and new side by side:** Settings › Appearance › Look: **New look / Classic**, chosen per user and saved with the account. The classic UI stays fully usable; switching is one click and changes nothing in the data.
-- **Theme** (new look only): Same as my device / Light / Dark.
+- **Old and new side by side (until 2.52.0):** Settings › Appearance › Look offered **New look / Classic**, chosen per user. Classic was removed in 2.52.0; there is now one look.
+- **Theme:** Same as my device / Light / Dark.
 - **One release** for the whole new look, not page by page.
 - **Narrow screens are in scope:** the website is also used on phones until the phone app is ready.
 - **No app-wide person switcher.** Each page keeps its own "whose money" filter.
-- **Default:** Classic. Each person switches to the new look when they want to.
-- **Classic is kept** until the user and their wife have reviewed the new look; the user will say when it can go.
+- **Default:** Classic at first, until the household had reviewed the new look. The user then had Classic removed (2.52.0).
 - **Parts that depend on future features** (payments to check, bills, yearly return, search, category suggestion) are hidden in the first release, and each appears when its feature is built.
 
 ## Open questions for me
