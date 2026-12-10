@@ -16,53 +16,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useAppearance } from "../../contexts/AppearanceContext";
+import { type Colors, useChartColors } from "../../lib/chartColors";
 import { formatCurrency } from "../../lib/utils";
-
-type Colors = {
-  in: string;
-  out: string;
-  compared: string;
-  ink: string;
-  muted: string;
-  grid: string;
-  good: string;
-  bad: string;
-  idle: string;
-  /** A hover panel drawn by the chart library itself (nivo). */
-  tooltip: string;
-};
-
-const COLORS: Record<"light" | "dark", Colors> = {
-  light: {
-    in: "#3a5fc0",
-    out: "#c4621c",
-    compared: "#8a93a3",
-    ink: "rgb(39, 49, 66)",
-    muted: "rgb(86, 97, 115)",
-    grid: "rgba(15, 23, 42, 0.08)",
-    good: "rgb(42, 125, 93)",
-    bad: "rgb(181, 71, 60)",
-    idle: "rgba(15, 23, 42, 0.1)",
-    tooltip: "rgb(255, 255, 255)",
-  },
-  dark: {
-    in: "#5b8def",
-    out: "#dd7f30",
-    compared: "#7c8597",
-    ink: "rgb(221, 226, 234)",
-    muted: "rgb(163, 172, 186)",
-    grid: "rgba(255, 255, 255, 0.08)",
-    good: "rgb(122, 207, 164)",
-    bad: "rgb(238, 154, 146)",
-    idle: "rgba(255, 255, 255, 0.1)",
-    tooltip: "rgb(22, 27, 37)",
-  },
-};
-
-export function useChartColors(): Colors {
-  return COLORS[useAppearance().resolvedTheme];
-}
 
 /** "Jan", or "Jan 26" for January and the first month shown. */
 function monthTick(month: string, first: boolean) {

@@ -25,7 +25,7 @@ import AppInfoCard from "../components/settings/AppInfoCard";
 import PriceRefreshCard from "../components/settings/PriceRefreshCard";
 import DebugCard from "../components/settings/DebugCard";
 import CurrencyDialog from "../components/settings/CurrencyDialog";
-import DeleteCurrencyDialog from "../components/settings/DeleteCurrencyDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -369,10 +369,14 @@ export default function SettingsPage() {
         updateCurrencyMutation={updateCurrencyMutation}
       />
 
-      <DeleteCurrencyDialog
-        deleteCurrencyConfirm={deleteCurrencyConfirm}
-        deleteCurrencyMutation={deleteCurrencyMutation}
-        setDeleteCurrencyConfirm={setDeleteCurrencyConfirm}
+      <ConfirmDialog
+        open={!!deleteCurrencyConfirm}
+        onClose={() => setDeleteCurrencyConfirm(null)}
+        title="Delete this currency?"
+        description={deleteCurrencyConfirm &&
+          `${deleteCurrencyConfirm.code} - ${deleteCurrencyConfirm.name} is no longer offered for new accounts. Accounts already in it are not affected.`}
+        onConfirm={() => deleteCurrencyMutation.mutate(deleteCurrencyConfirm.code)}
+        pending={deleteCurrencyMutation.isPending}
       />
     </div>
   );

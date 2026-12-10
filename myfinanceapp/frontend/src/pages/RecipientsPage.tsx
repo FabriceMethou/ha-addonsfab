@@ -43,6 +43,7 @@ import {
 } from '../components/shadcn';
 import { recipientsAPI } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
+import ConfirmDialog from "../components/ConfirmDialog";
 
 interface Recipient {
   id: number;
@@ -528,37 +529,15 @@ export default function RecipientsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Dialog */}
-      <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Delete Recipient</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this recipient.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-warning/10 text-warning border border-warning/20">
-              <AlertTriangle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              <p className="text-sm">
-                Delete "{deleting?.name}"? No transaction uses it, so nothing else changes.
-              </p>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleting(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleting && deleteMutation.mutate(deleting.id)}
-              loading={deleteMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title="Delete this recipient?"
+        description={deleting && `"${deleting.name}" is deleted. No transaction uses it, so nothing else changes.`}
+        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        pending={deleteMutation.isPending}
+        size="sm"
+      />
 
       {/* Unify Duplicates Dialog */}
       <Dialog open={unifyOpen} onOpenChange={setUnifyOpen}>

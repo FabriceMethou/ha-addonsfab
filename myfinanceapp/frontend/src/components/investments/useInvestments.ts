@@ -9,6 +9,7 @@ import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
 import { useIsMobile } from "../../hooks/useBreakpoint";
 import { usePriceUpdates } from "./usePriceUpdates";
 import { TAB_HOLDINGS, type SecurityFormData, type HoldingFormData, type TransactionFormData } from "./shared";
+import { useOwners } from "../../hooks/useLists";
 
 export function useInvestments() {
   const isMobile = useIsMobile();
@@ -705,10 +706,7 @@ export function useInvestments() {
     ).length || 0;
   const manualOnlyCount = (holdingsData?.length || 0) - autoUpdateableCount;
 
-  const { data: owners } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => (await accountsAPI.getOwners()).data.owners || [],
-  });
+  const { data: owners } = useOwners();
 
   const matchesFilters = (holding: any) => {
     if (accountFilter && String(holding.account_id) !== accountFilter) return false;

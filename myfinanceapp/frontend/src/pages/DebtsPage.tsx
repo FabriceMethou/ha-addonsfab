@@ -12,7 +12,7 @@ import {
   Switch,
   DebtsSkeleton,
 } from "../components/shadcn";
-import { debtsAPI, accountsAPI, currenciesAPI } from "../services/api";
+import { debtsAPI } from "../services/api";
 import { useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { useToast } from "../contexts/ToastContext";
@@ -27,8 +27,9 @@ import ActiveDebts from "../components/debts/ActiveDebts";
 import ClosedDebts from "../components/debts/ClosedDebts";
 import DebtDialog from "../components/debts/DebtDialog";
 import PaymentDialog from "../components/debts/PaymentDialog";
-import DeleteDebtDialog from "../components/debts/DeleteDebtDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
 import ScheduleDialog from "../components/debts/ScheduleDialog";
+import { useAccounts, useCurrencies } from "../hooks/useLists";
 
 export default function DebtsPage() {
   const toast = useToast();
@@ -112,24 +113,10 @@ export default function DebtsPage() {
   });
 
   // Fetch accounts for linking
-  const { data: accountsData } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => {
-      const response = await accountsAPI.getAll();
-      return response.data.accounts;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accountsData } = useAccounts();
 
   // Fetch currencies for dropdown
-  const { data: currenciesData } = useQuery({
-    queryKey: ["currencies"],
-    queryFn: async () => {
-      const response = await currenciesAPI.getAll();
-      return response.data.currencies;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: currenciesData } = useCurrencies();
 
   // Create debt mutation
   const createMutation = useMutation({
@@ -469,10 +456,14 @@ export default function DebtsPage() {
       />
 
       {/* Delete Confirmation Dialog */}
-      <DeleteDebtDialog
-        deleteConfirm={deleteConfirm}
-        deleteMutation={deleteMutation}
-        setDeleteConfirm={setDeleteConfirm}
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        title="Delete this debt?"
+        description={deleteConfirm && `"${deleteConfirm.creditor}" is deleted, with every payment made on it.`}
+        onConfirm={() => deleteMutation.mutate(deleteConfirm.id)}
+        pending={deleteMutation.isPending}
+        size="sm"
       />
 
       {/* Amortization Schedule Dialog */}

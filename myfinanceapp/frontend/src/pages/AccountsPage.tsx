@@ -40,15 +40,13 @@ import {
   FormField,
   AccountsSkeleton,
 } from "../components/shadcn";
-import {
-  AlertTriangle,
-} from "lucide-react";
-
 import AccountsList from "../components/accounts/AccountsList";
 import BanksList from "../components/accounts/BanksList";
 import OwnersList from "../components/accounts/OwnersList";
 import AccountDialog from "../components/accounts/AccountDialog";
 import BalanceValidationDialog from "../components/accounts/BalanceValidationDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
+import { useAccounts, useCurrencies, useOwners } from "../hooks/useLists";
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -105,14 +103,7 @@ export default function AccountsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  const { data: accountsData, isLoading: accountsLoading } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => {
-      const response = await accountsAPI.getAll();
-      return response.data.accounts;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accountsData, isLoading: accountsLoading } = useAccounts();
 
   const { data: settings } = useQuery({
     queryKey: ["settings"],
@@ -131,14 +122,7 @@ export default function AccountsPage() {
     staleTime: 30 * 60 * 1000,
   });
 
-  const { data: ownersData } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => {
-      const response = await accountsAPI.getOwners();
-      return response.data.owners;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: ownersData } = useOwners();
 
   const { data: summaryData } = useQuery({
     queryKey: ["accounts-summary"],
@@ -160,14 +144,7 @@ export default function AccountsPage() {
     return { reserved: a.allocated, free: a.available };
   };
 
-  const { data: currenciesData } = useQuery({
-    queryKey: ["currencies"],
-    queryFn: async () => {
-      const response = await currenciesAPI.getAll();
-      return response.data.currencies;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: currenciesData } = useCurrencies();
 
   const { data: accountTypesData } = useQuery({
     queryKey: ["account-types"],
@@ -920,119 +897,33 @@ export default function AccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Bank Confirmation */}
-      <Dialog
+      <ConfirmDialog
         open={!!deleteBankConfirm}
-        onOpenChange={() => setDeleteBankConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm delete bank</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this bank from your account list.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning">
-              <AlertTriangle className="w-4 h-4" />
-              <span className="text-sm">
-                Are you sure you want to delete "{deleteBankConfirm?.name}"?
-              </span>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteBankConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteBankMutation.mutate(deleteBankConfirm.id)}
-              loading={deleteBankMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Owner Confirmation */}
-      <Dialog
+        onClose={() => setDeleteBankConfirm(null)}
+        title="Delete this bank?"
+        description={deleteBankConfirm && `"${deleteBankConfirm.name}" is deleted from the list of banks.`}
+        onConfirm={() => deleteBankMutation.mutate(deleteBankConfirm.id)}
+        pending={deleteBankMutation.isPending}
+        size="sm"
+      />
+      <ConfirmDialog
         open={!!deleteOwnerConfirm}
-        onOpenChange={() => setDeleteOwnerConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm delete owner</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this owner from your account list.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning">
-              <AlertTriangle className="w-4 h-4" />
-              <span className="text-sm">
-                Are you sure you want to delete "{deleteOwnerConfirm?.name}"?
-              </span>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteOwnerConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteOwnerMutation.mutate(deleteOwnerConfirm.id)}
-              loading={deleteOwnerMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Account Confirmation */}
-      <Dialog
+        onClose={() => setDeleteOwnerConfirm(null)}
+        title="Delete this owner?"
+        description={deleteOwnerConfirm && `"${deleteOwnerConfirm.name}" is deleted from the list of owners.`}
+        onConfirm={() => deleteOwnerMutation.mutate(deleteOwnerConfirm.id)}
+        pending={deleteOwnerMutation.isPending}
+        size="sm"
+      />
+      <ConfirmDialog
         open={!!deleteConfirm}
-        onOpenChange={() => setDeleteConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm delete</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this account and its associated data.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning">
-              <AlertTriangle className="w-4 h-4" />
-              <span className="text-sm">
-                Are you sure you want to delete this {deleteConfirm?.type}?
-              </span>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (deleteConfirm.type === "account")
-                  deleteAccountMutation.mutate(deleteConfirm.item.id);
-              }}
-              loading={deleteAccountMutation.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={() => setDeleteConfirm(null)}
+        title="Delete this account?"
+        description={deleteConfirm && `"${deleteConfirm.item?.name}" is deleted.`}
+        onConfirm={() => deleteAccountMutation.mutate(deleteConfirm.item.id)}
+        pending={deleteAccountMutation.isPending}
+        size="sm"
+      />
 
       <BalanceValidationDialog
         createValidationMutation={createValidationMutation}

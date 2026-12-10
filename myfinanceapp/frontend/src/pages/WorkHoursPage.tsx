@@ -41,8 +41,9 @@ import {
   StatSkeleton,
   FormField,
 } from '../components/shadcn';
-import { workProfilesAPI, accountsAPI, currenciesAPI, settingsAPI } from '../services/api';
+import { workProfilesAPI, settingsAPI } from '../services/api';
 import { formatCurrency } from '../lib/utils';
+import { useCurrencies, useOwners } from "../hooks/useLists";
 
 export default function WorkHoursPage() {
   const toast = useToast();
@@ -100,24 +101,10 @@ export default function WorkHoursPage() {
   });
 
   // Fetch owners (from accounts API)
-  const { data: ownersData } = useQuery({
-    queryKey: ['owners'],
-    queryFn: async () => {
-      const response = await accountsAPI.getOwners();
-      return response.data.owners;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: ownersData } = useOwners();
 
   // Fetch currencies from API
-  const { data: currenciesData } = useQuery({
-    queryKey: ['currencies'],
-    queryFn: async () => {
-      const response = await currenciesAPI.getAll();
-      return response.data.currencies;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: currenciesData } = useCurrencies();
 
   // Create mutation (for new profiles)
   const createMutation = useMutation({

@@ -1,5 +1,6 @@
+import { useChartColors } from "../../lib/chartColors";
 import { ChartTooltip } from "./shared";
-import { axisProps, shortMoney, useChartColors } from "./ReviewCharts";
+import { axisProps, shortMoney } from "./ReviewCharts";
 import { formatDate } from "../../lib/utils";
 import CategoryBreakdown from "../CategoryBreakdown";
 import { Card, Badge, Spinner, Input, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Autocomplete } from "../shadcn";

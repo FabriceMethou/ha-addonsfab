@@ -36,10 +36,12 @@ import KPICard from "../KPICard";
 import CategoryBreakdown from "../CategoryBreakdown";
 import PeriodFilter from "../PeriodFilter";
 import QueryError from "../QueryError";
-import { accountsAPI, reportsAPI, investmentsAPI } from "../../services/api";
+import { reportsAPI, investmentsAPI } from "../../services/api";
 import { usePeriodFilter } from "../../hooks/usePeriodFilter";
 import { sliceMoney } from "../../lib/money";
 import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
+import { useAccounts } from "../../hooks/useLists";
+import { useChartColors } from "../../lib/chartColors";
 
 const YEAR_TO_DATE = "ytd";
 const ALL_TIME = "all";
@@ -66,15 +68,13 @@ function periodDates(preset: string, startDate?: string, endDate?: string) {
 }
 
 export default function InvestmentsReport({ owners }: { owners?: any[] }) {
+  const chart = useChartColors();
   const period = usePeriodFilter(YEAR_TO_DATE, 12);
   const [ownerId, setOwnerId] = useState("");
   const [accountId, setAccountId] = useState("");
   const { start, end } = periodDates(period.preset, period.startDate, period.endDate);
 
-  const { data: accounts } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts,
-  });
+  const { data: accounts } = useAccounts();
   const investmentAccounts = (accounts || []).filter(
     (a: any) =>
       a.account_type === "investment" &&
@@ -305,7 +305,7 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
             </div>
             <ResponsiveContainer width="100%" height={320}>
               <LineChart data={chartRows}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
                 <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                 <YAxis
                   tick={{ fontSize: 12 }}
@@ -323,7 +323,7 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                     type="monotone"
                     dataKey="gain_pct"
                     name="Return"
-                    stroke="#10b981"
+                    stroke={chart.in}
                     strokeWidth={3}
                     dot={false}
                   />
@@ -333,7 +333,7 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                       type="monotone"
                       dataKey="value"
                       name="Portfolio value"
-                      stroke="#3b82f6"
+                      stroke={chart.in}
                       strokeWidth={3}
                       dot={false}
                     />
@@ -341,7 +341,7 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
                       type="monotone"
                       dataKey="contributed"
                       name="Money contributed"
-                      stroke="#94a3b8"
+                      stroke={chart.compared}
                       strokeWidth={2}
                       strokeDasharray="5 4"
                       dot={false}
@@ -466,11 +466,11 @@ export default function InvestmentsReport({ owners }: { owners?: any[] }) {
               ) : (
                 <ResponsiveContainer width="100%" height={320}>
                   <BarChart data={data.dividends_by_month}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
                     <XAxis dataKey="month" tick={{ fontSize: 12 }} />
                     <YAxis tick={{ fontSize: 12 }} width={60} />
                     <Tooltip formatter={(value: number) => money(value)} />
-                    <Bar dataKey="amount" name="Dividends" fill="#14b8a6" />
+                    <Bar dataKey="amount" name="Dividends" fill={chart.good} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

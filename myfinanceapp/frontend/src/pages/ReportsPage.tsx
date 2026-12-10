@@ -17,7 +17,6 @@ import {
   reportsAPI,
   transactionsAPI,
   settingsAPI,
-  accountsAPI,
   categoriesAPI,
 } from "../services/api";
 import {
@@ -49,6 +48,7 @@ import MoneyFlowTab from "../components/reports/MoneyFlowTab";
 import TagsTab from "../components/reports/TagsTab";
 
 import { trendMonthLabel, toCategorySlices } from "../components/reports/shared";
+import { useOwners } from "../hooks/useLists";
 
 export default function ReportsPage() {
   const isMobile = useIsMobile();
@@ -169,14 +169,7 @@ export default function ReportsPage() {
   };
 
   // Fetch owners for filter
-  const { data: owners } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => {
-      const response = await accountsAPI.getOwners();
-      return response.data.owners || [];
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: owners } = useOwners();
 
   // Helper to get owner_id for API calls
   const ownerIdParam = selectedOwner ? Number(selectedOwner) : undefined;

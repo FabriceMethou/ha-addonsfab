@@ -17,7 +17,7 @@ import { addMonths, endOfMonth, format, isSameMonth, startOfMonth, subMonths } f
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import {
-  accountsAPI, budgetsAPI, envelopesAPI, investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
+  budgetsAPI, envelopesAPI, investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
 } from "../services/api";
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
@@ -27,14 +27,8 @@ import SpendingForecast, { useSpendingForecast } from "../components/SpendingFor
 import { formatCurrency } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import { useAuth } from "../contexts/AuthContext";
-import { useAppearance } from "../contexts/AppearanceContext";
-
-/** The accent of styles/new-look.css (--n-primary): SVG attributes cannot read CSS variables. */
-const CHART_ACCENT = { light: "rgb(58, 95, 192)", dark: "rgb(155, 188, 243)" };
-/** Money in and money out in charts (--n-good / --n-bad), the household's colour rule. */
-const CHART_GOOD = { light: "rgb(42, 125, 93)", dark: "rgb(122, 207, 164)" };
-const CHART_BAD = { light: "rgb(181, 71, 60)", dark: "rgb(238, 154, 146)" };
-const CHART_GRID = { light: "rgba(15, 23, 42, 0.08)", dark: "rgba(255, 255, 255, 0.08)" };
+import { useChartColors } from "../lib/chartColors";
+import { useAccounts } from "../hooks/useLists";
 
 type BlockId = "attention" | "close" | "bills" | "month" | "owners" | "networth" | "accounts" | "spending" | "income"
   | "trend" | "budgets" | "forecast" | "goals" | "investments";
@@ -79,8 +73,8 @@ const card = "glass rounded-2xl border border-border";
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { resolvedTheme } = useAppearance();
-  const accent = CHART_ACCENT[resolvedTheme];
+  const chart = useChartColors();
+  const accent = chart.accent;
   const today = new Date();
   const [viewDate, setViewDate] = useState(today);
   const isCurrentMonth = isSameMonth(viewDate, today);
@@ -162,11 +156,7 @@ export default function DashboardPage() {
     queryKey: ["summary-by-owner", monthStart, monthEnd],
     queryFn: async () => (await transactionsAPI.getSummaryByOwner({ start_date: monthStart, end_date: monthEnd })).data.by_owner || [],
   });
-  const { data: accounts } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts || [],
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accounts } = useAccounts();
   const { data: incomeByCategory } = useQuery({
     queryKey: ["income-by-category", monthStart, monthEnd],
     queryFn: async () => (await reportsAPI.getIncomeVsExpenses({ start_date: monthStart, end_date: monthEnd })).data.income_categories || [],
@@ -376,14 +366,14 @@ export default function DashboardPage() {
         <div className="h-56" role="img" aria-label="Money in and money out for each of the last 6 months">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={inOut} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke={CHART_GRID[resolvedTheme]} vertical={false} />
-              <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke={CHART_GRID[resolvedTheme]}
+              <CartesianGrid stroke={chart.grid} vertical={false} />
+              <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke={chart.grid}
                      tick={{ fill: "currentColor" }} className="text-foreground-subtle" />
               <YAxis tickLine={false} axisLine={false} fontSize={12} width={44} tick={{ fill: "currentColor" }}
                      className="text-foreground-subtle" tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
               <Tooltip separator=": " formatter={(value: number, name: string) => [money(value), name === "in" ? "Money in" : "Money out"]} />
-              <Line type="monotone" dataKey="in" stroke={CHART_GOOD[resolvedTheme]} strokeWidth={2} dot={false} isAnimationActive={false} />
-              <Line type="monotone" dataKey="out" stroke={CHART_BAD[resolvedTheme]} strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="in" stroke={chart.good} strokeWidth={2} dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="out" stroke={chart.bad} strokeWidth={2} dot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

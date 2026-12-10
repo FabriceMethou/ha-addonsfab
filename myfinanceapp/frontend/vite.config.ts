@@ -32,7 +32,6 @@ export default defineConfig({
           'vendor-ui': [
             '@radix-ui/react-dialog',
             '@radix-ui/react-select',
-            '@radix-ui/react-alert-dialog',
             '@radix-ui/react-toast',
             '@radix-ui/react-label',
             '@radix-ui/react-portal',

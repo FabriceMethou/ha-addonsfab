@@ -1,3 +1,4 @@
+import { useChartColors } from "../../lib/chartColors";
 import CategoryBreakdown from "../CategoryBreakdown";
 import KPICard from "../KPICard";
 import { Card, Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
@@ -6,7 +7,7 @@ import { Users } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { absMoney, sumMoney, percentOf } from "../../lib/money";
 import { ChartTooltip } from "./shared";
-import { axisProps, shortMoney, useChartColors } from "./ReviewCharts";
+import { axisProps, shortMoney } from "./ReviewCharts";
 
 /** Reports › Overview. Every prop is the page's own. */
 export default function OverviewTab(props: any) {

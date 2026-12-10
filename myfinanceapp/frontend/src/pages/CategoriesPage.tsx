@@ -20,7 +20,7 @@ import CategoryRules from '../components/CategoryRules';
 import CategoryList from '../components/categories/CategoryList';
 import CategoryDialog from '../components/categories/CategoryDialog';
 import SubcategoryDialog from '../components/categories/SubcategoryDialog';
-import DeleteCategoryDialog from '../components/categories/DeleteCategoryDialog';
+import ConfirmDialog from "../components/ConfirmDialog";
 import { CategoryFormData, SubtypeFormData, MoveLinesDialog } from "../components/categories/shared";
 
 
@@ -414,13 +414,21 @@ export default function CategoriesPage() {
       />
 
       {/* Delete Confirmation Dialog */}
-      <DeleteCategoryDialog
-        deleteConfirm={deleteConfirm}
-        deleteSubtypeMutation={deleteSubtypeMutation}
-        deleteTypeMutation={deleteTypeMutation}
-        handleConfirmDelete={handleConfirmDelete}
-        setDeleteConfirm={setDeleteConfirm}
-      />
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        title={`Delete this ${deleteConfirm?.type ?? "category"}?`}
+        description={deleteConfirm && `"${deleteConfirm.item?.name}" is deleted.`}
+        onConfirm={handleConfirmDelete}
+        pending={deleteTypeMutation.isPending || deleteSubtypeMutation.isPending}
+        size="sm"
+      >
+        {deleteConfirm?.warning && (
+          <p className="rounded-lg border border-error/20 bg-error/10 p-4 text-sm text-error">
+            {deleteConfirm.warning}
+          </p>
+        )}
+      </ConfirmDialog>
       <MoveLinesDialog
         from={movingFrom}
         categories={categoriesData || []}

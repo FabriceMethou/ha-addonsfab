@@ -182,8 +182,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   2026): never compared with, nor counted in the usual month.
   Charts (2.40.0, `ReviewCharts.tsx`): `monthly`, `by_category`, `pace`,
   budgets' `by_month`, `net_worth.series`, each pinned to the page's totals
-  by `test_release_2_40_0.py`. Their colours are per look and theme
-  (`COLORS`), checked with the dataviz palette validator; chart animations
+  by `test_release_2_40_0.py`. Their colours are per theme
+  (`lib/chartColors.ts`, shared by every chart), checked with the dataviz palette validator; chart animations
   stay off so printing never catches one halfway.
   2.42.1: in the category views (`_Lines.categories()`: What changed most,
   By category, the usual month), "Debt" counts every loan payment, both rows,
@@ -437,6 +437,10 @@ are enforced (`PRAGMA foreign_keys=ON`).
   reuses `TradeFields` (`investments/TradeDialog.tsx`) and `useInvestments`.
 - `src/components/AccountOptions.tsx` — the options of every account picker,
   grouped by account type, with owner, bank and currency.
+- **Shared before copied:** the lists many pages read (accounts, owners,
+  currencies) through `hooks/useLists.ts`, one reader per cache key; every
+  "are you sure?" window through `ConfirmDialog`; every chart colour from
+  `lib/chartColors.ts`.
 - Other shared parts: `DataCheck`, `Refunds`, `DebtPayments`,
   `AccountSecurity` (password, sessions, phone keys), `components/investments/`
   (the page only lays them out; state in `useInvestments.ts`). The

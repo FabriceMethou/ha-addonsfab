@@ -13,12 +13,6 @@ import {
   TableHead,
   TableRow,
   TableCell,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
   CardSkeleton,
   StatSkeleton,
   TableSkeleton,
@@ -33,6 +27,7 @@ import MonthCloseSettings from '../components/MonthCloseSettings';
 import CollectedNotifications from '../components/CollectedNotifications';
 import { useToast } from '../contexts/ToastContext';
 import { format } from 'date-fns';
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function NotificationsPage() {
   const toast = useToast();
@@ -511,36 +506,15 @@ export default function NotificationsPage() {
         </div>
       </Card>
 
-      {/* Disable Email Confirmation Dialog */}
-      <Dialog open={disableEmailConfirm} onOpenChange={() => setDisableEmailConfirm(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Disable Email Notifications</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm that you want to disable email notifications.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4">
-            <p className="text-foreground-muted">
-              Are you sure you want to disable email notifications? You will no longer receive alerts about your finances.
-            </p>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDisableEmailConfirm(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDisableEmail}
-              disabled={disableEmailMutation.isPending}
-            >
-              {disableEmailMutation.isPending ? 'Disabling...' : 'Disable Notifications'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={disableEmailConfirm}
+        onClose={() => setDisableEmailConfirm(false)}
+        title="Turn off e-mail notifications?"
+        description="You will no longer receive alerts about your finances by e-mail."
+        confirmLabel="Turn off"
+        onConfirm={confirmDisableEmail}
+        pending={disableEmailMutation.isPending}
+      />
     </div>
   );
 }

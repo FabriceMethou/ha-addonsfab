@@ -22,7 +22,7 @@ import BackupHistoryTab from "../components/backup/BackupHistoryTab";
 import CloudBackupTab from "../components/backup/CloudBackupTab";
 import BackupSettingsTab from "../components/backup/BackupSettingsTab";
 import RestoreConfirmDialog from "../components/backup/RestoreConfirmDialog";
-import DeleteBackupDialog from "../components/backup/DeleteBackupDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function BackupPage() {
   const toast = useToast();
@@ -436,11 +436,13 @@ export default function BackupPage() {
       />
 
       {/* Delete Confirmation Dialog */}
-      <DeleteBackupDialog
-        deleteConfirm={deleteConfirm}
-        deleteMutation={deleteMutation}
-        formatDate={formatDate}
-        setDeleteConfirm={setDeleteConfirm}
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+        title="Delete this backup?"
+        description={deleteConfirm && `Backup #${deleteConfirm.id}, ${deleteConfirm.description || formatDate(deleteConfirm.timestamp)}, is deleted for good.`}
+        onConfirm={() => deleteMutation.mutate(deleteConfirm.id)}
+        pending={deleteMutation.isPending}
       />
     </div>
   );

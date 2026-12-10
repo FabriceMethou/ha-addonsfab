@@ -27,8 +27,10 @@ merged into the new look's in 2.62.0: one `tailwind.config.cjs`, one
 - **Colours by name only**: `bg-card`, `border-border`, `text-foreground`,
   `text-foreground-muted`, `text-success` / `-error` / `-warning`,
   `bg-primary`. No hex in classes or styles: a hex does not follow the
-  theme (and breaks the light theme). Charts that need a literal colour
-  take it per theme (see `CHART_ACCENT` in `DashboardPage`).
+  theme (and breaks the light theme). Every chart, on any page, takes its
+  colours from `lib/chartColors.ts` (see Charts below).
+- **One "are you sure?" window**: `ConfirmDialog` (a question, one plain
+  sentence saying what happens, Cancel, a red button). Never a new one.
 - **Money colour, the household's rule** (2.41.0): green is good money
   (money in, saved, a gain), red is money going out or lost (money out, a
   negative balance, over budget), grey is nothing (an amount of 0). Headline
@@ -42,8 +44,8 @@ merged into the new look's in 2.62.0: one `tailwind.config.cjs`, one
   list of bars only the one that matters takes `bg-primary`, the rest
   `bg-foreground-subtle/50`. Labels and headings are sentence case, never
   uppercase with wide tracking.
-- **Charts in Reports** (2.55.0): take colours from `useChartColors()` (money
-  in, money out, compared, grid) and `axisProps`, with `ChartTooltip` for the
+- **Charts** (2.55.0): take colours from `useChartColors()` (accent, money
+  in, money out, compared, grid, in `lib/chartColors.ts`) and `axisProps`, with `ChartTooltip` for the
   hover panel; several series use `useSeriesColors()`, which has no red or
   green. A share by category is `CategoryBreakdown` (a list with bars), never
   a pie or a donut.

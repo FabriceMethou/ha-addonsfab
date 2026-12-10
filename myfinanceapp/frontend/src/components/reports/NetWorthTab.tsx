@@ -1,4 +1,5 @@
-import { axisProps, shortMoney, useChartColors } from "./ReviewCharts";
+import { useChartColors } from "../../lib/chartColors";
+import { axisProps, shortMoney } from "./ReviewCharts";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";

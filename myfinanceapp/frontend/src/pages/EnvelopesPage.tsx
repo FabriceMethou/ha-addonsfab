@@ -29,8 +29,6 @@ import {
 import { GoalProjection } from "../components/GoalProjection";
 import { useTransactionDialog } from "../components/TransactionDialog";
 import {
-  accountsAPI,
-  currenciesAPI,
   envelopesAPI,
   settingsAPI,
 } from "../services/api";
@@ -41,6 +39,8 @@ import { GoalCard } from "../components/goals/GoalCard";
 import GoalDialog from "../components/goals/GoalDialog";
 import EntryDialog from "../components/goals/EntryDialog";
 import MoveDialog from "../components/goals/MoveDialog";
+import { useAccounts, useCurrencies, useOwners } from "../hooks/useLists";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function EnvelopesPage() {
   const toast = useToast();
@@ -86,19 +86,9 @@ export default function EnvelopesPage() {
     queryFn: async () =>
       (await envelopesAPI.getAll(showClosed)).data.envelopes as Goal[],
   });
-  const { data: accounts } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts,
-  });
-  const { data: owners } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => (await accountsAPI.getOwners()).data.owners,
-  });
-  const { data: currencies } = useQuery({
-    queryKey: ["currencies"],
-    queryFn: async () => (await currenciesAPI.getAll()).data.currencies,
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accounts } = useAccounts();
+  const { data: owners } = useOwners();
+  const { data: currencies } = useCurrencies();
   const { data: settings } = useQuery({
     queryKey: ["settings"],
     queryFn: async () => (await settingsAPI.getAll()).data.settings || {},
@@ -614,77 +604,29 @@ export default function EnvelopesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete a goal */}
-      <Dialog
+      <ConfirmDialog
         open={!!deleteGoalConfirm}
-        onOpenChange={(o) => !o && setDeleteGoalConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>
-              Delete "{deleteGoalConfirm?.name}" for good?
-            </DialogTitle>
-            <DialogDescription>
-              The goal and everything noted in it are deleted. Your accounts and
-              transactions do not change. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteGoalConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                deleteGoalConfirm && deleteGoal.mutate(deleteGoalConfirm.id)
-              }
-              disabled={deleteGoal.isPending}
-            >
-              Delete for good
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete an entry */}
-      <Dialog
+        onClose={() => setDeleteGoalConfirm(null)}
+        title={`Delete "${deleteGoalConfirm?.name}" for good?`}
+        description="The goal and everything noted in it are deleted. Your accounts and transactions do not change. This cannot be undone."
+        confirmLabel="Delete for good"
+        onConfirm={() => deleteGoalConfirm && deleteGoal.mutate(deleteGoalConfirm.id)}
+        pending={deleteGoal.isPending}
+        size="sm"
+      />
+      <ConfirmDialog
         open={!!deleteEntryConfirm}
-        onOpenChange={(o) => !o && setDeleteEntryConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Delete this entry?</DialogTitle>
-            <DialogDescription>
-              {deleteEntryConfirm &&
-                `${formatCurrency(deleteEntryConfirm.entry.amount, deleteEntryConfirm.goal.currency)} on ${format(
-                  parseISO(deleteEntryConfirm.entry.date),
-                  "d MMMM yyyy",
-                )}. The goal's amount follows. Your accounts and transactions do not change.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteEntryConfirm(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                deleteEntryConfirm &&
-                deleteEntry.mutate(deleteEntryConfirm.entry.id)
-              }
-              disabled={deleteEntry.isPending}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={() => setDeleteEntryConfirm(null)}
+        title="Delete this entry?"
+        description={deleteEntryConfirm &&
+          `${formatCurrency(deleteEntryConfirm.entry.amount, deleteEntryConfirm.goal.currency)} on ${format(
+            parseISO(deleteEntryConfirm.entry.date),
+            "d MMMM yyyy",
+          )}. The goal's amount follows. Your accounts and transactions do not change.`}
+        onConfirm={() => deleteEntryConfirm && deleteEntry.mutate(deleteEntryConfirm.entry.id)}
+        pending={deleteEntry.isPending}
+        size="sm"
+      />
     </div>
   );
 }

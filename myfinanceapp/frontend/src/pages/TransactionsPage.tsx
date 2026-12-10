@@ -4,7 +4,6 @@ import PageHeader from "../components/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   transactionsAPI,
-  accountsAPI,
   categoriesAPI,
   investmentsAPI,
 } from "../services/api";
@@ -16,12 +15,6 @@ import {
   Card,
   Button,
   Badge,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
   Select,
   SelectContent,
   SelectItem,
@@ -52,6 +45,8 @@ import TransactionFilters from "../components/transactions/TransactionFilters";
 import SelectionBar, { canRecategorize } from "../components/transactions/SelectionBar";
 import { TurnIntoRefundDialog, TurnIntoLoanReceivedDialog } from "../components/transactions/TurnIntoDialogs";
 import { formatCurrency, formatTransactionDate } from "../components/transactions/format";
+import { useAccounts, useOwners } from "../hooks/useLists";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 
 
@@ -301,23 +296,9 @@ export default function TransactionsPage() {
     setAppliedFilters((f) => ({ ...f, flow }));
   };
 
-  const { data: accountsData } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => {
-      const response = await accountsAPI.getAll();
-      return response.data.accounts;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accountsData } = useAccounts();
 
-  const { data: ownersData } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => {
-      const response = await accountsAPI.getOwners();
-      return response.data.owners;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: ownersData } = useOwners();
 
   const { data: categoriesData } = useQuery({
     queryKey: ["categories-hierarchy"],
@@ -884,58 +865,20 @@ export default function TransactionsPage() {
       )}
 
       {/* Record a refund of an expense */}
-      {/* Delete Confirmation Dialog */}
-      <Dialog
+      <ConfirmDialog
         open={!!deleteConfirm}
-        onOpenChange={() => setDeleteConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm Delete</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this transaction from your records.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <p className="text-foreground-muted mb-4">
-              {deleteConfirm?.origin === "trade"
-                ? "This deletes the whole investment trade: its money movement, and the units it added to or took from the holding."
-                : "Are you sure you want to delete this transaction?"}
-            </p>
-            {deleteConfirm && (
-              <div className="p-4 rounded-lg bg-surface">
-                <p className="text-sm">
-                  <strong>Date:</strong>{" "}
-                  {formatTransactionDate(deleteConfirm.date)}
-                </p>
-                <p className="text-sm">
-                  <strong>Amount:</strong>{" "}
-                  {formatCurrency(
-                    deleteConfirm.amount,
-                    deleteConfirm.account_currency,
-                  )}
-                </p>
-                <p className="text-sm">
-                  <strong>Description:</strong>{" "}
-                  {deleteConfirm.description || "-"}
-                </p>
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteMutation.mutate(deleteConfirm)}
-              loading={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={() => setDeleteConfirm(null)}
+        title={deleteConfirm?.origin === "trade" ? "Delete this trade?" : "Delete this transaction?"}
+        description={deleteConfirm &&
+          `${formatTransactionDate(deleteConfirm.date)} · ${formatCurrency(deleteConfirm.amount, deleteConfirm.account_currency)} · ${deleteConfirm.description || "-"}.${
+            deleteConfirm.origin === "trade"
+              ? " This deletes the whole investment trade: its money movement, and the units it added to or took from the holding."
+              : ""
+          }`}
+        onConfirm={() => deleteMutation.mutate(deleteConfirm)}
+        pending={deleteMutation.isPending}
+        size="sm"
+      />
       <TurnIntoRefundDialog
         transaction={turningIntoRefund}
         onClose={() => setTurningIntoRefund(null)}

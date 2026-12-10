@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.63.0
+
+**What changes for you**
+- Every "Delete this…?" window now looks the same, and says in one sentence what will be deleted and what stays
+- The charts in Reports › Investments follow the light or dark theme like the other charts
+
+**Behind the scenes**
+- The lists of accounts, owners and currencies are read the same way on every page, and the chart colours live in one place
+
 ## 2.62.0
 
 **Behind the scenes**

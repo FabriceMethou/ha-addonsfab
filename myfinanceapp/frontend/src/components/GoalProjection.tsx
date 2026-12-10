@@ -21,8 +21,8 @@ import {
   axisProps,
   shortMoney,
   TooltipBox,
-  useChartColors,
 } from "./reports/ReviewCharts";
+import { useChartColors } from "../lib/chartColors";
 
 type Point = { year: number; value: number; put_in: number };
 type Projection = {

@@ -18,7 +18,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { ChevronDown } from "lucide-react";
 import {
-  accountsAPI,
   categoriesAPI,
   debtsAPI,
   envelopesAPI,
@@ -69,6 +68,7 @@ import {
 // A refund has no subcategory of its own: it takes the expense's on saving. The
 // form's required field holds this until then.
 import InvestmentTradeEntry from "./transactions/InvestmentTradeEntry";
+import { useAccounts, useOwners } from "../hooks/useLists";
 /** A Select's placeholder while its value is "" (Radix 1 shows its own only
  * for undefined); with a value, the chosen option shows as usual. */
 const shownPlaceholder = (value: string | undefined, text: string) =>
@@ -245,18 +245,8 @@ function TransactionDialog({
     !!(formData.description || formData.tags || formData.due_date || selectedFormOwner);
 
   // The lists the form offers; shared with the pages through the cache.
-  const { data: accountsData } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts,
-    staleTime: 30 * 60 * 1000,
-    enabled: open,
-  });
-  const { data: ownersData } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => (await accountsAPI.getOwners()).data.owners,
-    staleTime: 30 * 60 * 1000,
-    enabled: open,
-  });
+  const { data: accountsData } = useAccounts(open);
+  const { data: ownersData } = useOwners(open);
   const { data: categoriesData } = useQuery({
     queryKey: ["categories-hierarchy"],
     queryFn: async () => (await categoriesAPI.getHierarchy()).data.categories,

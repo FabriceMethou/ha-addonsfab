@@ -1,10 +1,11 @@
-import { axisProps, shortMoney, useChartColors } from "./ReviewCharts";
+import { useChartColors, useSeriesColors } from "../../lib/chartColors";
+import { axisProps, shortMoney } from "./ReviewCharts";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
 import KPICard from "../KPICard";
-import { MONTH_PRESETS, useSeriesColors, ChartTooltip } from "./shared";
+import { MONTH_PRESETS, ChartTooltip } from "./shared";
 
 /** Reports › By category. Every prop is the page's own. */
 export default function ByCategoryTab(props: any) {

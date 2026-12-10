@@ -9,7 +9,6 @@ import ColumnMappingDialog, {
   type CsvInspection,
 } from '../components/ColumnMappingDialog';
 import {
-  accountsAPI,
   reconciliationAPI,
   settingsAPI,
   transactionsAPI,
@@ -18,9 +17,10 @@ import { useTransactionDialog } from '../components/TransactionDialog';
 import StatementSetup from "../components/reconcile/StatementSetup";
 import StatementResults from "../components/reconcile/StatementResults";
 import LinkLineDialog from "../components/reconcile/LinkLineDialog";
-import DeleteTwiceDialog from "../components/reconcile/DeleteTwiceDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
 import CompleteDialog from "../components/reconcile/CompleteDialog";
 import { SystemTransaction, MatchDetail, StatementAccount, StatementPreview, ReconciliationData } from "../components/reconcile/shared";
+import { useAccounts } from "../hooks/useLists";
 
 
 export default function ReconcilePage() {
@@ -73,14 +73,7 @@ export default function ReconcilePage() {
   const [completeDialog, setCompleteDialog] = useState(false);
 
   // Queries
-  const { data: accountsData } = useQuery({
-    queryKey: ['accounts'],
-    queryFn: async () => {
-      const response = await accountsAPI.getAll();
-      return response.data.accounts;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: accountsData } = useAccounts();
 
   // Get selected account info
   const selectedAccount = useMemo(() => {
@@ -599,12 +592,14 @@ export default function ReconcilePage() {
       />
 
       {/* Delete a line entered twice */}
-      <DeleteTwiceDialog
-        deleteCandidate={deleteCandidate}
-        deleteMutation={deleteMutation}
-        formatCurrency={formatCurrency}
-        formatDay={formatDay}
-        setDeleteCandidate={setDeleteCandidate}
+      <ConfirmDialog
+        open={deleteCandidate !== null}
+        onClose={() => setDeleteCandidate(null)}
+        title="Delete this line?"
+        description={deleteCandidate &&
+          `${formatDay(deleteCandidate.transaction_date)} · ${deleteCandidate.destinataire || deleteCandidate.description || ''} · ${formatCurrency(deleteCandidate.amount)}. The same line stays in the app once. A transfer is deleted on both accounts.`}
+        onConfirm={() => deleteCandidate && deleteMutation.mutate(deleteCandidate.id)}
+        pending={deleteMutation.isPending}
       />
 
       {/* Complete Confirmation Dialog */}

@@ -1,3 +1,4 @@
+import { useChartColors } from "../../lib/chartColors";
 import React from "react";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Badge, Spinner, Input, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../shadcn";
@@ -5,7 +6,7 @@ import { Search, ChevronDown, ChevronRight } from "lucide-react";
 import { ResponsiveSankey } from "@nivo/sankey";
 import WhereMoneyWent from "./WhereMoneyWent";
 import KPICard from "../KPICard";
-import { useChartColors } from "./ReviewCharts";
+
 
 /** Reports › Money flow. Every prop is the page's own. */
 export default function MoneyFlowTab(props: any) {

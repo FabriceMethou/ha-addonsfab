@@ -1,10 +1,11 @@
-import { axisProps, useChartColors } from "./ReviewCharts";
+import { useChartColors, useSeriesColors } from "../../lib/chartColors";
+import { axisProps } from "./ReviewCharts";
 import CategoryBreakdown from "../CategoryBreakdown";
 import PeriodFilter from "../PeriodFilter";
 import { Card, Badge, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, TableCell, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Autocomplete } from "../shadcn";
 import { Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
-import { MONTH_PRESETS, useSeriesColors, CHANGE_LABELS, Sparkline , ChartTooltip } from "./shared";
+import { MONTH_PRESETS, CHANGE_LABELS, Sparkline, ChartTooltip } from "./shared";
 
 /** Moved out of the page unchanged; every prop is the page's own. */
 export default function TrendsTab(props: any) {

@@ -27,8 +27,10 @@ import {
   TableRow,
 } from "./shadcn";
 import { useToast } from "../contexts/ToastContext";
-import { accountsAPI, debtsAPI } from "../services/api";
+import { debtsAPI } from "../services/api";
 import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
+import { useAccounts } from "../hooks/useLists";
+import ConfirmDialog from "./ConfirmDialog";
 
 interface Payment {
   id: number;
@@ -71,11 +73,7 @@ export default function DebtPayments({
     },
   });
 
-  const { data: accounts } = useQuery({
-    queryKey: ["accounts"],
-    queryFn: async () => (await accountsAPI.getAll()).data.accounts,
-    enabled: !!correcting,
-  });
+  const { data: accounts } = useAccounts(!!correcting);
 
   const formatCurrency = (amount: number) =>
     formatCurrencyUtil(amount, currency);
@@ -302,32 +300,15 @@ export default function DebtPayments({
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={!!undoing}
-        onOpenChange={(open) => !open && setUndoing(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete this payment?</DialogTitle>
-            <DialogDescription>
-              {undoing &&
-                `The ${formatCurrency(undoing.total_paid ?? undoing.amount)} goes back to the account and to what the loan still owes.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUndoing(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              loading={undoMutation.isPending}
-              onClick={() => undoing && undoMutation.mutate(undoing.id)}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={() => setUndoing(null)}
+        title="Delete this payment?"
+        description={undoing &&
+          `The ${formatCurrency(undoing.total_paid ?? undoing.amount)} goes back to the account and to what the loan still owes.`}
+        onConfirm={() => undoing && undoMutation.mutate(undoing.id)}
+        pending={undoMutation.isPending}
+      />
     </div>
   );
 }

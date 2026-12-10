@@ -1,7 +1,6 @@
 // Reports: helpers the tabs share.
 import type { CategorySlice } from "../CategoryBreakdown";
 import { TooltipBox } from "./ReviewCharts";
-import { useAppearance } from "../../contexts/AppearanceContext";
 import { format } from "date-fns";
 import { sliceMoney } from "../../lib/money";
 
@@ -47,17 +46,6 @@ export const NET_WORTH_PRESETS = [
   { value: "36", label: "3 years" },
   { value: "60", label: "5 years" },
 ];
-
-// Colours for charts with several series (categories, tags), per theme.
-// No red or green: in this app they mean money out / over and money in.
-const SERIES_COLORS = {
-  light: ["#3a5fc0", "#c4621c", "#7a5bb5", "#2f8a9c", "#a8862c", "#a3507f", "#5a6b8c", "#8a93a3"],
-  dark: ["#5b8def", "#dd7f30", "#a48be0", "#5bb3c4", "#cfae4f", "#cf7fae", "#8fa0c2", "#7c8597"],
-};
-
-export function useSeriesColors(): string[] {
-  return SERIES_COLORS[useAppearance().resolvedTheme];
-}
 
 // ── Spending trends ──────────────────────────────────────────────────────────
 

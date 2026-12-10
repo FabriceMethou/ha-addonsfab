@@ -10,7 +10,6 @@ import {
   Pencil,
   Trash2,
   Target,
-  AlertTriangle,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -39,13 +38,15 @@ import {
   FormField,
   BudgetsSkeleton,
 } from "../components/shadcn";
-import { budgetsAPI, categoriesAPI, currenciesAPI, accountsAPI } from "../services/api";
+import { budgetsAPI, categoriesAPI } from "../services/api";
 import { format } from "date-fns";
 import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
 import { sumMoney, absMoney, subtractMoney } from "../lib/money";
 import { useIsMobile } from "../hooks/useBreakpoint";
 import PageHeader from "../components/PageHeader";
 import KPICard from "../components/KPICard";
+import { useCurrencies, useOwners } from "../hooks/useLists";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function BudgetsPage() {
   const toast = useToast();
@@ -103,24 +104,10 @@ export default function BudgetsPage() {
   });
 
   // Fetch currencies for dropdown
-  const { data: currenciesData } = useQuery({
-    queryKey: ["currencies"],
-    queryFn: async () => {
-      const response = await currenciesAPI.getAll();
-      return response.data.currencies;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: currenciesData } = useCurrencies();
 
   // Fetch owners for dropdown
-  const { data: ownersData } = useQuery({
-    queryKey: ["owners"],
-    queryFn: async () => {
-      const response = await accountsAPI.getOwners();
-      return response.data.owners;
-    },
-    staleTime: 30 * 60 * 1000,
-  });
+  const { data: ownersData } = useOwners();
 
   // Fetch budget vs actual for current month
   const { data: vsActualResponse } = useQuery({
@@ -794,59 +781,16 @@ export default function BudgetsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
+      <ConfirmDialog
         open={!!deleteConfirm}
-        onOpenChange={() => setDeleteConfirm(null)}
-      >
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Confirm delete</DialogTitle>
-            <DialogDescription className="sr-only">
-              Confirm deletion of this budget.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4 space-y-4">
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-warning/10 text-warning">
-              <AlertTriangle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              <p className="text-sm">
-                Are you sure you want to delete this budget?
-              </p>
-            </div>
-            {deleteConfirm && (
-              <div className="p-4 rounded-lg bg-surface space-y-1">
-                <p className="text-sm">
-                  <strong>Category:</strong> {deleteConfirm.type_name}
-                </p>
-                <p className="text-sm">
-                  <strong>Amount:</strong>{" "}
-                  {formatCurrency(deleteConfirm.amount, deleteConfirm.currency)}
-                </p>
-                <p className="text-sm">
-                  <strong>Currency:</strong> {deleteConfirm.currency || "EUR"}
-                </p>
-                <p className="text-sm">
-                  <strong>Period:</strong> {deleteConfirm.period}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => deleteMutation.mutate(deleteConfirm.id)}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClose={() => setDeleteConfirm(null)}
+        title="Delete this budget?"
+        description={deleteConfirm &&
+          `The ${deleteConfirm.type_name} budget of ${formatCurrency(deleteConfirm.amount, deleteConfirm.currency)} (${deleteConfirm.period}) is deleted. Your transactions do not change.`}
+        onConfirm={() => deleteMutation.mutate(deleteConfirm.id)}
+        pending={deleteMutation.isPending}
+        size="sm"
+      />
     </div>
   );
 }

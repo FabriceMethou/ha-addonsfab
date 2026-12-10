@@ -22,8 +22,7 @@ import MfaSetupDialog from "../components/security/MfaSetupDialog";
 import AddUserDialog from "../components/security/AddUserDialog";
 import EditUserDialog from "../components/security/EditUserDialog";
 import ResetPasswordDialog from "../components/security/ResetPasswordDialog";
-import DeleteUserDialog from "../components/security/DeleteUserDialog";
-import DisableMfaDialog from "../components/security/DisableMfaDialog";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 export default function SecurityPage() {
   const { user } = useAuth();
@@ -424,18 +423,26 @@ export default function SecurityPage() {
       />
 
       {/* Delete User Confirmation Dialog */}
-      <DeleteUserDialog
-        deleteUserConfirm={deleteUserConfirm}
-        deleteUserMutation={deleteUserMutation}
-        setDeleteUserConfirm={setDeleteUserConfirm}
+      <ConfirmDialog
+        open={!!deleteUserConfirm}
+        onClose={() => setDeleteUserConfirm(null)}
+        title="Delete this user?"
+        description={deleteUserConfirm &&
+          `${deleteUserConfirm.username} is deleted, with their sign-ins. This cannot be undone.`}
+        confirmLabel="Delete user"
+        onConfirm={() => deleteUserMutation.mutate(deleteUserConfirm.id)}
+        pending={deleteUserMutation.isPending}
       />
 
       {/* Disable MFA Confirmation Dialog */}
-      <DisableMfaDialog
-        confirmDisableMFA={confirmDisableMFA}
-        disableMFAMutation={disableMFAMutation}
-        disableMfaConfirm={disableMfaConfirm}
-        setDisableMfaConfirm={setDisableMfaConfirm}
+      <ConfirmDialog
+        open={disableMfaConfirm}
+        onClose={() => setDisableMfaConfirm(false)}
+        title="Turn off two-factor sign-in?"
+        description="Signing in then needs only your password, which makes your account less safe."
+        confirmLabel="Turn off"
+        onConfirm={confirmDisableMFA}
+        pending={disableMFAMutation.isPending}
       />
     </div>
   );

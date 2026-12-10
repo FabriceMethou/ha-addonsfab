@@ -46,21 +46,6 @@ export {
   AccordionContent,
 } from "./Accordion";
 
-// AlertDialog exports
-export {
-  AlertDialog,
-  AlertDialogPortal,
-  AlertDialogOverlay,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from "./AlertDialog";
-
 // Dialog exports
 export {
   Dialog,
