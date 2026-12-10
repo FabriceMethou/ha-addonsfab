@@ -6,11 +6,63 @@ import { Search, ChevronDown, ChevronRight } from "lucide-react";
 import { ResponsiveSankey } from "@nivo/sankey";
 import WhereMoneyWent from "./WhereMoneyWent";
 import KPICard from "../KPICard";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { reportsAPI } from "../../services/api";
+import { usePeriodFilter } from "../../hooks/usePeriodFilter";
+import { useIsMobile } from "../../hooks/useBreakpoint";
+import { MONTH_NAMES, type ReportTabProps } from "./shared";
 
 
-/** Reports › Money flow. Every prop is the page's own. */
-export default function MoneyFlowTab(props: any) {
-  const { expandedExpenseCategories, expandedIncomeCategories, filteredExpenseCategories, filteredExpenseEntities, filteredExpenseTags, filteredIncomeCategories, filteredIncomeEntities, filteredIncomeTags, formatCurrency, isMobile, moneyFlowPeriod, monthOptions, setExpandedExpenseCategories, setExpandedIncomeCategories, setYearByYearSearch, setYearByYearSelected, yearByYearData, yearByYearLoading, yearByYearOptions, yearByYearSearch, yearByYearSelected } = props;
+/** Reports › Money flow. */
+export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "formatCurrency">) {
+  const isMobile = useIsMobile();
+  const thisYear = new Date().getFullYear();
+  const [yearByYearSelected, setYearByYearSelected] = useState(thisYear.toString());
+  const [yearByYearSearch, setYearByYearSearch] = useState("");
+  const [expandedIncomeCategories, setExpandedIncomeCategories] = useState<Set<string>>(new Set());
+  const [expandedExpenseCategories, setExpandedExpenseCategories] = useState<Set<string>>(new Set());
+  const moneyFlowPeriod = usePeriodFilter("", 12); // "" = the whole year
+  const { data: yearByYearData, isLoading: yearByYearLoading } = useQuery({
+    queryKey: [
+      "year-by-year",
+      yearByYearSelected,
+      moneyFlowPeriod.preset,
+      moneyFlowPeriod.startDate,
+      moneyFlowPeriod.endDate,
+    ],
+    queryFn: async () =>
+      (
+        await reportsAPI.getYearByYear(
+          moneyFlowPeriod.isCustom
+            ? { start_date: moneyFlowPeriod.startDate, end_date: moneyFlowPeriod.endDate }
+            : {
+                year: Number(yearByYearSelected),
+                month: moneyFlowPeriod.preset ? Number(moneyFlowPeriod.preset) : undefined,
+              },
+        )
+      ).data,
+  });
+  // Every year since the first transaction, newest first.
+  const firstYear = yearByYearData?.year_of_first_transaction ?? thisYear - 4;
+  const yearByYearOptions = Array.from({ length: thisYear - firstYear + 1 }, (_, i) =>
+    (thisYear - i).toString(),
+  );
+  const monthOptions = [{ value: "", label: "All year" }, ...MONTH_NAMES];
+  // The search box keeps names (or subcategory names) that contain its text.
+  const search = yearByYearSearch.toLowerCase();
+  const matching = (items: any[] | undefined) =>
+    (items || []).filter(
+      (item: any) =>
+        item.name.toLowerCase().includes(search) ||
+        item.subcategories?.some((sub: any) => sub.name.toLowerCase().includes(search)),
+    );
+  const filteredIncomeCategories = matching(yearByYearData?.categories?.income);
+  const filteredExpenseCategories = matching(yearByYearData?.categories?.expenses);
+  const filteredIncomeEntities = matching(yearByYearData?.entities?.income);
+  const filteredExpenseEntities = matching(yearByYearData?.entities?.expenses);
+  const filteredIncomeTags = matching(yearByYearData?.tags?.income);
+  const filteredExpenseTags = matching(yearByYearData?.tags?.expenses);
   const colors = useChartColors();
   // Money in, money out, and what stays or moves on: the Review colours.
   const flowColor = (type?: string) =>

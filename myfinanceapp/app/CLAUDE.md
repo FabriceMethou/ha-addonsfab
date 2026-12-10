@@ -435,6 +435,9 @@ are enforced (`PRAGMA foreign_keys=ON`).
   "Special" entries of its category list (`SPECIAL_ENTRIES` in `Refunds.tsx`,
   also listed on the Categories page), not stored categories. The trade mode
   reuses `TradeFields` (`investments/TradeDialog.tsx`) and `useInvestments`.
+  The window keeps the state and the saves; the fields of each special entry
+  are in `transactions/SpecialEntryFields.tsx`, a transfer's other side in
+  `transactions/TransferFields.tsx`.
 - `src/components/AccountOptions.tsx` — the options of every account picker,
   grouped by account type, with owner, bank and currency.
 - **Shared before copied:** the lists many pages read (accounts, owners,
@@ -449,7 +452,9 @@ are enforced (`PRAGMA foreign_keys=ON`).
   transaction form** (a new holding then offers its first purchase there);
   totals, allocation and performance are in Reports › Investments. The
   Transactions page filters `trades_only` / `holding_id`.
-  `components/reports/`.
+  `components/reports/`: each tab of Reports loads its own data and keeps
+  its own period (`ReportTabProps` in `reports/shared.tsx`); the page keeps
+  the owner filter and Overview / Tags' shared date range.
 - **Menu** (`NAV_GROUPS` in `Layout.tsx`), by how often it is used: Daily
   (Dashboard, Transactions, Import bank statement = `/reconcile`), Wealth
   (Accounts, Holdings, Debts), Planning (Budgets & Envelopes = `PlanningPage`,

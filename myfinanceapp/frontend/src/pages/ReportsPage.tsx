@@ -2,9 +2,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "../components/PageHeader";
-import type { CategorySlice } from "../components/CategoryBreakdown";
-import { usePeriodFilter } from "../hooks/usePeriodFilter";
-import { useIsMobile } from "../hooks/useBreakpoint";
 import { useQuery } from "@tanstack/react-query";
 import {
   Tabs,
@@ -17,7 +14,6 @@ import {
   reportsAPI,
   transactionsAPI,
   settingsAPI,
-  categoriesAPI,
 } from "../services/api";
 import {
   format,
@@ -30,8 +26,6 @@ import {
 import { formatCurrency as formatCurrencyUtil } from "../lib/utils";
 import {
   absMoney,
-  sliceMoney,
-  sumMoney,
   percentChange,
   addMoney,
 } from "../lib/money";
@@ -47,11 +41,10 @@ import ByCategoryTab from "../components/reports/ByCategoryTab";
 import MoneyFlowTab from "../components/reports/MoneyFlowTab";
 import TagsTab from "../components/reports/TagsTab";
 
-import { trendMonthLabel, toCategorySlices } from "../components/reports/shared";
+import { toCategorySlices } from "../components/reports/shared";
 import { useOwners } from "../hooks/useLists";
 
 export default function ReportsPage() {
-  const isMobile = useIsMobile();
   const navigate = useNavigate();
 
   const navigateToTransactions = (filters: {
@@ -64,12 +57,6 @@ export default function ReportsPage() {
   };
   // The Review opens first: it is what the monthly and yearly reviews use.
   const [currentTab, setCurrentTab] = useState("review");
-  // Spending Trends counts loan payments under "Debt" (2.43.0), as the Debt
-  // budget does: say so where it does.
-  const debtLabel = (name: string) =>
-    name === "Debt" && spendingTrendsDebtWithLoans
-      ? "Debt (with loans paid back)"
-      : name;
   const [dateRange, setDateRange] = useState("current_month");
   const [startDate, setStartDate] = useState(
     format(startOfMonth(new Date()), "yyyy-MM-dd"),
@@ -78,34 +65,11 @@ export default function ReportsPage() {
     format(endOfMonth(new Date()), "yyyy-MM-dd"),
   );
   const [selectedTag, setSelectedTag] = useState<string>("");
-  const [trendCategory, setTrendCategory] = useState<string>("");
-  const [summaryYear, setSummaryYear] = useState(
-    new Date().getFullYear().toString(),
-  );
 
   // Time filters: each offers presets plus a custom start/end range. For the
   // Monthly Summary and Money Flow tabs the preset is a month rather than a
   // duration, so "Custom range" sits at the end of their month dropdown.
-  const trendPeriod = usePeriodFilter("6", 6);
-  const netWorthPeriod = usePeriodFilter("12", 12);
-  const categoryPeriod = usePeriodFilter("6", 6);
-  const summaryPeriod = usePeriodFilter(
-    (new Date().getMonth() + 1).toString(),
-    1,
-  );
-  const moneyFlowPeriod = usePeriodFilter("", 12); // "" = the whole year
-  const [yearByYearSelected, setYearByYearSelected] = useState(
-    new Date().getFullYear().toString(),
-  );
-  const [yearByYearSearch, setYearByYearSearch] = useState("");
-  const [expandedIncomeCategories, setExpandedIncomeCategories] = useState<
-    Set<string>
-  >(new Set());
-  const [expandedExpenseCategories, setExpandedExpenseCategories] = useState<
-    Set<string>
-  >(new Set());
   const [selectedOwner, setSelectedOwner] = useState<string>(""); // Empty = all owners
-  const [categoryReportType, setCategoryReportType] = useState<string>("");
 
   // Draft values for the custom-range date inputs. A native <input type="date">
   // fires onChange for every intermediate valid date while the year is being
@@ -264,180 +228,6 @@ export default function ReportsPage() {
     enabled: !!selectedTag,
   });
 
-  // A custom range is sent as start/end dates; otherwise the preset is a
-  // month count. Only one half is ever populated.
-  const periodParams = (period: typeof trendPeriod) =>
-    period.isCustom
-      ? { start_date: period.startDate, end_date: period.endDate }
-      : { months: Number(period.preset) };
-
-  // Fetch spending trends data
-  const { data: spendingTrendsData, isLoading: trendsLoading } = useQuery({
-    queryKey: [
-      "spending-trends",
-      trendPeriod.preset,
-      trendPeriod.startDate,
-      trendPeriod.endDate,
-      trendCategory,
-      selectedOwner,
-    ],
-    queryFn: async () => {
-      const response = await reportsAPI.getSpendingTrends({
-        ...periodParams(trendPeriod),
-        category: trendCategory || undefined,
-        owner_id: ownerIdParam,
-      });
-      return response.data;
-    },
-    enabled: currentTab === "trends",
-  });
-  const spendingTrendsDebtWithLoans = !!spendingTrendsData?.debt_with_loans;
-
-  // Fetch monthly summary data (a single month, or a custom range)
-  const { data: monthlySummaryData, isLoading: summaryLoading } = useQuery({
-    queryKey: [
-      "monthly-summary",
-      summaryYear,
-      summaryPeriod.preset,
-      summaryPeriod.startDate,
-      summaryPeriod.endDate,
-      selectedOwner,
-    ],
-    queryFn: async () => {
-      const response = await reportsAPI.getMonthlySummary({
-        ...(summaryPeriod.isCustom
-          ? {
-              start_date: summaryPeriod.startDate,
-              end_date: summaryPeriod.endDate,
-            }
-          : {
-              year: Number(summaryYear),
-              month: Number(summaryPeriod.preset),
-            }),
-        owner_id: ownerIdParam,
-      });
-      return response.data;
-    },
-    enabled: currentTab === "monthly",
-  });
-
-  // Fetch extended net worth trend data
-  const { data: extendedNetWorthData, isLoading: extendedNetWorthLoading } =
-    useQuery({
-      queryKey: [
-        "net-worth-trend-extended",
-        netWorthPeriod.preset,
-        netWorthPeriod.startDate,
-        netWorthPeriod.endDate,
-        selectedOwner,
-      ],
-      queryFn: async () => {
-        const response = await reportsAPI.getNetWorthTrend({
-          ...periodParams(netWorthPeriod),
-          owner_id: ownerIdParam,
-        });
-        return response.data;
-      },
-      enabled: currentTab === "networth",
-    });
-
-  // Categories for the "By Category" selector
-  const { data: categoryOptions } = useQuery({
-    queryKey: ["categories-hierarchy"],
-    queryFn: async () => {
-      const response = await categoriesAPI.getHierarchy();
-      return response.data.categories || [];
-    },
-    staleTime: 30 * 60 * 1000,
-    enabled: currentTab === "bycategory",
-  });
-
-  // Fetch the report for the selected category
-  const { data: categoryReportData, isLoading: categoryReportLoading } =
-    useQuery({
-      queryKey: [
-        "category-breakdown",
-        categoryReportType,
-        categoryPeriod.preset,
-        categoryPeriod.startDate,
-        categoryPeriod.endDate,
-        selectedOwner,
-      ],
-      queryFn: async () => {
-        const response = await reportsAPI.getCategoryBreakdown({
-          type_id: Number(categoryReportType),
-          ...periodParams(categoryPeriod),
-          owner_id: ownerIdParam,
-        });
-        return response.data;
-      },
-      enabled: currentTab === "bycategory" && !!categoryReportType,
-    });
-
-  // Fetch year-by-year stats
-  const { data: yearByYearData, isLoading: yearByYearLoading } = useQuery({
-    queryKey: [
-      "year-by-year",
-      yearByYearSelected,
-      moneyFlowPeriod.preset,
-      moneyFlowPeriod.startDate,
-      moneyFlowPeriod.endDate,
-    ],
-    queryFn: async () => {
-      const response = await reportsAPI.getYearByYear(
-        moneyFlowPeriod.isCustom
-          ? {
-              start_date: moneyFlowPeriod.startDate,
-              end_date: moneyFlowPeriod.endDate,
-            }
-          : {
-              year: Number(yearByYearSelected),
-              month: moneyFlowPeriod.preset
-                ? Number(moneyFlowPeriod.preset)
-                : undefined,
-            },
-      );
-      return response.data;
-    },
-    enabled: currentTab === "yearbyyear",
-  });
-
-  // Generate year options for year-by-year selector
-  const yearByYearOptions = useMemo(
-    () =>
-      yearByYearData
-        ? Array.from(
-            {
-              length:
-                new Date().getFullYear() -
-                yearByYearData.year_of_first_transaction +
-                1,
-            },
-            (_, i) => (yearByYearData.year_of_first_transaction + i).toString(),
-          ).reverse()
-        : Array.from({ length: 5 }, (_, i) =>
-            (new Date().getFullYear() - i).toString(),
-          ),
-    [yearByYearData],
-  );
-
-  // Month options for year-by-year filter
-  const monthOptions = [
-    { value: "", label: "All year" },
-    { value: "1", label: "January" },
-    { value: "2", label: "February" },
-    { value: "3", label: "March" },
-    { value: "4", label: "April" },
-    { value: "5", label: "May" },
-    { value: "6", label: "June" },
-    { value: "7", label: "July" },
-    { value: "8", label: "August" },
-    { value: "9", label: "September" },
-    { value: "10", label: "October" },
-    { value: "11", label: "November" },
-    { value: "12", label: "December" },
-  ];
-
   // Fetch previous period data for comparisons (for percentage changes)
   const { data: previousIncomeExpensesData } = useQuery({
     queryKey: ["income-expenses-previous", startDate, endDate],
@@ -503,7 +293,15 @@ export default function ReportsPage() {
 
   const formatCurrency = (amount: number) => {
     return formatCurrencyUtil(amount, displayCurrency);
+  };  const tabProps = {
+    owners,
+    selectedOwner,
+    setSelectedOwner,
+    displayCurrency,
+    formatCurrency,
+    navigateToTransactions,
   };
+
 
   // Helper function to safely calculate percentage change using precise decimal arithmetic
   const calculatePercentageChange = (
@@ -607,149 +405,11 @@ export default function ReportsPage() {
     [transactionsData],
   );
 
-  // Memoize sunburst data for spending trends tab (category -> subcategory,
-  // totalled across every month in the selected range)
-  const trendSlices = useMemo((): CategorySlice[] => {
-    if (!spendingTrendsData?.all_categories?.length) return [];
-    return spendingTrendsData.all_categories
-      .slice(0, 8)
-      .map((cat: string) => ({
-        name:
-          cat === "Debt" && spendingTrendsData.debt_with_loans
-            ? "Debt (with loans paid back)"
-            : cat,
-        // Calculate total for this category across all months using precise arithmetic
-        value: sliceMoney(
-          sumMoney(
-            spendingTrendsData.trends,
-            (month: any) => month.categories?.[cat] || 0,
-          ),
-        ),
-        subcategories: (spendingTrendsData.all_subcategories?.[cat] || []).map(
-          (sub: string) => ({
-            name: sub,
-            value: sliceMoney(
-              sumMoney(
-                spendingTrendsData.trends,
-                (month: any) => month.subcategories?.[cat]?.[sub] || 0,
-              ),
-            ),
-          }),
-        ),
-      }))
-      .filter((slice: CategorySlice) => slice.value > 0);
-  }, [spendingTrendsData]);
-
-  // Spending trends: one chart row per month, its top categories stacked
-  const trendChartRows = useMemo(
-    () =>
-      (spendingTrendsData?.trends || []).map((month: any) => ({
-        label: trendMonthLabel(month),
-        complete: month.complete,
-        ...month.series,
-      })),
-    [spendingTrendsData],
-  );
-  const trendInProgress = (spendingTrendsData?.trends || []).find(
-    (month: any) =>
-      !month.complete && month.date === format(new Date(), "yyyy-MM"),
-  );
-
-  // Memoize monthly summary sunburst data (top categories with subcategories)
-  const monthlySummarySlices = useMemo(
-    () =>
-      toCategorySlices(
-        monthlySummaryData?.spending_by_category?.slice(0, 8),
-        "amount",
-      ),
-    [monthlySummaryData],
-  );
-
   // Memoize tag report sunburst data
   const tagCategorySlices = useMemo(
     () => toCategorySlices(tagReportData?.spending_by_category, "amount"),
     [tagReportData],
   );
-
-  // Subcategories charted as stacked monthly series (top 8 by total)
-  const categoryReportSeries = useMemo(
-    () =>
-      (categoryReportData?.subcategories || [])
-        .slice(0, 8)
-        .map((sub: any) => sub.name),
-    [categoryReportData],
-  );
-
-  // Flatten the monthly trend into recharts rows: { month, <sub>: amount, ... }
-  const categoryReportTrend = useMemo(
-    () =>
-      (categoryReportData?.monthly_trend || []).map((entry: any) => ({
-        month: entry.month,
-        ...Object.fromEntries(
-          categoryReportSeries.map((name: string) => [
-            name,
-            sliceMoney(entry.subcategories?.[name] ?? 0),
-          ]),
-        ),
-      })),
-    [categoryReportData, categoryReportSeries],
-  );
-
-  // Memoize filtered income categories for year-by-year tab
-  const filteredIncomeCategories = useMemo(() => {
-    if (!yearByYearData?.categories?.income) return [];
-    return yearByYearData.categories.income.filter(
-      (item: any) =>
-        item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()) ||
-        item.subcategories?.some((sub: any) =>
-          sub.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-        ),
-    );
-  }, [yearByYearData, yearByYearSearch]);
-
-  // Memoize filtered expense categories for year-by-year tab
-  const filteredExpenseCategories = useMemo(() => {
-    if (!yearByYearData?.categories?.expenses) return [];
-    return yearByYearData.categories.expenses.filter(
-      (item: any) =>
-        item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()) ||
-        item.subcategories?.some((sub: any) =>
-          sub.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-        ),
-    );
-  }, [yearByYearData, yearByYearSearch]);
-
-  // Memoize filtered income entities for year-by-year tab
-  const filteredIncomeEntities = useMemo(() => {
-    if (!yearByYearData?.entities?.income) return [];
-    return yearByYearData.entities.income.filter((item: any) =>
-      item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-    );
-  }, [yearByYearData, yearByYearSearch]);
-
-  // Memoize filtered expense entities for year-by-year tab
-  const filteredExpenseEntities = useMemo(() => {
-    if (!yearByYearData?.entities?.expenses) return [];
-    return yearByYearData.entities.expenses.filter((item: any) =>
-      item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-    );
-  }, [yearByYearData, yearByYearSearch]);
-
-  // Memoize filtered income tags for year-by-year tab
-  const filteredIncomeTags = useMemo(() => {
-    if (!yearByYearData?.tags?.income) return [];
-    return yearByYearData.tags.income.filter((item: any) =>
-      item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-    );
-  }, [yearByYearData, yearByYearSearch]);
-
-  // Memoize filtered expense tags for year-by-year tab
-  const filteredExpenseTags = useMemo(() => {
-    if (!yearByYearData?.tags?.expenses) return [];
-    return yearByYearData.tags.expenses.filter((item: any) =>
-      item.name.toLowerCase().includes(yearByYearSearch.toLowerCase()),
-    );
-  }, [yearByYearData, yearByYearSearch]);
 
   if (netWorthLoading || incomeExpensesLoading || spendingLoading) {
     return <ReportsSkeleton />;
@@ -820,73 +480,22 @@ export default function ReportsPage() {
 
         {/* Spending Trends Tab */}
         <TabsContent value="trends">
-          <TrendsTab
-            debtLabel={debtLabel}
-            formatCurrency={formatCurrency}
-            navigateToTransactions={navigateToTransactions}
-            owners={owners}
-            selectedOwner={selectedOwner}
-            setSelectedOwner={setSelectedOwner}
-            setTrendCategory={setTrendCategory}
-            spendingTrendsData={spendingTrendsData}
-            trendCategory={trendCategory}
-            trendChartRows={trendChartRows}
-            trendInProgress={trendInProgress}
-            trendPeriod={trendPeriod}
-            trendSlices={trendSlices}
-            trendsLoading={trendsLoading}
-          />
+          <TrendsTab {...tabProps} />
         </TabsContent>
 
         {/* Monthly Summary Tab */}
         <TabsContent value="monthly">
-          <MonthlySummaryTab
-            formatCurrency={formatCurrency}
-            monthlySummaryData={monthlySummaryData}
-            monthlySummarySlices={monthlySummarySlices}
-            navigateToTransactions={navigateToTransactions}
-            owners={owners}
-            selectedOwner={selectedOwner}
-            setSelectedOwner={setSelectedOwner}
-            setSummaryYear={setSummaryYear}
-            summaryLoading={summaryLoading}
-            summaryPeriod={summaryPeriod}
-            summaryYear={summaryYear}
-          />
+          <MonthlySummaryTab {...tabProps} />
         </TabsContent>
 
         {/* Net Worth History Tab */}
         <TabsContent value="networth">
-          <NetWorthTab
-            displayCurrency={displayCurrency}
-            extendedNetWorthData={extendedNetWorthData}
-            extendedNetWorthLoading={extendedNetWorthLoading}
-            formatCurrency={formatCurrency}
-            netWorthPeriod={netWorthPeriod}
-            owners={owners}
-            selectedOwner={selectedOwner}
-            setSelectedOwner={setSelectedOwner}
-          />
+          <NetWorthTab {...tabProps} />
         </TabsContent>
 
         {/* By Category Tab */}
         <TabsContent value="bycategory">
-          <ByCategoryTab
-            displayCurrency={displayCurrency}
-            categoryOptions={categoryOptions}
-            categoryPeriod={categoryPeriod}
-            categoryReportData={categoryReportData}
-            categoryReportLoading={categoryReportLoading}
-            categoryReportSeries={categoryReportSeries}
-            categoryReportTrend={categoryReportTrend}
-            categoryReportType={categoryReportType}
-            formatCurrency={formatCurrency}
-            navigateToTransactions={navigateToTransactions}
-            owners={owners}
-            selectedOwner={selectedOwner}
-            setCategoryReportType={setCategoryReportType}
-            setSelectedOwner={setSelectedOwner}
-          />
+          <ByCategoryTab {...tabProps} />
         </TabsContent>
 
         {/* Money Flow Tab */}
@@ -895,29 +504,7 @@ export default function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="yearbyyear">
-          <MoneyFlowTab
-            expandedExpenseCategories={expandedExpenseCategories}
-            expandedIncomeCategories={expandedIncomeCategories}
-            filteredExpenseCategories={filteredExpenseCategories}
-            filteredExpenseEntities={filteredExpenseEntities}
-            filteredExpenseTags={filteredExpenseTags}
-            filteredIncomeCategories={filteredIncomeCategories}
-            filteredIncomeEntities={filteredIncomeEntities}
-            filteredIncomeTags={filteredIncomeTags}
-            formatCurrency={formatCurrency}
-            isMobile={isMobile}
-            moneyFlowPeriod={moneyFlowPeriod}
-            monthOptions={monthOptions}
-            setExpandedExpenseCategories={setExpandedExpenseCategories}
-            setExpandedIncomeCategories={setExpandedIncomeCategories}
-            setYearByYearSearch={setYearByYearSearch}
-            setYearByYearSelected={setYearByYearSelected}
-            yearByYearData={yearByYearData}
-            yearByYearLoading={yearByYearLoading}
-            yearByYearOptions={yearByYearOptions}
-            yearByYearSearch={yearByYearSearch}
-            yearByYearSelected={yearByYearSelected}
-          />
+          <MoneyFlowTab formatCurrency={formatCurrency} />
         </TabsContent>
 
         {/* Tag Reports Tab */}

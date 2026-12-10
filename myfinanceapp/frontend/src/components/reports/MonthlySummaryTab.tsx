@@ -5,10 +5,47 @@ import { Users } from "lucide-react";
 import WhereMoneyWent from "./WhereMoneyWent";
 import KPICard from "../KPICard";
 import { MONTH_NAMES } from "./shared";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { reportsAPI } from "../../services/api";
+import { usePeriodFilter } from "../../hooks/usePeriodFilter";
+import { ownerParam, toCategorySlices, type ReportTabProps } from "./shared";
 
-/** Reports › Monthly summary. Every prop is the page's own. */
-export default function MonthlySummaryTab(props: any) {
-  const { formatCurrency, monthlySummaryData, monthlySummarySlices, navigateToTransactions, owners, selectedOwner, setSelectedOwner, setSummaryYear, summaryLoading, summaryPeriod, summaryYear } = props;
+/** Reports › Monthly summary. */
+export default function MonthlySummaryTab({
+  owners,
+  selectedOwner,
+  setSelectedOwner,
+  formatCurrency,
+  navigateToTransactions,
+}: ReportTabProps) {
+  const [summaryYear, setSummaryYear] = useState(new Date().getFullYear().toString());
+  const summaryPeriod = usePeriodFilter((new Date().getMonth() + 1).toString(), 1);
+  // A single month, or a custom range.
+  const { data: monthlySummaryData, isLoading: summaryLoading } = useQuery({
+    queryKey: [
+      "monthly-summary",
+      summaryYear,
+      summaryPeriod.preset,
+      summaryPeriod.startDate,
+      summaryPeriod.endDate,
+      selectedOwner,
+    ],
+    queryFn: async () =>
+      (
+        await reportsAPI.getMonthlySummary({
+          ...(summaryPeriod.isCustom
+            ? { start_date: summaryPeriod.startDate, end_date: summaryPeriod.endDate }
+            : { year: Number(summaryYear), month: Number(summaryPeriod.preset) }),
+          owner_id: ownerParam(selectedOwner),
+        })
+      ).data,
+  });
+  // Top categories with their subcategories.
+  const monthlySummarySlices = useMemo(
+    () => toCategorySlices(monthlySummaryData?.spending_by_category?.slice(0, 8), "amount"),
+    [monthlySummaryData],
+  );
   return (
     <>
       <div className="space-y-6 mt-4">

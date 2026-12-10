@@ -3,6 +3,7 @@ import type { CategorySlice } from "../CategoryBreakdown";
 import { TooltipBox } from "./ReviewCharts";
 import { format } from "date-fns";
 import { sliceMoney } from "../../lib/money";
+import type { PeriodFilterState } from "../../hooks/usePeriodFilter";
 
 /** A chart's hover panel in the app's style, for recharts' `content`. */
 export function ChartTooltip({ active, payload, label, format: fmt }: any) {
@@ -113,3 +114,25 @@ export function toCategorySlices(
     })),
   }));
 }
+
+// ── What every report tab gets from the page ─────────────────────────────────
+
+/** The owner filter (kept across tabs) and money in the display currency.
+ * Each tab keeps its own period and loads its own data. */
+export type ReportTabProps = {
+  owners: any[] | undefined;
+  selectedOwner: string;
+  setSelectedOwner: (owner: string) => void;
+  displayCurrency: string;
+  formatCurrency: (amount: number) => string;
+  navigateToTransactions: (filters: Record<string, string | undefined>) => void;
+};
+
+export const ownerParam = (owner: string) => (owner ? Number(owner) : undefined);
+
+/** A custom range is sent as start/end dates; otherwise the preset is a
+ * month count. Only one half is ever populated. */
+export const periodParams = (period: PeriodFilterState) =>
+  period.isCustom
+    ? { start_date: period.startDate, end_date: period.endDate }
+    : { months: Number(period.preset) };

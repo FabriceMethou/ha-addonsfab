@@ -6,10 +6,64 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 import { Users } from "lucide-react";
 import KPICard from "../KPICard";
 import { MONTH_PRESETS, ChartTooltip } from "./shared";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { categoriesAPI, reportsAPI } from "../../services/api";
+import { usePeriodFilter } from "../../hooks/usePeriodFilter";
+import { sliceMoney } from "../../lib/money";
+import { ownerParam, periodParams, type ReportTabProps } from "./shared";
 
-/** Reports › By category. Every prop is the page's own. */
-export default function ByCategoryTab(props: any) {
-  const { displayCurrency, categoryOptions, categoryPeriod, categoryReportData, categoryReportLoading, categoryReportSeries, categoryReportTrend, categoryReportType, formatCurrency, navigateToTransactions, owners, selectedOwner, setCategoryReportType, setSelectedOwner } = props;
+/** Reports › By category. */
+export default function ByCategoryTab({
+  owners,
+  selectedOwner,
+  setSelectedOwner,
+  displayCurrency,
+  formatCurrency,
+  navigateToTransactions,
+}: ReportTabProps) {
+  const [categoryReportType, setCategoryReportType] = useState("");
+  const categoryPeriod = usePeriodFilter("6", 6);
+  const { data: categoryOptions } = useQuery({
+    queryKey: ["categories-hierarchy"],
+    queryFn: async () => (await categoriesAPI.getHierarchy()).data.categories || [],
+    staleTime: 30 * 60 * 1000,
+  });
+  const { data: categoryReportData, isLoading: categoryReportLoading } = useQuery({
+    queryKey: [
+      "category-breakdown",
+      categoryReportType,
+      categoryPeriod.preset,
+      categoryPeriod.startDate,
+      categoryPeriod.endDate,
+      selectedOwner,
+    ],
+    queryFn: async () =>
+      (
+        await reportsAPI.getCategoryBreakdown({
+          type_id: Number(categoryReportType),
+          ...periodParams(categoryPeriod),
+          owner_id: ownerParam(selectedOwner),
+        })
+      ).data,
+    enabled: !!categoryReportType,
+  });
+  // Subcategories charted as stacked monthly series (top 8 by total)
+  const categoryReportSeries = useMemo(
+    () => (categoryReportData?.subcategories || []).slice(0, 8).map((sub: any) => sub.name),
+    [categoryReportData],
+  );
+  // Recharts rows: { month, <sub>: amount, ... }
+  const categoryReportTrend = useMemo(
+    () =>
+      (categoryReportData?.monthly_trend || []).map((entry: any) => ({
+        month: entry.month,
+        ...Object.fromEntries(
+          categoryReportSeries.map((name: string) => [name, sliceMoney(entry.subcategories?.[name] ?? 0)]),
+        ),
+      })),
+    [categoryReportData, categoryReportSeries],
+  );
   const series = useSeriesColors();
   const colors = useChartColors();
   return (

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.64.0
+
+**What changes for you**
+- Reports loads only the tab you are looking at, so the other tabs no longer slow it down. A tab you leave goes back to its usual period when you come back
+- On the Accounts page, banks and owners are added and renamed in the same simple window
+
+**Behind the scenes**
+- The biggest screens (the add window, Transactions, Accounts, Reports and its Review) are split into smaller parts, so they are easier to look after
+
 ## 2.63.0
 
 **What changes for you**

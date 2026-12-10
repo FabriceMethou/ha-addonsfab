@@ -6,10 +6,77 @@ import { Card, Badge, Spinner, Table, TableHeader, TableBody, TableHead, TableRo
 import { Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
 import { MONTH_PRESETS, CHANGE_LABELS, Sparkline, ChartTooltip } from "./shared";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { reportsAPI } from "../../services/api";
+import { usePeriodFilter } from "../../hooks/usePeriodFilter";
+import { sliceMoney, sumMoney } from "../../lib/money";
+import type { CategorySlice } from "../CategoryBreakdown";
+import { ownerParam, periodParams, trendMonthLabel, type ReportTabProps } from "./shared";
 
-/** Moved out of the page unchanged; every prop is the page's own. */
-export default function TrendsTab(props: any) {
-  const { debtLabel, formatCurrency, navigateToTransactions, owners, selectedOwner, setSelectedOwner, setTrendCategory, spendingTrendsData, trendCategory, trendChartRows, trendInProgress, trendPeriod, trendSlices, trendsLoading } = props;
+/** Reports › Spending trends. */
+export default function TrendsTab({
+  owners,
+  selectedOwner,
+  setSelectedOwner,
+  formatCurrency,
+  navigateToTransactions,
+}: ReportTabProps) {
+  const [trendCategory, setTrendCategory] = useState("");
+  const trendPeriod = usePeriodFilter("6", 6);
+  const { data: spendingTrendsData, isLoading: trendsLoading } = useQuery({
+    queryKey: [
+      "spending-trends",
+      trendPeriod.preset,
+      trendPeriod.startDate,
+      trendPeriod.endDate,
+      trendCategory,
+      selectedOwner,
+    ],
+    queryFn: async () =>
+      (
+        await reportsAPI.getSpendingTrends({
+          ...periodParams(trendPeriod),
+          category: trendCategory || undefined,
+          owner_id: ownerParam(selectedOwner),
+        })
+      ).data,
+  });
+  // Loan payments count under "Debt" here (2.43.0), as the Debt budget does: say so.
+  const debtLabel = (name: string) =>
+    name === "Debt" && spendingTrendsData?.debt_with_loans ? "Debt (with loans paid back)" : name;
+  // Category -> subcategory, totalled across every month in the range.
+  const trendSlices = useMemo((): CategorySlice[] => {
+    if (!spendingTrendsData?.all_categories?.length) return [];
+    const total = (amountOf: (month: any) => number) =>
+      sliceMoney(sumMoney(spendingTrendsData.trends, amountOf));
+    return spendingTrendsData.all_categories
+      .slice(0, 8)
+      .map((cat: string) => ({
+        name: debtLabel(cat),
+        value: total((month) => month.categories?.[cat] || 0),
+        subcategories: (spendingTrendsData.all_subcategories?.[cat] || []).map((sub: string) => ({
+          name: sub,
+          value: total((month) => month.subcategories?.[cat]?.[sub] || 0),
+        })),
+      }))
+      .filter((slice: CategorySlice) => slice.value > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spendingTrendsData]);
+  // One chart row per month, its top categories stacked.
+  const trendChartRows = useMemo(
+    () =>
+      (spendingTrendsData?.trends || []).map((month: any) => ({
+        label: trendMonthLabel(month),
+        complete: month.complete,
+        ...month.series,
+      })),
+    [spendingTrendsData],
+  );
+  const trendInProgress = (spendingTrendsData?.trends || []).find(
+    (month: any) => !month.complete && month.date === format(new Date(), "yyyy-MM"),
+  );
   const series = useSeriesColors();
   const colors = useChartColors();
   return (

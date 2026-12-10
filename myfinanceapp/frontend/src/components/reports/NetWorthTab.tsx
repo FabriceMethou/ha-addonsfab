@@ -5,10 +5,36 @@ import { Card, Spinner, Table, TableHeader, TableBody, TableHead, TableRow, Tabl
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { Users } from "lucide-react";
 import { NET_WORTH_PRESETS, ChartTooltip } from "./shared";
+import { useQuery } from "@tanstack/react-query";
+import { reportsAPI } from "../../services/api";
+import { usePeriodFilter } from "../../hooks/usePeriodFilter";
+import { ownerParam, periodParams, type ReportTabProps } from "./shared";
 
-/** Reports › Net worth history. Every prop is the page's own. */
-export default function NetWorthTab(props: any) {
-  const { displayCurrency, extendedNetWorthData, extendedNetWorthLoading, formatCurrency, netWorthPeriod, owners, selectedOwner, setSelectedOwner } = props;
+/** Reports › Net worth history. */
+export default function NetWorthTab({
+  owners,
+  selectedOwner,
+  setSelectedOwner,
+  displayCurrency,
+  formatCurrency,
+}: ReportTabProps) {
+  const netWorthPeriod = usePeriodFilter("12", 12);
+  const { data: extendedNetWorthData, isLoading: extendedNetWorthLoading } = useQuery({
+    queryKey: [
+      "net-worth-trend-extended",
+      netWorthPeriod.preset,
+      netWorthPeriod.startDate,
+      netWorthPeriod.endDate,
+      selectedOwner,
+    ],
+    queryFn: async () =>
+      (
+        await reportsAPI.getNetWorthTrend({
+          ...periodParams(netWorthPeriod),
+          owner_id: ownerParam(selectedOwner),
+        })
+      ).data,
+  });
   const colors = useChartColors();
   // Months before the first account are all zero: start where the money does.
   const all: any[] = extendedNetWorthData?.trend ?? [];
