@@ -2,8 +2,7 @@
 2.42.0: savings goals that can be trusted and that follow themselves.
 
 - The saved amount is the sum of the goal's entries, always (database
-  triggers); an amount a goal held beyond its entries becomes a "Starting
-  amount" entry when the database is opened, so nothing is lost.
+  triggers).
 - Entries can be corrected and deleted. A transaction linked to a goal can be
   deleted (it used to fail on the foreign key): its goal entry goes with it.
 - An entry's account holds the goal's currency. A goal has an owner (or both).
@@ -22,7 +21,6 @@ from datetime import date
 import pytest
 
 import savings_goals
-from database import FinanceDatabase
 from tests.test_release_2_11_1 import add_account, add_expense
 
 
@@ -73,27 +71,6 @@ def test_an_edit_cannot_set_the_saved_amount(api):
     put(api, goal, 100.0)
     api.put(f"/api/envelopes/{goal}", json={"name": "Summer", "current_amount": 9999})
     assert (goal_of(api, goal)["name"], goal_of(api, goal)["current_amount"]) == ("Summer", 100)
-
-
-def test_an_old_goal_keeps_what_it_held(tmp_path):
-    """A goal whose counter was set by hand, apart from its entries."""
-    path = str(tmp_path / "old.db")
-    db = FinanceDatabase(db_path=path)
-    with db.db_connection(commit=True) as conn:
-        goal = conn.execute("INSERT INTO envelopes (name, target_amount, current_amount) "
-                            "VALUES ('Car', 5000, 0)").lastrowid
-    account = add_account(db)
-    db.add_envelope_transaction({"envelope_id": goal, "amount": 300, "account_id": account})
-    with db.db_connection(commit=True) as conn:
-        # What an older version could do: the counter on its own.
-        conn.execute("DROP TRIGGER goal_saved_after_update")
-        conn.execute("UPDATE envelopes SET current_amount = 1200 WHERE id = ?", (goal,))
-    reopened = FinanceDatabase(db_path=path)
-    rows = reopened.get_envelope_transactions(goal)
-    assert sorted((r["kind"], r["amount"]) for r in rows) == [("manual", 300), ("start", 900)]
-    assert reopened.get_envelope(goal)["current_amount"] == 1200
-    # Opening it again changes nothing.
-    assert len(FinanceDatabase(db_path=path).get_envelope_transactions(goal)) == 2
 
 
 # ── links to transactions and accounts ──────────────────────────────────────

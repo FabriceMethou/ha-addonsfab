@@ -16,6 +16,7 @@ import tempfile
 import threading
 
 import paths
+from finance_db.sql import OLDEST_SCHEMA, OLD_DATABASE
 
 logger = logging.getLogger(__name__)
 
@@ -90,17 +91,20 @@ class BackupManager:
 
     @staticmethod
     def _check_integrity(path: Path) -> None:
-        """Refuse a file that is not a sound SQLite database."""
+        """Refuse a file that is not a sound SQLite database, or one too old to open."""
         try:
             conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
             try:
                 result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
             finally:
                 conn.close()
         except sqlite3.DatabaseError as e:
             raise ValueError(f"The backup is not a readable database: {e}") from e
         if result != "ok":
             raise ValueError(f"The backup is damaged: {result}")
+        if version < OLDEST_SCHEMA:
+            raise ValueError(OLD_DATABASE)
 
     def _get_db_stats(self, db_path: Path = None) -> Dict:
         """Get database statistics."""

@@ -205,30 +205,6 @@ def test_payment_smaller_than_the_interest_stores_only_what_was_paid(api):
     assert row["principal_paid"] == 0
 
 
-def test_migration_clears_false_interest_on_old_extra_payments(tmp_path):
-    path = str(tmp_path / "old.db")
-    db = FinanceDatabase(db_path=path)
-    debt = add_debt(db, add_account(db), principal=1000.0)
-    regular = db.add_debt_payment({"debt_id": debt, "amount": 100.0,
-                                   "payment_date": "2026-02-01", "payment_type": "regular"})
-    with db.db_connection(commit=True) as conn:
-        # What 2.11.0 stored for an extra payment of 200.
-        conn.execute("""
-            INSERT INTO debt_payments (debt_id, payment_date, amount, principal_paid,
-                                       interest_paid, extra_payment)
-            VALUES (?, '2026-03-01', 0, 0, 24.12, 200)
-        """, (debt,))
-    regular_before = payment_rows(db, debt)[0]
-
-    reopened = FinanceDatabase(db_path=path)
-
-    rows = {r["id"]: r for r in payment_rows(reopened, debt)}
-    extra = next(r for r in rows.values() if r["id"] != regular)
-    assert extra["interest_paid"] == 0
-    assert extra["amount"] == 200.0
-    assert rows[regular] == regular_before
-
-
 # ── Overpaying a loan ────────────────────────────────────────────────────────
 
 def test_extra_payment_cannot_take_a_loan_below_zero(api):
@@ -656,8 +632,7 @@ def test_integrity_command_passes_a_clean_database(api, loan_rows, monkeypatch, 
     assert "every loan payment and trade matches" in out
 
 
-def test_integrity_command_fails_and_reads_before_migrating(tmp_path, monkeypatch, capsys):
-    """A report on a 2.11.0 copy has to show what the migration is about to clear."""
+def test_integrity_command_reports_a_loan_below_zero_and_a_false_interest(tmp_path, monkeypatch, capsys):
     from scripts import check_integrity
 
     path = str(tmp_path / "old.db")

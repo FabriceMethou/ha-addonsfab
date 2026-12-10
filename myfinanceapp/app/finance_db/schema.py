@@ -1,7 +1,8 @@
 """FinanceDatabase methods: schema."""
 import sqlite3
 import logging
-from finance_db.sql import SCHEMA_VERSION, _RETIRED_SUBTYPES
+from finance_db.base import DatabaseError
+from finance_db.sql import OLDEST_SCHEMA, OLD_DATABASE, SCHEMA_VERSION, _RETIRED_SUBTYPES
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +13,13 @@ class SchemaMixin:
         conn = self._get_connection()
         try:
             cursor = conn.cursor()
+
+            # A new database has no tables yet; one from before OLDEST_SCHEMA
+            # would need upgrades that are no longer here.
+            in_use = cursor.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'transactions'").fetchone()
+            if in_use and cursor.execute("PRAGMA user_version").fetchone()[0] < OLDEST_SCHEMA:
+                raise DatabaseError(OLD_DATABASE)
 
             # Enable WAL mode for better concurrency
             cursor.execute("PRAGMA journal_mode=WAL")
@@ -99,6 +107,10 @@ class SchemaMixin:
                     rate_to_eur REAL NOT NULL,
                     effective_date DATE NOT NULL,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- 'ecb': the daily refresh (exchange_rates.py), which replaces
+                    -- the others for the dates it covers; 'manual': typed in
+                    -- Settings, or a new currency's first rate.
+                    source TEXT NOT NULL DEFAULT 'manual',
                     FOREIGN KEY (code) REFERENCES currencies(code),
                     UNIQUE(code, effective_date)
                 )
@@ -116,6 +128,11 @@ class SchemaMixin:
                     opening_date DATE,
                     balance REAL DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    linked_account_id INTEGER REFERENCES accounts(id),
+                    opening_balance REAL,
+                    -- What the provider says a savings contract is worth (schema 8)
+                    statement_value REAL,
+                    statement_date TEXT,
                     FOREIGN KEY (bank_id) REFERENCES banks(id),
                     FOREIGN KEY (owner_id) REFERENCES owners(id),
                     FOREIGN KEY (currency) REFERENCES currencies(code)
@@ -168,6 +185,11 @@ class SchemaMixin:
                     confirmed BOOLEAN DEFAULT 1,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     transfer_amount REAL,
+                    is_historical BOOLEAN DEFAULT 0,
+                    -- NULL: the transaction has its account's owner
+                    owner_id INTEGER REFERENCES owners(id),
+                    -- A refund points at the expense it pays back (schema 4)
+                    refund_of_id INTEGER REFERENCES transactions(id),
                     FOREIGN KEY (account_id) REFERENCES accounts(id),
                     FOREIGN KEY (type_id) REFERENCES transaction_types(id),
                     FOREIGN KEY (subtype_id) REFERENCES transaction_subtypes(id),
@@ -188,7 +210,27 @@ class SchemaMixin:
                     deadline DATE,
                     color TEXT DEFAULT '#4ECDC4',
                     is_active BOOLEAN DEFAULT 1,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- Whose goal (NULL: both); its currency, that of the accounts
+                    -- it is kept on.
+                    owner_id INTEGER REFERENCES owners(id) ON DELETE SET NULL,
+                    currency TEXT NOT NULL DEFAULT 'EUR',
+                    -- The plan: put this much aside each month (NULL: what the
+                    -- deadline needs), by hand or automatically on `day`, on
+                    -- `account_id`; a reminder on `day` when it was not done.
+                    monthly_amount REAL,
+                    auto_put_aside INTEGER NOT NULL DEFAULT 0,
+                    reminder INTEGER NOT NULL DEFAULT 0,
+                    day INTEGER NOT NULL DEFAULT 1,
+                    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+                    -- 'save' earmarks money on an account; 'invest' follows the
+                    -- buys on one investment account (`account_id`) against
+                    -- `monthly_amount`, with no entries (schema 17).
+                    -- `expected_return`: a yearly % for the projection.
+                    -- A target_amount of 0 means "no target, keep going".
+                    kind TEXT NOT NULL DEFAULT 'save',
+                    expected_return REAL,
+                    tags TEXT
                 )
             """)
 
@@ -202,73 +244,18 @@ class SchemaMixin:
                     account_id INTEGER,
                     description TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    transaction_id INTEGER REFERENCES transactions(id),
+                    -- start (what it held before entries were kept), manual, auto
+                    -- (the monthly put-aside), spent (a purchase paid from it) or
+                    -- move: two entries, out of one account and into another,
+                    -- each naming the other in moved_with.
+                    kind TEXT NOT NULL DEFAULT 'manual',
+                    moved_with INTEGER,
                     FOREIGN KEY (envelope_id) REFERENCES envelopes(id) ON DELETE CASCADE,
                     FOREIGN KEY (account_id) REFERENCES accounts(id)
                 )
             """)
 
-            # Migration: add transaction_id to envelope_transactions.
-            # Guarded like every other migration below rather than wrapped in a
-            # bare except: swallowing all exceptions made "column already exists"
-            # indistinguishable from a full disk or a locked database.
-            cursor.execute("PRAGMA table_info(envelope_transactions)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'transaction_id' not in columns:
-                cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN transaction_id INTEGER REFERENCES transactions(id)")
-                logger.info("Added transaction_id column to envelope_transactions table")
-
-            # Savings goals (2.42.0, schema 14). A goal's entries:
-            # kind = start (what it held before entries were kept), manual,
-            # auto (the monthly put-aside) or spent (a purchase paid from it).
-            if 'kind' not in columns:
-                cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual'")
-            # A move between accounts (2.43.1, schema 15) is two entries of kind
-            # 'move', out of one account and into another, each naming the other.
-            if 'moved_with' not in columns:
-                cursor.execute("ALTER TABLE envelope_transactions ADD COLUMN moved_with INTEGER")
-            cursor.execute("PRAGMA table_info(envelopes)")
-            goal_columns = [col[1] for col in cursor.fetchall()]
-            for column, definition in (
-                # Whose goal (NULL: both); its currency, that of the accounts
-                # it is kept on.
-                ('owner_id', "INTEGER REFERENCES owners(id) ON DELETE SET NULL"),
-                ('currency', "TEXT NOT NULL DEFAULT 'EUR'"),
-                # The plan: put this much aside each month (NULL: what the
-                # deadline needs), by hand or automatically on `day`, on
-                # `account_id`; a reminder on `day` when it was not done.
-                ('monthly_amount', "REAL"),
-                ('auto_put_aside', "INTEGER NOT NULL DEFAULT 0"),
-                ('reminder', "INTEGER NOT NULL DEFAULT 0"),
-                ('day', "INTEGER NOT NULL DEFAULT 1"),
-                ('account_id', "INTEGER REFERENCES accounts(id) ON DELETE SET NULL"),
-                # 2.45.0 (schema 17): 'save' earmarks money on an account;
-                # 'invest' follows the buys on one investment account
-                # (`account_id`) against `monthly_amount`, with no entries.
-                # `expected_return`: a yearly % for the projection.
-                # A target_amount of 0 means "no target, keep going".
-                ('kind', "TEXT NOT NULL DEFAULT 'save'"),
-                ('expected_return', "REAL"),
-            ):
-                if column not in goal_columns:
-                    cursor.execute(f"ALTER TABLE envelopes ADD COLUMN {column} {definition}")
-            # current_amount used to be a counter of its own, which an edit
-            # could set apart from the entries. What it held beyond them
-            # becomes a "Starting amount" entry, so nothing is lost and the
-            # triggers below keep the two equal from now on.
-            cursor.execute("""
-                INSERT INTO envelope_transactions
-                    (envelope_id, transaction_date, amount, account_id, description, kind)
-                SELECT e.id, DATE(COALESCE(e.created_at, CURRENT_TIMESTAMP)),
-                       ROUND(e.current_amount - COALESCE(s.total, 0), 2), NULL,
-                       'Starting amount', 'start'
-                  FROM envelopes e
-                  LEFT JOIN (SELECT envelope_id, SUM(amount) AS total
-                               FROM envelope_transactions GROUP BY envelope_id) s
-                         ON s.envelope_id = e.id
-                 WHERE ABS(COALESCE(e.current_amount, 0) - COALESCE(s.total, 0)) > 0.005
-            """)
-            if cursor.rowcount:
-                logger.info(f"Kept {cursor.rowcount} savings goal amount(s) as a starting amount")
             # The saved amount is the sum of the entries, whatever writes them.
             for event, row in (('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')):
                 cursor.execute(f"""
@@ -359,6 +346,9 @@ class SchemaMixin:
                     extra_payment REAL DEFAULT 0,
                     notes TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- A payment writes two ledger rows: the interest, a real cost
+                    -- (transaction_id), and the principal, which just moves wealth.
+                    principal_transaction_id INTEGER REFERENCES transactions(id),
                     FOREIGN KEY (debt_id) REFERENCES debts(id) ON DELETE CASCADE,
                     FOREIGN KEY (transaction_id) REFERENCES transactions(id)
                 )
@@ -377,23 +367,13 @@ class SchemaMixin:
                     end_date DATE,
                     is_active BOOLEAN DEFAULT 1,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- The budget's own alert levels in percent, as a JSON list, on
+                    -- top of the default warning level and 100%. NULL: none.
+                    alert_levels TEXT,
                     FOREIGN KEY (type_id) REFERENCES transaction_types(id),
                     FOREIGN KEY (owner_id) REFERENCES owners(id)
                 )
             """)
-
-            # Migration: Add currency column to existing budgets table if it doesn't exist
-            cursor.execute("PRAGMA table_info(budgets)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'currency' not in columns:
-                cursor.execute("ALTER TABLE budgets ADD COLUMN currency TEXT NOT NULL DEFAULT 'EUR'")
-            if 'owner_id' not in columns:
-                cursor.execute("ALTER TABLE budgets ADD COLUMN owner_id INTEGER REFERENCES owners(id)")
-                logger.info("Added owner_id column to budgets table")
-            # The budget's own alert levels in percent, as a JSON list, on top
-            # of the default warning level and 100%. NULL means none.
-            if 'alert_levels' not in columns:
-                cursor.execute("ALTER TABLE budgets ADD COLUMN alert_levels TEXT")
 
             # In-app alerts. One row per budget, period and level reached: the
             # unique key is what stops the same alert coming twice, restarts
@@ -409,13 +389,11 @@ class SchemaMixin:
                     message TEXT NOT NULL,
                     link TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- When the alert went to Signal (signal_notify.py); NULL = not yet.
+                    signal_sent_at TIMESTAMP,
                     UNIQUE (kind, budget_id, period_key, level)
                 )
             """)
-            # When the alert went to Signal (signal_notify.py); NULL = not yet.
-            cursor.execute("PRAGMA table_info(notifications)")
-            if 'signal_sent_at' not in [col[1] for col in cursor.fetchall()]:
-                cursor.execute("ALTER TABLE notifications ADD COLUMN signal_sent_at TIMESTAMP")
             # Notifications the phone app saw from payment apps (Google and
             # Samsung Wallet, Trade Republic), stored as they came. Collected
             # first, to learn their wording before reading them into lines.
@@ -516,167 +494,15 @@ class SchemaMixin:
                     last_price_update TIMESTAMP,
                     notes TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    isin TEXT,
+                    -- What the provider says a savings contract is worth (schema 8)
+                    statement_value REAL,
+                    statement_date TEXT,
                     FOREIGN KEY (account_id) REFERENCES accounts(id),
                     FOREIGN KEY (security_id) REFERENCES securities(id),
                     UNIQUE(account_id, security_id)
                 )
             """)
-
-            # Migration: Add notes column to investment_holdings if it doesn't exist
-            cursor.execute("PRAGMA table_info(investment_holdings)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'notes' not in columns:
-                cursor.execute("ALTER TABLE investment_holdings ADD COLUMN notes TEXT")
-                logger.info("Added notes column to investment_holdings table")
-
-            # Migration: Add linked_account_id column to accounts if it doesn't exist
-            cursor.execute("PRAGMA table_info(accounts)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'linked_account_id' not in columns:
-                cursor.execute("ALTER TABLE accounts ADD COLUMN linked_account_id INTEGER REFERENCES accounts(id)")
-                logger.info("Added linked_account_id column to accounts table")
-
-            # Migration: Add opening_balance column to accounts if it doesn't exist
-            cursor.execute("PRAGMA table_info(accounts)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'opening_balance' not in columns:
-                cursor.execute("ALTER TABLE accounts ADD COLUMN opening_balance REAL")
-                # For existing accounts, set opening_balance to current balance
-                cursor.execute("UPDATE accounts SET opening_balance = balance WHERE opening_balance IS NULL")
-                conn.commit()
-                logger.info("Added opening_balance column to accounts table and populated with current balances")
-
-            # Migration: Add is_historical column to transactions if it doesn't exist
-            cursor.execute("PRAGMA table_info(transactions)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'is_historical' not in columns:
-                cursor.execute("ALTER TABLE transactions ADD COLUMN is_historical BOOLEAN DEFAULT 0")
-                logger.info("Added is_historical column to transactions table")
-
-            # Migration: Add transfer_amount column to transactions if it doesn't exist
-            cursor.execute("PRAGMA table_info(transactions)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'transfer_amount' not in columns:
-                cursor.execute("ALTER TABLE transactions ADD COLUMN transfer_amount REAL")
-                logger.info("Added transfer_amount column to transactions table")
-
-            # Migration: Make debt_payments.transaction_id nullable (was NOT NULL in older schema)
-            cursor.execute("PRAGMA table_info(debt_payments)")
-            dp_cols = cursor.fetchall()
-            txn_col = next((c for c in dp_cols if c[1] == 'transaction_id'), None)
-            if txn_col and txn_col[3] == 1:  # notnull == 1
-                cursor.execute("ALTER TABLE debt_payments RENAME TO debt_payments_old")
-                cursor.execute("""
-                    CREATE TABLE debt_payments (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        debt_id INTEGER NOT NULL,
-                        transaction_id INTEGER,
-                        payment_date DATE NOT NULL,
-                        amount REAL NOT NULL,
-                        principal_paid REAL NOT NULL,
-                        interest_paid REAL NOT NULL,
-                        extra_payment REAL DEFAULT 0,
-                        notes TEXT,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        FOREIGN KEY (debt_id) REFERENCES debts(id) ON DELETE CASCADE,
-                        FOREIGN KEY (transaction_id) REFERENCES transactions(id)
-                    )
-                """)
-                cursor.execute("INSERT INTO debt_payments SELECT * FROM debt_payments_old")
-                cursor.execute("DROP TABLE debt_payments_old")
-                conn.commit()
-                logger.info("Migrated debt_payments: made transaction_id nullable")
-
-            # Migration: Add linked_transfer_id column for double-entry transfers
-            cursor.execute("PRAGMA table_info(transactions)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'linked_transfer_id' not in columns:
-                cursor.execute("ALTER TABLE transactions ADD COLUMN linked_transfer_id INTEGER REFERENCES transactions(id)")
-                conn.commit()
-                logger.info("Added linked_transfer_id column to transactions table")
-
-            # Migration: Add ISIN column if it doesn't exist (for existing databases)
-            cursor.execute("PRAGMA table_info(investment_holdings)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'isin' not in columns:
-                cursor.execute("ALTER TABLE investment_holdings ADD COLUMN isin TEXT")
-                logger.info("Added ISIN column to investment_holdings table")
-
-            # Migration: Check if we need to migrate from old investment_holdings schema to new one with securities
-            cursor.execute("PRAGMA table_info(investment_holdings)")
-            columns = [col[1] for col in cursor.fetchall()]
-
-            # If the table has 'symbol' and 'name' columns but no 'security_id', we need to migrate
-            if 'symbol' in columns and 'name' in columns and 'security_id' not in columns:
-                logger.info("Migrating investment_holdings to use securities table...")
-
-                # Create a backup of the old table
-                cursor.execute("ALTER TABLE investment_holdings RENAME TO investment_holdings_old")
-
-                # Create the new table structure
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS investment_holdings (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        account_id INTEGER NOT NULL,
-                        security_id INTEGER NOT NULL,
-                        quantity REAL DEFAULT 0,
-                        average_cost REAL DEFAULT 0,
-                        currency TEXT NOT NULL,
-                        current_price REAL DEFAULT 0,
-                        last_price_update TIMESTAMP,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        FOREIGN KEY (account_id) REFERENCES accounts(id),
-                        FOREIGN KEY (security_id) REFERENCES securities(id),
-                        UNIQUE(account_id, security_id)
-                    )
-                """)
-
-                # Migrate data from old table to new structure
-                cursor.execute("SELECT * FROM investment_holdings_old")
-                old_holdings = cursor.fetchall()
-
-                for holding in old_holdings:
-                    # Create security entry
-                    cursor.execute("""
-                        INSERT OR IGNORE INTO securities 
-                        (symbol, name, investment_type, isin, currency, notes)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (
-                        holding['symbol'],
-                        holding['name'],
-                        holding['investment_type'],
-                        holding['isin'] if 'isin' in holding.keys() else None,
-                        holding['currency'],
-                        ''
-                    ))
-
-                    # Get the security ID
-                    cursor.execute("SELECT id FROM securities WHERE symbol = ?", (holding['symbol'],))
-                    security_row = cursor.fetchone()
-                    security_id = security_row['id']
-
-                    # Insert into new holdings table
-                    cursor.execute("""
-                        INSERT INTO investment_holdings 
-                        (id, account_id, security_id, quantity, average_cost, currency, current_price, last_price_update, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (
-                        holding['id'],
-                        holding['account_id'],
-                        security_id,
-                        0,  # quantity will be calculated from transactions
-                        0,  # average_cost will be calculated from transactions
-                        holding['currency'],
-                        holding['current_price'],
-                        holding['last_price_update'],
-                        holding['created_at']
-                    ))
-
-                # Drop the old table
-                cursor.execute("DROP TABLE investment_holdings_old")
-
-                conn.commit()
-                logger.info("Successfully migrated investment_holdings to use securities table")
 
             # Investment transactions table
             cursor.execute("""
@@ -694,6 +520,9 @@ class SchemaMixin:
                     notes TEXT,
                     linked_transaction_id INTEGER,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- A sale writes two ledger rows: the capital returned
+                    -- (linked_transaction_id) and the gain (this one).
+                    gain_transaction_id INTEGER REFERENCES transactions(id),
                     FOREIGN KEY (holding_id) REFERENCES investment_holdings(id) ON DELETE CASCADE,
                     FOREIGN KEY (linked_transaction_id) REFERENCES transactions(id)
                 )
@@ -737,6 +566,10 @@ class SchemaMixin:
                     tax_rate REAL DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    -- 'lines': the salary is the average pay received over the
+                    -- last salary_months, from the Salary lines (schema 9).
+                    salary_source TEXT NOT NULL DEFAULT 'manual',
+                    salary_months INTEGER NOT NULL DEFAULT 12,
                     FOREIGN KEY (owner_id) REFERENCES owners(id) ON DELETE CASCADE
                 )
             """)
@@ -762,103 +595,10 @@ class SchemaMixin:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_profiles_owner ON work_profiles(owner_id)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_exchange_rate_history_lookup ON exchange_rate_history(code, effective_date)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_import_profiles_signature ON import_profiles(header_signature)")
-
-            # A debt payment writes two ledger rows too: the interest, which is a
-            # real cost, and the principal, which just moves wealth around.
-            cursor.execute("PRAGMA table_info(debt_payments)")
-            dp_cols = [c[1] for c in cursor.fetchall()]
-            if 'principal_transaction_id' not in dp_cols:
-                cursor.execute("ALTER TABLE debt_payments "
-                               "ADD COLUMN principal_transaction_id INTEGER REFERENCES transactions(id)")
-                logger.info("Added principal_transaction_id column to debt_payments")
-
-            # A sale writes two ledger rows: the capital returned and the gain.
-            # linked_transaction_id holds the first, this one the second.
-            cursor.execute("PRAGMA table_info(investment_transactions)")
-            it_columns = [c[1] for c in cursor.fetchall()]
-            if 'gain_transaction_id' not in it_columns:
-                cursor.execute("ALTER TABLE investment_transactions "
-                               "ADD COLUMN gain_transaction_id INTEGER REFERENCES transactions(id)")
-                logger.info("Added gain_transaction_id column to investment_transactions")
-
-            # Schema migrations - Add tags column to envelopes if it doesn't exist
-            cursor.execute("PRAGMA table_info(envelopes)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'tags' not in columns:
-                cursor.execute("ALTER TABLE envelopes ADD COLUMN tags TEXT")
-                logger.info("Added tags column to envelopes table")
-
-            # Migration: Add tax column to investment_transactions if it doesn't exist
-            cursor.execute("PRAGMA table_info(investment_transactions)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'tax' not in columns:
-                cursor.execute("ALTER TABLE investment_transactions ADD COLUMN tax REAL DEFAULT 0")
-                logger.info("Added tax column to investment_transactions table")
-
-            # Migration: Add tax_rate column to work_profiles if it doesn't exist
-            cursor.execute("PRAGMA table_info(work_profiles)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'tax_rate' not in columns:
-                cursor.execute("ALTER TABLE work_profiles ADD COLUMN tax_rate REAL DEFAULT 0")
-                logger.info("Added tax_rate column to work_profiles table")
-
-            # Migration: Add notes column to debt_payments if missing
-            cursor.execute("PRAGMA table_info(debt_payments)")
-            dp_columns = [col[1] for col in cursor.fetchall()]
-            if 'notes' not in dp_columns:
-                cursor.execute("ALTER TABLE debt_payments ADD COLUMN notes TEXT")
-                logger.info("Added notes column to debt_payments table")
-
-            # Migration: Add owner_id column to transactions if missing
-            # Nullable — NULL means the transaction inherits the owner of its account
-            cursor.execute("PRAGMA table_info(transactions)")
-            t_columns = [col[1] for col in cursor.fetchall()]
-            if 'owner_id' not in t_columns:
-                cursor.execute("ALTER TABLE transactions ADD COLUMN owner_id INTEGER REFERENCES owners(id)")
-                logger.info("Added owner_id column to transactions table")
-
-            # Schema 4: a refund points at the expense it pays back. It is a
-            # positive amount in that expense's category, so it lowers spending
-            # in the month it arrives.
-            if 'refund_of_id' not in t_columns:
-                cursor.execute("ALTER TABLE transactions ADD COLUMN refund_of_id INTEGER REFERENCES transactions(id)")
-                logger.info("Added refund_of_id column to transactions table")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_transactions_refund_of ON transactions(refund_of_id)")
 
-            # Migration: Reclassify 'Investments' transaction type from 'expense' to 'transfer'.
-            # Investment purchases are wealth conversion (cash → securities), not consumption.
-            # This prevents buy transactions from inflating Monthly Expenses on the dashboard.
-            cursor.execute(
-                "UPDATE transaction_types SET category = 'transfer' WHERE name = 'Investments' AND category = 'expense'"
-            )
-            if cursor.rowcount:
-                logger.info("Migrated 'Investments' transaction type: expense → transfer")
-
-            # The recurring-transactions feature was removed. The DROPs stay so
-            # databases created before the removal are cleaned up; the CREATEs
-            # are gone, since creating these tables only to drop them 400 lines
-            # later ran on every single startup.
-            cursor.execute("DROP TABLE IF EXISTS pending_transactions")
-            cursor.execute("DROP TABLE IF EXISTS recurring_templates")
-
-            # Schema 3: a holding with trades takes its quantity and average
-            # cost from them. Editing a holding used to store both, and the
-            # stored values then overrode every later trade. Holdings without
-            # trades keep theirs: it is all they have.
-            cursor.execute("""
-                UPDATE investment_holdings SET quantity = 0, average_cost = 0
-                 WHERE (quantity > 0 OR average_cost > 0)
-                   AND id IN (SELECT holding_id FROM investment_transactions)
-            """)
-            if cursor.rowcount:
-                logger.info(f"Cleared stored quantity/cost on {cursor.rowcount} holding(s) with trades")
-
-            # Schema 6: prices by date, so a past date is valued at its own price
-            # rather than today's. Every trade already recorded a real price, and
-            # the current quote is known, so history starts with those.
-            history_exists = cursor.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'price_history'"
-            ).fetchone()
+            # Prices by date, so a past date is valued at its own price rather
+            # than today's (schema 6).
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS price_history (
                     holding_id INTEGER NOT NULL,
@@ -869,52 +609,6 @@ class SchemaMixin:
                     FOREIGN KEY (holding_id) REFERENCES investment_holdings(id) ON DELETE CASCADE
                 )
             """)
-            if not history_exists:
-                cursor.execute("""
-                    INSERT OR IGNORE INTO price_history (holding_id, price_date, price, source)
-                    SELECT it.holding_id, it.transaction_date, it.price_per_share, 'trade'
-                      FROM investment_transactions it
-                      JOIN investment_holdings h ON h.id = it.holding_id
-                     WHERE it.transaction_type IN ('buy', 'sell') AND it.price_per_share > 0
-                     ORDER BY it.transaction_date, it.id
-                """)
-                cursor.execute("""
-                    INSERT OR REPLACE INTO price_history (holding_id, price_date, price, source)
-                    SELECT id, DATE(COALESCE(last_price_update, 'now')), current_price, 'quote'
-                      FROM investment_holdings WHERE current_price > 0
-                """)
-                logger.info(f"Started price history with {cursor.rowcount} current quote(s)")
-
-            # Schema 7: where a recorded rate came from. 'ecb' rows are written
-            # by the daily refresh (exchange_rates.py) and replace the others
-            # for the dates they cover; 'manual' is a rate typed in Settings, or
-            # the copy of the current rate taken when a currency had no history.
-            history_columns = [c[1] for c in cursor.execute(
-                "PRAGMA table_info(exchange_rate_history)").fetchall()]
-            if 'source' not in history_columns:
-                cursor.execute("ALTER TABLE exchange_rate_history "
-                               "ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
-
-            # Schema 5: an extra payment was stored with an amount of 0 and an
-            # interest worked out on the balance, though none was charged. That
-            # false interest showed in the loan's totals. Amount 0 with an extra
-            # part is only ever such a row, and the update cannot match it twice.
-            cursor.execute("""
-                UPDATE debt_payments SET interest_paid = 0, amount = extra_payment
-                 WHERE amount = 0 AND extra_payment > 0
-            """)
-            if cursor.rowcount:
-                logger.info(f"Cleared false interest on {cursor.rowcount} extra debt payment(s)")
-
-            # Work profiles (schema 9): the salary can come from the salary lines
-            # recorded (average of the last N months) instead of a typed figure.
-            cursor.execute("PRAGMA table_info(work_profiles)")
-            columns = [col[1] for col in cursor.fetchall()]
-            if 'salary_source' not in columns:
-                cursor.execute("ALTER TABLE work_profiles ADD COLUMN salary_source TEXT NOT NULL DEFAULT 'manual'")
-                cursor.execute("ALTER TABLE work_profiles ADD COLUMN salary_months INTEGER NOT NULL DEFAULT 12")
-                logger.info("Added salary_source and salary_months to work_profiles")
-
             # Retired subcategories (2.23.0), removed while unused; an emptied
             # category goes with them. Rows filed under one keep it until moved.
             for type_name, sub_name in _RETIRED_SUBTYPES:
@@ -937,17 +631,6 @@ class SchemaMixin:
             except sqlite3.IntegrityError as e:
                 logger.info(f"Kept the Envelope category: still referenced ({e})")
 
-            # Statement values (schema 8): a savings contract (fonds euros, a gold
-            # savings plan) has no market price; its provider says what it is
-            # worth, typed now and then, and payments since are added to it.
-            for table in ('investment_holdings', 'accounts'):
-                cursor.execute(f"PRAGMA table_info({table})")
-                columns = [col[1] for col in cursor.fetchall()]
-                if 'statement_value' not in columns:
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN statement_value REAL")
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN statement_date TEXT")
-                    logger.info(f"Added statement_value and statement_date to {table}")
-
             # Re-value investment accounts at every start. Their balance used to
             # be left at whatever it was created with — almost always zero —
             # because trades move cash on the linked account. Existing databases
@@ -960,10 +643,6 @@ class SchemaMixin:
                 repriced = self._sync_all_investment_account_balances(cursor)
                 logger.info(f"Valued {repriced} investment account(s)")
 
-            # Stamp the schema revision. Every migration above is guarded by a
-            # PRAGMA table_info check, so they are idempotent and safe to re-run
-            # — but there was no way to tell which revision a given database had
-            # reached. Bump this whenever a migration is added.
             # A currency with no history gets today's rate as its baseline.
             # Only then: copying the current rate at every start filled the
             # history with the same hand-typed value, weekends included, where
@@ -975,7 +654,7 @@ class SchemaMixin:
             """)
 
             # Recipient catalogue (schema 2), filled from the payees already in
-            # the ledger. Placed last: it reads the link columns added above.
+            # the ledger.
             self._sync_recipients(cursor)
 
             # Categorization rules (schema 13, 2.33.0): "lines from REWE go to
@@ -1014,6 +693,8 @@ class SchemaMixin:
                 )
             """)
 
+            # Stamp the schema revision. A migration added from now on is a
+            # PRAGMA table_info guarded ALTER, and bumps SCHEMA_VERSION.
             cursor.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
             conn.commit()
@@ -1082,11 +763,7 @@ class SchemaMixin:
             },
             "Investments": {
                 # transfer, not expense: buying securities converts cash into
-                # another asset, it does not consume anything. Seeded correctly
-                # here so a fresh database never has to be migrated — the
-                # migration below runs before this data exists and so found
-                # nothing, leaving new installs classifying purchases as
-                # spending until the first trade fixed it retroactively.
+                # another asset, it does not consume anything.
                 "category": "transfer",
                 "icon": "📊",
                 "color": "#6C5CE7",

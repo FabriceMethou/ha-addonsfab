@@ -5,6 +5,11 @@ import logging
 #: Schema revision, written to PRAGMA user_version after init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
 SCHEMA_VERSION = 18
+#: The oldest schema init_database() still opens. The upgrades from older ones
+#: were removed in 2.61.0; such a database is refused rather than half-upgraded.
+OLDEST_SCHEMA = 18
+OLD_DATABASE = ("This database is from an older MyFinance and can no longer be opened. "
+                "Restore a backup made with version 2.48.0 or later.")
 
 
 #: Ledger rows whose payee the app writes rather than a person: the cash legs of

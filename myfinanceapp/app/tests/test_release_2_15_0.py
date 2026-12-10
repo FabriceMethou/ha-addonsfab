@@ -6,7 +6,6 @@ Run:
     ../.venv-dev/bin/python -m pytest tests/test_release_2_15_0.py -v
 """
 import os
-import sqlite3
 import sys
 from datetime import date, timedelta
 
@@ -14,7 +13,6 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from database import FinanceDatabase
 from tests.test_release_2_11_1 import add_account, add_broker, add_security
 
 
@@ -106,28 +104,6 @@ def test_deleting_a_holding_removes_its_history(api, broker):
     assert api.delete(f"/api/investments/holdings/{holding}").status_code == 200
 
     assert prices(db, holding) == {}
-
-
-def test_the_upgrade_fills_history_from_past_trades_and_todays_quote(tmp_path):
-    path = str(tmp_path / "old.db")
-    db = FinanceDatabase(db_path=path)
-    cash = add_account(db, balance=10000.0)
-    broker = add_broker(db, cash)
-    sec = db.add_security({"symbol": "OLD", "name": "Old Co", "investment_type": "stock", "currency": "EUR"})
-    holding = db.add_investment_holding({"account_id": broker, "security_id": sec, "currency": "EUR", "current_price": 0})
-    db.add_investment_transaction({
-        "holding_id": holding, "transaction_type": "buy", "transaction_date": "2026-02-10", "shares": 5,
-        "price_per_share": 100, "total_amount": 500, "fees": 0, "tax": 0, "currency": "EUR"})
-    db.update_holding_price(holding, 150.0)
-    conn = sqlite3.connect(path)
-    conn.execute("DROP TABLE price_history")
-    conn.execute("UPDATE investment_holdings SET last_price_update = '2026-09-15T08:00:00'")
-    conn.commit()
-    conn.close()
-
-    reopened = FinanceDatabase(db_path=path)
-
-    assert prices(reopened, holding) == {"2026-02-10": 100.0, "2026-09-15": 150.0}
 
 
 # ── Past values use the price of the day ─────────────────────────────────────

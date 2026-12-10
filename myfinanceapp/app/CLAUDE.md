@@ -403,9 +403,14 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   the old one-off migrations and repairs were removed once a copy of the
   live data showed nothing left for them (9 Dec. 2026, git history keeps them). `tools/` — the shop lookup study (`SHOP_LOOKUP.md`).
 
-**Schema changes:** in `init_database()` (`finance_db/schema.py`). Migrations are `PRAGMA table_info`
-guarded ALTERs, idempotent; bump `SCHEMA_VERSION` (stamped into
-`PRAGMA user_version`). Never a bare `except` around a migration. Foreign keys
+**Schema changes:** in `init_database()` (`finance_db/schema.py`). Its CREATE
+TABLE statements hold every column (2.61.0 folded the old migrations in and
+removed them); a database below `OLDEST_SCHEMA` (18, version 2.48.0) is
+refused when opened, restored or uploaded (`OLD_DATABASE`), never
+half-upgraded. A new column goes both into its CREATE TABLE and into a
+`PRAGMA table_info` guarded ALTER for existing databases, appended in the
+same place so the column order stays the same; bump `SCHEMA_VERSION` (stamped
+into `PRAGMA user_version`). Never a bare `except` around a migration. Foreign keys
 are enforced (`PRAGMA foreign_keys=ON`).
 
 ### Frontend

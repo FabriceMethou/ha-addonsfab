@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.61.0
+
+**Behind the scenes**
+- The upgrades written for databases from before version 2.48.0 are gone. Your data is already past them, so nothing changes on screen
+- A backup made before version 2.48.0 can no longer be uploaded or restored. MyFinance now says so plainly instead of failing halfway
+
 ## 2.60.0
 
 **Behind the scenes**

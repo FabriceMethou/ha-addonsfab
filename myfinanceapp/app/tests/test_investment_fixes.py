@@ -7,8 +7,7 @@ The Investments page review.
 - A sale's capital was the average cost of *all* buys, later ones included.
   It is now the buys made up to the sale; editing an earlier buy re-splits it.
 - Editing a holding stored its quantity and average cost, which then overrode
-  every later trade. A holding with trades takes both from them; values frozen
-  by earlier edits are cleared at start.
+  every later trade. A holding with trades takes both from them.
 - Price updates wrote the price straight to the table, so the investment
   account (and net worth) kept the old value. They also stored the quote in
   whatever currency Yahoo gave it.
@@ -188,25 +187,6 @@ def test_moving_a_holding_re_values_the_account_it_left(db, pf):
                             "currency": "EUR", "account_type": "investment"})
     db.update_investment_holding(pf["holding"], {"account_id": other})
     assert (balance(db, pf["broker"]), balance(db, other)) == (0.0, 1000.0)
-
-
-def test_frozen_values_are_cleared_at_start(db, path, pf):
-    """What editing a holding left behind before this release."""
-    trade(db, pf, "buy", 10, 100.0, "2026-09-01")
-    trade(db, pf, "sell", 4, 120.0, "2026-09-10")
-    untraded = db.add_investment_holding({
-        "account_id": pf["broker"], "symbol": "OLD", "name": "Old fund", "investment_type": "etf",
-        "currency": "EUR"})
-    db.update_investment_holding(untraded, {"quantity": 3, "purchase_price": 40.0})
-    with db.db_connection(commit=True) as conn:
-        conn.execute("UPDATE investment_holdings SET quantity = 10, average_cost = 100 WHERE id = ?",
-                     (pf["holding"],))
-
-    restarted = FinanceDatabase(db_path=path)
-
-    by_id = {h["id"]: h for h in restarted.get_investment_holdings()}
-    assert by_id[pf["holding"]]["quantity"] == 6
-    assert (by_id[untraded]["quantity"], by_id[untraded]["average_cost"]) == (3, 40)
 
 
 # ── prices ───────────────────────────────────────────────────────────────────

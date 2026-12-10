@@ -20,7 +20,7 @@ import pytest
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backup_manager import BackupManager
-from database import FinanceDatabase
+from database import DatabaseError, FinanceDatabase
 
 
 @pytest.fixture
@@ -352,3 +352,26 @@ def test_the_upload_route_keeps_the_real_file_name(workspace, monkeypatch):
                                         files={"file": ("finance-2025.db.gz", f)})
     assert response.status_code == 200, response.text
     assert response.json()["backup"]["description"] == "Imported from finance-2025.db.gz"
+
+
+# ── 2.61.0: a backup from before schema 18 is refused ───────────────────────
+
+def test_a_backup_too_old_to_open_is_refused_before_anything_changes(workspace):
+    """The upgrades from older databases were removed: such a backup would
+    stop the add-on at its next start, so neither an upload nor a restore takes it."""
+    import sqlite3
+    manager = workspace["manager"]
+    record = manager.create_backup("manual", "kept")
+    old = os.path.join(workspace["dir"], "old.db")
+    FinanceDatabase(db_path=old)
+    conn = sqlite3.connect(old)
+    conn.execute("PRAGMA user_version = 17")
+    conn.commit()
+    conn.close()
+
+    with pytest.raises(ValueError, match="older MyFinance"):
+        manager.import_backup(old, "finance-2024.db")
+    assert [b["id"] for b in manager.list_backups()] == [record["id"]]
+
+    with pytest.raises(DatabaseError, match="older MyFinance"):
+        FinanceDatabase(db_path=old)
