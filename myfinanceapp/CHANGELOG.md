@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.68.2
+
+**What changes for you**
+- **Paying abroad no longer gives two cards** on the Phone payments page. Google Wallet only gives the amount in the local currency (for example NOK 255.00) and writes the shop differently ("MCDTROMSO" against "McDonald's"). The app now recognises it as the same payment as Trade Republic's. It keeps Trade Republic's card, which has the amount in euros
+- That card also takes your card number from Google Wallet, so the account you paired with the card is suggested
+- **When Google Wallet shows a notification again**, it no longer adds a second card for the same payment
+- Cards already on the page do not change: skip the extra ones
+
 ## 2.68.1
 
 **What changes for you**

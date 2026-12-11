@@ -5,8 +5,10 @@ proposal, reviewed before anything is added.
 - `process_new(db)` reads every notification that has no proposal yet
   (phone_reader.read) and stores what it proposes. A "Confirm payment" is a
   security check, not a payment: dropped. The same card payment reported by
-  Trade Republic and Google Wallet (same person, same amount, within
-  MERGE_MINUTES) is one proposal: the other is merged into it.
+  Trade Republic and Google Wallet (same person, same amount in euros or in
+  the currency paid, within MERGE_MINUTES) is one proposal: the other is
+  merged into it. A notification an app shows again (same key and wording,
+  within MERGE_MINUTES) is merged into the first.
 - `view(db, proposal)` adds what the review needs, worked out on reading so it
   follows what was learnt since: the account (from the pairings in
   phone_links), the category (a rule, else the shop's history), the loan or
@@ -101,28 +103,68 @@ def process_new(db) -> int:
                   found.get('original'), found.get('payee'), found.get('card'),
                   found.get('last4'), found.get('security'), n['posted_at']))
             new_id = cursor.lastrowid
-            if kind in ('card', 'wallet_card') and found.get('amount') is not None:
-                _merge(conn, new_id, n['username'], kind, found['amount'], n['posted_at'])
+            if status != 'new' or _repeat(conn, new_id, n):
+                continue
+            if kind in ('card', 'wallet_card') and (found.get('amount') is not None
+                                                    or found.get('original')):
+                _merge(conn, new_id, n['username'], kind, found.get('amount'),
+                       found.get('original'), n['posted_at'])
     return len(pending)
 
 
-def _merge(conn, proposal_id: int, username: str, kind: str, amount: float, posted: str) -> None:
-    """The same payment from two apps: Trade Republic's is kept (its shop name
-    is the short one), Google Wallet's merged into it."""
+def _window(posted: str) -> tuple:
     at = _utc(posted)
-    window = (at - timedelta(minutes=MERGE_MINUTES), at + timedelta(minutes=MERGE_MINUTES))
+    return at - timedelta(minutes=MERGE_MINUTES), at + timedelta(minutes=MERGE_MINUTES)
+
+
+def _repeat(conn, proposal_id: int, n: Dict[str, Any]) -> bool:
+    """An app updating a notification it already showed (2.68.2): the phone
+    sends it again, same notification key and wording, with a new time. Merged
+    into the first one, or into what that one was merged into."""
+    key = n['phone_key'].rsplit('|', 1)[0] + '|'
+    start, end = _window(n['posted_at'])
+    rows = conn.execute("""
+        SELECT p.id, p.merged_into, p.posted_at FROM phone_proposals p
+          JOIN captured_notifications c ON c.id = p.notification_id
+         WHERE c.username = ? AND c.package = ? AND p.id != ? AND p.status != 'dropped'
+           AND substr(c.phone_key, 1, ?) = ?
+           AND COALESCE(c.title, '') = ? AND COALESCE(c.big_text, c.text, '') = ?
+         ORDER BY p.id
+    """, (n['username'], n['package'], proposal_id, len(key), key,
+          n.get('title') or '', n.get('big_text') or n.get('text') or '')).fetchall()
+    for row in rows:
+        if start <= _utc(row['posted_at']) <= end:
+            conn.execute("UPDATE phone_proposals SET status = 'merged', merged_into = ? WHERE id = ?",
+                         (row['merged_into'] or row['id'], proposal_id))
+            return True
+    return False
+
+
+def _merge(conn, proposal_id: int, username: str, kind: str, amount: Optional[float],
+           original: Optional[str], posted: str) -> None:
+    """The same payment from two apps: Trade Republic's is kept (its shop name
+    is the short one, and abroad only it gives euros), Google Wallet's merged
+    into it. Abroad Google Wallet gives no euros: the amount paid ("NOK
+    255.00") is compared instead (2.68.2). The kept one takes Google Wallet's
+    card, so the card's pairing chooses the account."""
+    start, end = _window(posted)
     other_kind = 'wallet_card' if kind == 'card' else 'card'
     rows = conn.execute("""
         SELECT id, posted_at FROM phone_proposals
          WHERE username = ? AND kind = ? AND id != ? AND merged_into IS NULL
-           AND ABS(amount - ?) < 0.005 AND status IN ('new', 'added', 'already', 'skipped')
-    """, (username, other_kind, proposal_id, amount)).fetchall()
+           AND (ABS(amount - ?) < 0.005 OR original = ?)
+           AND status IN ('new', 'added', 'already', 'skipped')
+    """, (username, other_kind, proposal_id, amount, original)).fetchall()
     for row in rows:
-        if not (window[0] <= _utc(row['posted_at']) <= window[1]):
+        if not (start <= _utc(row['posted_at']) <= end):
             continue
         keep, merge = (proposal_id, row['id']) if kind == 'card' else (row['id'], proposal_id)
         conn.execute("UPDATE phone_proposals SET status = 'merged', merged_into = ? WHERE id = ?",
                      (keep, merge))
+        conn.execute("""UPDATE phone_proposals SET
+                            card = COALESCE(card, (SELECT card FROM phone_proposals WHERE id = ?)),
+                            last4 = COALESCE(last4, (SELECT last4 FROM phone_proposals WHERE id = ?))
+                        WHERE id = ?""", (merge, merge, keep))
         return
 
 
