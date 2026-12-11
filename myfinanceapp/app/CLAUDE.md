@@ -343,7 +343,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   account in `month_close_manual_accounts` is checked by hand instead (the
   user's Caisse d'Épargne credit card: paid in one go on the 4th of the next
   month, checked by hand): a row in `month_close_account_checks` ("I've
-  checked it", anyone), stamps ignored. Reminders: from `start_day` (3),
+  checked it", anyone), stamps ignored. Since 2.68.0 any listed account may
+  also be ticked by hand (the tick or a stamp counts); the card says what is
+  left and starts open while nothing is done. Reminders: from `start_day` (3),
   every `every_days` (3), key `remind-<month>-<first day of the window>`,
   none while `month_close_reminders` is off or up to `paused_until`
   (included); the card and the review go on regardless. A reminder of what is
@@ -455,7 +457,11 @@ are enforced (`PRAGMA foreign_keys=ON`).
   securities, prices, no trades and no totals. **Every trade is made from the
   transaction form** (a new holding then offers its first purchase there);
   totals, allocation and performance are in Reports › Investments. The
-  Transactions page filters `trades_only` / `holding_id`.
+  Transactions page filters `trades_only` / `holding_id`; its account filter
+  (`account_with_trades`, 2.68.0) adds an investment account's trade rows,
+  booked on the linked account, while `account_id` (statement matching) does
+  not. Fees an account charges outside any trade go under Investments ›
+  Account Fees (filed by hand; `portfolio._account_fees` counts them).
   `components/reports/`: each tab of Reports loads its own data and keeps
   its own period (`ReportTabProps` in `reports/shared.tsx`); the page keeps
   the owner filter and Overview / Tags' shared date range (`useDateRange`,

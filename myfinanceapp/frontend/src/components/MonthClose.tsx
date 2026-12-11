@@ -67,12 +67,14 @@ const nameOf = (username: string) => username.charAt(0).toUpperCase() + username
 /** compact (the new-look dashboard): one line until opened, so a chore does not outshout the month. */
 export default function MonthClose({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   const { data } = useMonthClose();
-  const [open, setOpen] = useState(!compact);
+  // Folded on the compact dashboard once started; open while nothing is done.
+  const [openChoice, setOpen] = useState<boolean | null>(null);
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const checkAccount = useMutation({
     mutationFn: ({ id, done }: { id: number; done: boolean }) => monthCloseAPI.checkAccount(data!.month, id, done),
+    onMutate: () => setOpen(true),
     onSuccess: (response) => {
       queryClient.setQueryData(['month-close'], response.data);
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -84,6 +86,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
 
   const tick = useMutation({
     mutationFn: (done: boolean) => monthCloseAPI.tick(data!.month, done),
+    onMutate: () => setOpen(true),
     onSuccess: (response) => {
       queryClient.setQueryData(['month-close'], response.data);
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -97,6 +100,13 @@ export default function MonthClose({ className = '', compact = false }: { classN
   const state = data!;
   const steps = state.accounts.length + state.people.length;
   const doneSteps = state.accounts.filter((a) => a.checked).length + state.people.filter((p) => p.done).length;
+  const open = openChoice ?? (!compact || doneSteps === 0);
+  const accountsLeft = state.accounts.filter((a) => !a.checked).length;
+  const peopleLeft = state.people.filter((p) => !p.done).length;
+  const left = [
+    accountsLeft && `${accountsLeft} account${accountsLeft > 1 ? 's' : ''}`,
+    peopleLeft && `${peopleLeft} ${peopleLeft > 1 ? 'people' : 'person'}`,
+  ].filter(Boolean).join(' and ');
   const mine = state.people.find((p) => p.username === state.me);
   // Once its review went, the month is closed: the list is history.
   const closed = !!state.review_sent_at;
@@ -106,7 +116,11 @@ export default function MonthClose({ className = '', compact = false }: { classN
       <div className="flex items-center gap-2">
         <CalendarCheck className="w-5 h-5 text-primary" />
         <h2 id="close-title" className="text-base font-semibold text-foreground">Close {state.label}</h2>
-        {!closed && <span className="ml-auto text-sm tabular-nums text-foreground-muted whitespace-nowrap">{doneSteps} of {steps} done</span>}
+        {!closed && (
+          <span className="ml-auto text-sm tabular-nums text-foreground-muted whitespace-nowrap" title={`${doneSteps} of ${steps} done`}>
+            {left ? `${left} left` : 'All done'}
+          </span>
+        )}
         {!closed && compact && (
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="close-steps"
                   className="h-10 px-4 rounded-lg border border-border text-sm text-foreground hover:bg-surface-hover transition-colors">
@@ -143,14 +157,14 @@ export default function MonthClose({ className = '', compact = false }: { classN
                   <div className="truncate text-foreground">{account.name}</div>
                   <div className="text-xs text-foreground-subtle truncate">
                     {[account.owner, account.bank].filter(Boolean).join(' · ')}
-                    {account.manual
-                      ? (account.checked && account.checked_by
-                          ? ` · checked by ${nameOf(account.checked_by)}${account.checked_at ? ` on ${moment(account.checked_at)}` : ''}`
-                          : ' · checked by hand')
-                      : account.last_check ? ` · last checked ${day(account.last_check)}` : ' · never checked'}
+                    {account.checked_by
+                      ? ` · checked by ${nameOf(account.checked_by)}${account.checked_at ? ` on ${moment(account.checked_at)}` : ''}`
+                      : account.manual
+                        ? ' · checked by hand'
+                        : account.last_check ? ` · last checked ${day(account.last_check)}` : ' · never checked'}
                   </div>
                 </div>
-                {account.manual && (
+                {(!account.checked || account.checked_by) && (
                   <Button
                     variant="outline"
                     aria-pressed={account.checked}
@@ -158,7 +172,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
                     onClick={() => checkAccount.mutate({ id: account.id, done: !account.checked })}
                     className="flex-shrink-0 text-primary"
                   >
-                    {account.checked ? 'Undo' : "I've checked it"}
+                    {account.checked_by ? 'Undo' : "I've checked it"}
                   </Button>
                 )}
                 {!account.manual && !account.checked && (

@@ -163,7 +163,7 @@ def get_transactions(
     if flow:
         filters['flow'] = _check_flow(flow)
     if account_id:
-        filters['account_id'] = account_id
+        filters['account_with_trades'] = account_id
     if owner_id:
         filters['owner_id'] = owner_id
     if start_date:
@@ -634,7 +634,7 @@ def get_transaction_summary(
 
     filters = {}
     if account_id:
-        filters['account_id'] = account_id
+        filters['account_with_trades'] = account_id
     if start_date:
         filters['start_date'] = start_date
     if end_date:

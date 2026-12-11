@@ -1,5 +1,5 @@
 // Holdings, grouped by account.
-import { Pencil, Trash2, LineChart, RefreshCw, DollarSign, ChevronDown, ChevronUp, ListOrdered } from "lucide-react";
+import { Pencil, Trash2, LineChart, RefreshCw, DollarSign, ChevronDown, ChevronUp, ListOrdered, ArrowLeftRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button, Card, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TabsContent, EmptyState } from "../shadcn";
 import { format, parseISO } from "date-fns";
@@ -9,9 +9,14 @@ import { Switch } from "../shadcn";
 import { TAB_HOLDINGS, investmentTypeLabel } from "./shared";
 import type { InvestmentsState } from "./useInvestments";
 import { statementNote } from "../StatementValueDialog";
+import { useTransactionDialog } from "../TransactionDialog";
 
 export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
   const navigate = useNavigate();
+  const { openAdd } = useTransactionDialog();
+  // A sale, a dividend or another purchase, in the transaction form, on this holding.
+  const recordTrade = (holding: any) =>
+    openAdd({ trade: { account_id: String(holding.account_id), holding_id: String(holding.id) } });
   // Its trades, on the Transactions page where they are edited.
   const seeTrades = (holding: any) =>
     navigate("/transactions", {
@@ -287,6 +292,15 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                           <Button
                                             variant="ghost"
                                             size="sm"
+                                            onClick={() => recordTrade(holding)}
+                                            title="Record a purchase, sale or dividend"
+                                            aria-label={`Record a purchase, sale or dividend of ${holding.symbol}`}
+                                          >
+                                            <ArrowLeftRight className="h-4 w-4" />
+                                          </Button>
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
                                             onClick={() => seeTrades(holding)}
                                             title="See its trades on the Transactions page"
                                             aria-label={`See the trades of ${holding.symbol}`}
@@ -432,6 +446,15 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                                               aria-label={`${holding.investment_type === "bond" ? "Enter the value" : "Type the price"} of ${holding.symbol}`}
                                             >
                                               <DollarSign className="h-4 w-4" />
+                                            </Button>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => recordTrade(holding)}
+                                              title="Record a purchase, sale or dividend"
+                                              aria-label={`Record a purchase, sale or dividend of ${holding.symbol}`}
+                                            >
+                                              <ArrowLeftRight className="h-4 w-4" />
                                             </Button>
                                             <Button
                                               variant="ghost"

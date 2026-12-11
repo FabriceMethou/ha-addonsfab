@@ -611,6 +611,14 @@ class SchemaMixin:
                     FOREIGN KEY (holding_id) REFERENCES investment_holdings(id) ON DELETE CASCADE
                 )
             """)
+            # Fees a broker or insurer takes from the account itself, apart
+            # from any trade (2.68.0): filed by hand, counted by the investments report.
+            cursor.execute("""
+                INSERT INTO transaction_subtypes (type_id, name)
+                SELECT id, 'Account Fees' FROM transaction_types tt WHERE name = 'Investments'
+                   AND NOT EXISTS (SELECT 1 FROM transaction_subtypes
+                                    WHERE type_id = tt.id AND name = 'Account Fees')
+            """)
             # Retired subcategories (2.23.0), removed while unused; an emptied
             # category goes with them. Rows filed under one keep it until moved.
             for type_name, sub_name in _RETIRED_SUBTYPES:
@@ -773,7 +781,7 @@ class SchemaMixin:
                 "category": "transfer",
                 "icon": "📊",
                 "color": "#6C5CE7",
-                "subtypes": ["Securities Purchase"]
+                "subtypes": ["Securities Purchase", "Account Fees"]
             },
             "Salary": {
                 "category": "income",

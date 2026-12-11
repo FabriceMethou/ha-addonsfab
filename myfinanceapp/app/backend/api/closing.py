@@ -92,13 +92,11 @@ def tick(body: Tick, current_user: User = Depends(get_current_user)):
 
 @router.post("/account-check")
 def account_check(body: AccountCheck, current_user: User = Depends(get_current_user)):
-    """ "I've checked it" on an account checked by hand. Anyone may say it."""
+    """ "I've checked it" on any account of the month's list. Anyone may say it."""
     username = _username(current_user)
     month, state = _open_month(body.month, username, body.done)
-    account = next((a for a in state['accounts'] if a['id'] == body.account_id), None)
-    if not account or not account['manual']:
-        raise HTTPException(status_code=400,
-                            detail="This account is checked with its bank statement, on Import bank statement")
+    if not any(a['id'] == body.account_id for a in state['accounts']):
+        raise HTTPException(status_code=400, detail="This account is not on the month's list")
     month_close.set_account_check(db, month, body.account_id, username, body.done)
     month_close.check_and_send(db)
     return month_close.status(db, username=username)

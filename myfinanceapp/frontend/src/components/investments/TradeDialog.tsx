@@ -140,6 +140,11 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
               </SelectContent>
             </Select>
           )}
+          {!isSavings && (
+            <p className="text-xs text-foreground-muted">
+              Buy, sell, or a dividend paid to you. A fee the account charges on its own goes under Investments › Account Fees.
+            </p>
+          )}
         </div>
         <div className="space-y-2">
           <Label htmlFor="txDate">Date</Label>

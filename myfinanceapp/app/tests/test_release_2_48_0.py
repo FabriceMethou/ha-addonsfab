@@ -249,11 +249,14 @@ def test_an_account_checked_by_hand_needs_no_statement(api, household):
     assert not next(a for a in state['accounts'] if a['id'] == household['savings'])['checked']
 
 
-def test_a_statement_account_cannot_be_ticked_by_hand(api, household):
+def test_an_account_off_the_list_cannot_be_ticked(api, household):
+    # 2.68.0: a statement account may be ticked by hand too (see
+    # test_release_2_68_0.py); one that is not on the month's list may not.
+    wallet = next(a['id'] for a in api.db.get_accounts() if a['name'] == 'Wallet')
     sign_in(api, 'anna')
     response = api.post("/api/month-close/account-check",
-                        json={'month': MONTH, 'account_id': household['current']})
-    assert response.status_code == 400 and "bank statement" in response.json()['detail']
+                        json={'month': MONTH, 'account_id': wallet})
+    assert response.status_code == 400 and "not on the month's list" in response.json()['detail']
 
 
 def test_the_reminder_asks_to_check_a_hand_account_by_hand(api, household):

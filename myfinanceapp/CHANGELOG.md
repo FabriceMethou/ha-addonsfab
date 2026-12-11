@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.68.0
+
+**What changes for you**
+- **An investment account's history.** On the Transactions page, choosing an investment account (CTO, PEA…) now lists its purchases, sales and dividends. Before, the list was empty, because their money goes through the bank account linked to it
+- **Selling, dividends and fees are easier to find.** Each holding on the Holdings page has a new button ⇄ "Record a purchase, sale or dividend": it opens the add window on that holding, where **Type** offers Buy, Sell or Dividend. A purchase or sale has its own Fees field
+- **Fees the account charges on its own** (custody or yearly management fees): add a line under the new category **Investments › Account Fees**, on the account the fee was taken from. Reports › Investments counts it with the trading fees, and in the yearly return
+- **Closing the month:** "I've checked it" is now offered on every account, not only on the ones checked by hand. Importing the bank statement still works too
+- **What is left to check** shows on the dashboard straight away: the card says, for example, "10 accounts and 3 people left", and stays open until someone starts on it
+
+**Behind the scenes**
+- The new category Investments › Account Fees is added by itself when the add-on starts
+- Matching a bank statement still compares only the lines booked on that account
+
 ## 2.67.0
 
 **What changes for you**

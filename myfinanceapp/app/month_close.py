@@ -239,9 +239,10 @@ def status(db, today: Optional[date] = None, username: Optional[str] = None) -> 
             # Checked by hand (a credit card): no bank statement needed.
             'manual': manual,
             'last_check': last,
-            'checked_by': hand['username'] if manual and hand else None,
-            'checked_at': hand['checked_at'] if manual and hand else None,
-            'checked': bool(hand) if manual else bool(last and last >= end),
+            'checked_by': hand['username'] if hand else None,
+            'checked_at': hand['checked_at'] if hand else None,
+            # Any account may be ticked by hand; a hand account ignores stamps.
+            'checked': bool(hand) or (not manual and bool(last and last >= end)),
         })
     ticks = _ticks(db, month)
     people = [{'username': u, 'done': u in ticks, 'at': ticks.get(u)} for u in _people(db, settings)]

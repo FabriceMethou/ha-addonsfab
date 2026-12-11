@@ -391,6 +391,29 @@ def _pct(part: float, whole: float) -> Optional[float]:
     return round(part / whole * 100, 2) if whole and whole > 0 else None
 
 
+def _account_fees(db, start_date: str, end_date: str, owner_id: Optional[int],
+                  account_id: Optional[int], to_display) -> List[Tuple[str, float]]:
+    """Investments › Account Fees lines (2.68.0): (date, cost) in the display
+    currency. With an account, those on it or on the bank account it is linked to."""
+    query = """SELECT t.transaction_date, t.amount, t.currency FROM transactions t
+                 JOIN accounts a ON a.id = t.account_id
+                 JOIN transaction_subtypes ts ON ts.id = t.subtype_id
+                 JOIN transaction_types tt ON tt.id = ts.type_id
+                WHERE tt.name = 'Investments' AND ts.name = 'Account Fees' AND t.confirmed = 1
+                  AND t.transaction_date BETWEEN ? AND ?"""
+    params: List[Any] = [start_date, end_date]
+    if account_id:
+        query += " AND t.account_id IN (SELECT id FROM accounts WHERE id = ? UNION SELECT linked_account_id FROM accounts WHERE id = ?)"
+        params += [account_id, account_id]
+    if owner_id:
+        query += " AND COALESCE(t.owner_id, a.owner_id) = ?"
+        params.append(owner_id)
+    with db.db_connection(commit=False) as conn:
+        rows = conn.execute(query, params).fetchall()
+    # A fee is money out (negative); a refunded fee lowers the cost.
+    return [(r['transaction_date'], -to_display(r['amount'], r['currency'])) for r in rows]
+
+
 def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int] = None,
                       account_id: Optional[int] = None) -> Dict[str, Any]:
     """What a portfolio did in a period, in the display currency.
@@ -501,6 +524,10 @@ def investment_report(db, start_date: str, end_date: str, owner_id: Optional[int
             kind['total'] += end_value
             kind['subcategories'].append({'category': info['symbol'] or info['name'],
                                            'total': round(end_value, 2)})
+
+    for when, cost in _account_fees(db, start_date, end_date, owner_id, account_id, to_display):
+        fees_and_tax += cost
+        all_flows.append((when, -cost))
 
     rows.sort(key=lambda row: row['end_value'], reverse=True)
     start_total = sum(row['start_value'] for row in rows)

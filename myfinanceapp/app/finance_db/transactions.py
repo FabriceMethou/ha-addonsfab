@@ -20,6 +20,12 @@ def _filter_sql(filters: Optional[Dict[str, Any]]):
     if 'account_id' in filters:
         query += " AND t.account_id = ?"
         params.append(filters['account_id'])
+    if 'account_with_trades' in filters:
+        # The Transactions page: an investment account's trades are booked on
+        # its linked bank account, so they are shown with it as well.
+        query += (f" AND (t.account_id = ? OR t.id IN ({_TRADE_ROW_IDS} AND holding_id IN"
+                  " (SELECT id FROM investment_holdings WHERE account_id = ?)))")
+        params += [filters['account_with_trades']] * 2
     if 'start_date' in filters:
         query += " AND t.transaction_date >= ?"
         params.append(filters['start_date'])

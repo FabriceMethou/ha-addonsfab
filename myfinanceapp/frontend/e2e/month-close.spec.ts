@@ -1,19 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-// 2.50.0: the close is one line on the dashboard until it is opened.
-test("closing the month starts from one line", async ({ page }) => {
+// 2.50.0: the close is one line on the dashboard once started; 2.68.0: it is
+// open while nothing is done, so what is left shows without a click.
+test("the close is open until started, then one line", async ({ page }) => {
   const headers = await signIn(page, "/transactions");
   await page.getByText("Dashboard", { exact: true }).first().click();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
   const tick = card.getByRole("button", { name: `I've added all my lines for ${state.label}` });
   await expect(card).toBeVisible();
-  await expect(tick).toHaveCount(0);
-  await card.getByRole("button", { name: /^(Start|Continue)$/ }).click();
   await expect(tick).toBeVisible();
   await card.getByRole("button", { name: "Hide" }).click();
   await expect(tick).toHaveCount(0);
+  await card.getByRole("button", { name: "Start" }).click();
+  await expect(tick).toBeVisible();
 });
 
 // 2.48.0: closing last month from the dashboard, then its review.
@@ -24,8 +25,12 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await toDashboard();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
-  // The close opens from one line (2.50.0); it is folded again on each visit.
-  const open = () => card.getByRole("button", { name: /^(Start|Continue)$/ }).click();
+  // Open while nothing is done (2.68.0); once started, folded again on each visit.
+  const open = async () => {
+    await expect(card.getByText(/ left$|^All done$/)).toBeVisible();
+    const start = card.getByRole("button", { name: /^(Start|Continue)$/ });
+    if (await start.count()) await start.click();
+  };
   await expect(card).toBeVisible();
   await open();
 
@@ -34,7 +39,7 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   const account = state.accounts.find((a: any) => a.name === "E2E Checking");
   await expect(card.getByRole("link", { name: "Import statement" }))
     .toHaveAttribute("href", `/reconcile?account=${account.id}`);
-  await expect(card.getByText("0 of 2 done")).toBeVisible();
+  await expect(card.getByText("1 account and 1 person left")).toBeVisible();
   // ... with that account already chosen.
   await card.getByRole("link", { name: "Import statement" }).click();
   await expect(page.getByRole("combobox").filter({ hasText: "E2E Checking" }).first()).toBeVisible();
@@ -43,7 +48,7 @@ test("last month is closed from the dashboard, and its review arrives", async ({
 
   // My tick.
   await card.getByRole("button", { name: `I've added all my lines for ${state.label}` }).click();
-  await expect(card.getByText("1 of 2 done")).toBeVisible();
+  await expect(card.getByText("1 account left")).toBeVisible();
   await expect(card.getByRole("button", { name: /Undo/ })).toHaveAttribute("aria-pressed", "true");
 
   // In the settings: this account is checked by hand, and the reminders wait.
