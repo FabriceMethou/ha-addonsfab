@@ -34,6 +34,10 @@ export const transferTransactionSchema = transactionSchema.refine(
 export type TransactionFormData = z.infer<typeof transactionSchema>;
 
 // Account form validation schema
+/** "••9786, 1234" → ["9786", "1234"]. */
+export const endingList = (val?: string) =>
+  (val || '').split(',').map((e) => e.replace(/[\s•·*.]/g, '')).filter(Boolean);
+
 export const accountSchema = z.object({
   name: z.string().optional(),
   bank_id: z.string().min(1, 'Bank is required'),
@@ -50,6 +54,21 @@ export const accountSchema = z.object({
     .optional()
     .refine((val) => !val || !isNaN(parseFloat(val)), 'Opening balance must be a valid number'),
   linked_account_id: z.string().optional(),
+  // Optional: the last digits of its number ("6789") and of its cards ("9786, 1234").
+  number_ending: z
+    .string()
+    .optional()
+    .refine(
+      (val) => endingList(val).length <= 1 && endingList(val).every((e) => /^\d{4,6}$/.test(e)),
+      'Type only the last 4 digits of the account number',
+    ),
+  card_endings: z
+    .string()
+    .optional()
+    .refine(
+      (val) => endingList(val).every((e) => /^\d{4,6}$/.test(e)),
+      'Type the last 4 digits of each card, separated by commas',
+    ),
 });
 
 export type AccountFormData = z.infer<typeof accountSchema>;

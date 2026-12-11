@@ -20,6 +20,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 from deps import lazy_db
 import month_close
 import statement_readers
+from utils import short_number
 from api.auth import get_current_user, User
 
 router = APIRouter()
@@ -1222,6 +1223,13 @@ def _plain(text: Optional[str]) -> str:
     return ' '.join(re.findall(r'[a-z0-9]+', text))
 
 
+def _known_account(number: str, saved: Dict[str, int]) -> Optional[int]:
+    """The app account a statement's account number is: the account whose
+    ending it has (2.69.0), else the one chosen before (kept by its last 4
+    digits since 2.69.0)."""
+    return db.account_by_ending(number) or saved.get(short_number(number))
+
+
 def _saved_statement_accounts() -> Dict[str, int]:
     try:
         saved = json.loads(db.get_preference(STATEMENT_ACCOUNTS_KEY, '') or '{}')
@@ -1232,6 +1240,7 @@ def _saved_statement_accounts() -> Dict[str, int]:
 
 def _save_statement_account(number: str, account_id: Optional[int]) -> None:
     saved = _saved_statement_accounts()
+    number = short_number(number)
     # One app account per bank account: a new choice replaces an older one.
     saved = {n: a for n, a in saved.items() if n != number and a != account_id}
     if account_id:
@@ -1281,7 +1290,7 @@ def _statement_accounts(account: Dict, statement: Optional[Dict]) -> List[Dict[s
     out = []
     for entry in statement['accounts']:
         number = entry['number']
-        app = by_id.get(saved.get(number))
+        app = by_id.get(_known_account(number, saved))
         how = 'saved' if app else None
         if not app and number == statement.get('account_number'):
             app, how = account, 'compared'
@@ -1306,8 +1315,9 @@ def _lines_for_account(account: Dict, statement: Optional[Dict], lines: List[Dic
     accounts = db.get_accounts()
 
     def owner_of(entry: Dict) -> Optional[int]:
-        if entry['number'] in saved:
-            return saved[entry['number']]
+        known = _known_account(entry['number'], saved)
+        if known:
+            return known
         guessed = _guess_account(entry, account, accounts)
         return guessed['id'] if guessed else None
 

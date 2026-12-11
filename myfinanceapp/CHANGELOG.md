@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.69.0
+
+**What changes for you**
+- **Two new optional fields in the account window** (Accounts page, edit an account), with the last 4 digits your bank or Google Wallet shows, like ••9786:
+  - **Account number ending**: the last 4 digits of the account number
+  - **Card endings**: the last 4 digits of each card that pays from this account, separated by commas
+- **Phone payments** made with a card you listed go to its account, without guessing
+- **Bank statements** (Caisse d'Épargne): an account whose number ending you typed is recognised straight away
+- The same digits cannot be on two accounts: the window says which account already has them
+- **No account number is kept in full any more.** When you choose an account on the statement page, the app remembers only its last 4 digits. Numbers it had saved in full before are shortened when you install this version
+
 ## 2.68.2
 
 **What changes for you**

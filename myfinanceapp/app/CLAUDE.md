@@ -381,7 +381,21 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   /proposals/{id}/accept` adds a proposal exactly as `view` suggests it
   (the phone app's Accept; a missing choice → 400 "finish it on the
   website"). A phone key may post `accept`, `skip` and `already`
-  (`PHONE_REVIEW_PATH` in `api/auth.py`), nothing else.
+  (`PHONE_REVIEW_PATH` in `api/auth.py`), nothing else. 2.68.2: the merge
+  also matches on the amount paid (`original`, "NOK 255.00": Google Wallet
+  gives no euros abroad) and the kept card takes Google Wallet's card; a
+  notification shown again (same notification key and wording, 10 min) is
+  merged into the first (`_repeat`).
+- **Account endings** (2.69.0, schema 20), both optional:
+  `accounts.number_ending` ("6789") and `card_endings` ("9786,1234"),
+  4–6 digits each, typed in `AccountDialog`, checked by `checked_endings`
+  (`api/accounts.py`: one account per ending, a longer one overlapping a
+  shorter one counts). `account_by_ending(number)` (exactly one account, a
+  suffix either way) decides before anything learnt: a phone card's account
+  in `phone_payments.view`, a statement account in `_known_account`
+  (`api/reconciliation.py`). No account number is stored whole: the
+  `statement_accounts` preference keys are `utils.short_number` (last 4
+  digits; Revolut's `revolut-<product>-<CUR>` keys stay).
 - `backup_manager.py` — backups and restores through SQLite's online backup,
   never a file copy (the database is live, in WAL mode). A restore checks the
   unpacked copy (checksum, `PRAGMA integrity_check`) and takes a `pre_restore`

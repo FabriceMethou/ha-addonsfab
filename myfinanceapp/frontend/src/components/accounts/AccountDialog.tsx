@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accountsAPI, currenciesAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
 import { useAccounts, useBanks, useCurrencies, useOwners } from "../../hooks/useLists";
-import { accountSchema, type AccountFormData } from "../../lib/validations";
+import { accountSchema, endingList, type AccountFormData } from "../../lib/validations";
 import { formatBalanceInput } from "./shared";
 
 /** The window that adds or edits an account. `editingItem`: undefined while
@@ -53,6 +53,8 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
       opening_date: "",
       opening_balance: "",
       linked_account_id: "",
+      number_ending: "",
+      card_endings: "",
     },
   });
   // Each opening starts from the account being edited, or an empty form.
@@ -73,6 +75,8 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
         opening_date: account.opening_date || "",
         opening_balance: account.opening_balance?.toString() || "",
         linked_account_id: account.linked_account_id?.toString() || "",
+        number_ending: account.number_ending || "",
+        card_endings: (account.card_endings || "").split(",").join(", "),
       });
     setTimeout(() => triggerAccountForm(), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,6 +121,8 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
       owner_id: parseInt(formData.owner_id),
       account_type: formData.account_type,
       currency: formData.currency,
+      number_ending: endingList(formData.number_ending)[0] || "",
+      card_endings: endingList(formData.card_endings),
     };
     // The balance is set when the account is created; after that it comes from
     // the opening balance and the transactions (the server ignores it on edit).
@@ -366,6 +372,33 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
                       </SelectContent>
                     </Select>
                   )}
+                />
+              </FormField>
+              <p className="sm:col-span-2 text-sm text-foreground-muted">
+                Optional: the last 4 digits your bank or Google Wallet shows
+                (••9786). Phone payments and bank statements with these digits
+                then go to this account without guessing.
+              </p>
+              <FormField
+                label="Account number ending"
+                error={accountErrors.number_ending?.message}
+                helperText="The last 4 digits of the account number"
+              >
+                <Input
+                  {...accountRegister("number_ending")}
+                  inputMode="numeric"
+                  placeholder="e.g., 6789"
+                />
+              </FormField>
+              <FormField
+                label="Card endings"
+                error={accountErrors.card_endings?.message}
+                helperText="The last 4 digits of each card paying from this account, separated by commas"
+              >
+                <Input
+                  {...accountRegister("card_endings")}
+                  inputMode="numeric"
+                  placeholder="e.g., 9786, 1234"
                 />
               </FormField>
             </div>

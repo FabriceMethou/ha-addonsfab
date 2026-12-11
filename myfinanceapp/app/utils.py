@@ -21,6 +21,13 @@ def normalise_recipient(value) -> str:
     return text[0].upper() + text[1:]
 
 
+def short_number(number: str) -> str:
+    """A bank account number kept as its last 4 digits, as banks show it
+    (2.69.0). A key that is no number ("revolut-current-EUR") stays."""
+    text = str(number or '').replace(' ', '')
+    return text[-4:] if text.isdigit() and len(text) > 4 else text
+
+
 def income_and_expense(category, amount) -> tuple:
     """What a transaction adds to income and to expenses: (income, expense).
 

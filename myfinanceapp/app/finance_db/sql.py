@@ -4,7 +4,7 @@ import logging
 
 #: Schema revision, written to PRAGMA user_version after init_database() runs.
 #: Bump it when adding a migration so a database can report what it has applied.
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 #: What an expense was for when it is not the usual spending (schema 19): the
 #: key stored in transactions.occasion, and its label. NULL = usual spending.
 #: The web labels are in frontend/src/lib/occasions.ts.

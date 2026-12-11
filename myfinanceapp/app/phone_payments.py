@@ -259,8 +259,11 @@ def view(db, p: Dict[str, Any], notification: Dict[str, Any]) -> Dict[str, Any]:
     person = (p.get('payee') or '').strip().lower()
 
     if kind in ('card', 'wallet_card'):
+        # The card ending typed on an account decides (2.69.0); else what
+        # the reviews taught.
+        ending = db.account_by_ending(p['last4']) if p.get('last4') else None
         card = link(db, 'card', p['last4']) if p.get('last4') else None
-        suggestion['account_id'] = (card or cash or {}).get('account_id')
+        suggestion['account_id'] = ending or (card or cash or {}).get('account_id')
         suggestion['category'] = _category(db, p.get('payee'))
     elif kind == 'transfer_out':
         suggestion['account_id'] = (cash or {}).get('account_id')

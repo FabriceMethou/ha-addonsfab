@@ -156,6 +156,21 @@ class AccountsMixin:
             rows = cursor.fetchall()
             return [dict(row) for row in rows]
 
+    def account_by_ending(self, number: Optional[str]) -> Optional[int]:
+        """The account whose card or number ends like this one (2.69.0):
+        "9786" from Google Wallet, or a statement's whole number. Only when
+        exactly one account has it; a few digits more on either side match."""
+        digits = ''.join(c for c in str(number or '') if c.isdigit())
+        if len(digits) < 4:
+            return None
+        with self.db_connection(commit=False) as conn:
+            rows = conn.execute("SELECT id, number_ending, card_endings FROM accounts").fetchall()
+        hits = [row['id'] for row in rows
+                if any(digits.endswith(e) or e.endswith(digits)
+                       for e in f"{row['number_ending'] or ''},{row['card_endings'] or ''}".split(',')
+                       if e)]
+        return hits[0] if len(hits) == 1 else None
+
     def get_account(self, account_id: int) -> Optional[Dict[str, Any]]:
         """Get a single account by ID."""
         with self.db_connection(commit=False) as conn:
@@ -191,8 +206,8 @@ class AccountsMixin:
             opening_date = account_data.get('opening_date')
 
             cursor.execute("""
-                INSERT INTO accounts (bank_id, name, account_type, currency, owner_id, opening_date, balance, opening_balance, linked_account_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO accounts (bank_id, name, account_type, currency, owner_id, opening_date, balance, opening_balance, linked_account_id, number_ending, card_endings)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 account_data.get('bank_id'),
                 account_name,
@@ -202,7 +217,9 @@ class AccountsMixin:
                 opening_date,
                 opening_balance,
                 opening_balance,  # opening_balance same as initial balance
-                account_data.get('linked_account_id')
+                account_data.get('linked_account_id'),
+                account_data.get('number_ending'),
+                account_data.get('card_endings')
             ))
 
             account_id = cursor.lastrowid
@@ -243,7 +260,8 @@ class AccountsMixin:
         """
         ALLOWED_COLUMNS = {
             'name', 'account_type', 'currency', 'bank_id',
-            'owner_id', 'opening_date', 'opening_balance', 'linked_account_id'
+            'owner_id', 'opening_date', 'opening_balance', 'linked_account_id',
+            'number_ending', 'card_endings'
         }
         invalid = set(updates) - ALLOWED_COLUMNS
         if invalid:

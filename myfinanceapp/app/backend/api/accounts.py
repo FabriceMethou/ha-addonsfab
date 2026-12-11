@@ -4,7 +4,7 @@ Manage accounts, banks, and owners
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -31,6 +31,10 @@ class AccountCreate(BaseModel):
     opening_date: Optional[str] = None
     opening_balance: Optional[float] = None
     linked_account_id: Optional[int] = None
+    #: Optional: the last digits of its account number, and of each of its
+    #: cards, as the bank shows them.
+    number_ending: Optional[str] = None
+    card_endings: Optional[List[str]] = None
 
 class AccountUpdate(BaseModel):
     name: Optional[str] = None
@@ -42,6 +46,50 @@ class AccountUpdate(BaseModel):
     opening_date: Optional[str] = None
     opening_balance: Optional[float] = None
     linked_account_id: Optional[int] = None
+    number_ending: Optional[str] = None
+    card_endings: Optional[List[str]] = None
+
+
+def _ending(value: Optional[str]) -> Optional[str]:
+    """ "••9786" → "9786": the last 4 to 6 digits, never a whole number."""
+    digits = ''.join(c for c in (value or '') if c not in ' •·*.')
+    if not digits:
+        return None
+    if not (digits.isdigit() and 4 <= len(digits) <= 6):
+        raise HTTPException(status_code=400,
+                            detail=f"\"{value}\": type the last 4 digits, like 9786 (6 at most)")
+    return digits
+
+
+def _endings_of(account: Dict[str, Any]) -> List[str]:
+    return [e for e in f"{account.get('number_ending') or ''},{account.get('card_endings') or ''}".split(',') if e]
+
+
+def checked_endings(data: Dict[str, Any], account_id: Optional[int] = None) -> None:
+    """The endings of an account's number and cards (2.69.0), both optional,
+    tidied in `data` (number_ending "9786", card_endings "1234,5678"). Each
+    names one account, so a payment or a statement goes to it without
+    guessing: one already on another account is refused."""
+    if 'number_ending' in data:
+        data['number_ending'] = _ending(data['number_ending'])
+    if 'card_endings' in data:
+        cards = []
+        for value in data['card_endings'] or []:
+            card = _ending(value)
+            if card and card not in cards:
+                cards.append(card)
+        data['card_endings'] = ','.join(cards) or None
+    current = db.get_account(account_id) if account_id else {}
+    mine = _endings_of({k: data.get(k, (current or {}).get(k))
+                        for k in ('number_ending', 'card_endings')})
+    for other in db.get_accounts():
+        if other['id'] == account_id:
+            continue
+        for ending in mine:
+            if any(ending.endswith(e) or e.endswith(ending) for e in _endings_of(other)):
+                raise HTTPException(status_code=400,
+                                    detail=f"••{ending} is already on {other['name']}")
+
 
 class StatementValue(BaseModel):
     """What a savings contract is worth according to its provider, on a date.
@@ -127,8 +175,11 @@ def create_account(
         'currency': account.currency,
         'opening_date': account.opening_date,
         'opening_balance': account.opening_balance if account.opening_balance is not None else account.balance,
-        'linked_account_id': account.linked_account_id
+        'linked_account_id': account.linked_account_id,
+        'number_ending': account.number_ending,
+        'card_endings': account.card_endings,
     }
+    checked_endings(account_data)
     account_id = db.add_account(account_data)
 
     if not account_id:
@@ -168,6 +219,7 @@ def update_account(
     # The balance comes from the transactions; the edit form sends back the one
     # it loaded, which may be out of date by now. It is set only on creation.
     update_data.pop('balance', None)
+    checked_endings(update_data, account_id)
 
     if update_data:
         try:

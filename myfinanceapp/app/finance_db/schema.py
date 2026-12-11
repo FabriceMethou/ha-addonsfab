@@ -1,7 +1,9 @@
 """FinanceDatabase methods: schema."""
+import json
 import sqlite3
 import logging
 from finance_db.base import DatabaseError
+from utils import short_number
 from finance_db.sql import OLDEST_SCHEMA, OLD_DATABASE, SCHEMA_VERSION, _RETIRED_SUBTYPES
 
 logger = logging.getLogger(__name__)
@@ -133,6 +135,9 @@ class SchemaMixin:
                     -- What the provider says a savings contract is worth (schema 8)
                     statement_value REAL,
                     statement_date TEXT,
+                    -- The last digits of its number and of its cards, "9786,1234" (schema 20)
+                    number_ending TEXT,
+                    card_endings TEXT,
                     FOREIGN KEY (bank_id) REFERENCES banks(id),
                     FOREIGN KEY (owner_id) REFERENCES owners(id),
                     FOREIGN KEY (currency) REFERENCES currencies(code)
@@ -706,6 +711,25 @@ class SchemaMixin:
             # Schema 19 (2.67.0): what an expense was for, apart from the usual.
             if 'occasion' not in {c[1] for c in cursor.execute("PRAGMA table_info(transactions)")}:
                 cursor.execute("ALTER TABLE transactions ADD COLUMN occasion TEXT")
+
+            # Schema 20 (2.69.0): the endings of each account's number and
+            # cards, and no account number kept whole: the statement's saved
+            # choices keep the last 4 digits.
+            columns = {c[1] for c in cursor.execute("PRAGMA table_info(accounts)")}
+            for column in ('number_ending', 'card_endings'):
+                if column not in columns:
+                    cursor.execute(f"ALTER TABLE accounts ADD COLUMN {column} TEXT")
+            saved = cursor.execute(
+                "SELECT value FROM user_preferences WHERE key = 'statement_accounts'").fetchone()
+            try:
+                choices = json.loads(saved[0]) if saved and saved[0] else {}
+            except ValueError:
+                choices = {}   # unreadable: the statement page reads it as nothing saved
+            if isinstance(choices, dict) and choices:
+                short = {short_number(k): v for k, v in choices.items()}
+                if short != choices:
+                    cursor.execute("UPDATE user_preferences SET value = ? WHERE key = 'statement_accounts'",
+                                   (json.dumps(short),))
 
             # Stamp the schema revision. A migration added from now on is a
             # PRAGMA table_info guarded ALTER, and bumps SCHEMA_VERSION.
