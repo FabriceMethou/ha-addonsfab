@@ -1105,7 +1105,9 @@ function TransactionDialog({
             helperText={
               mode === "goal"
                 ? "The account the money is kept on"
-                : isTransfer
+                : incomingTransfer
+                  ? "The account the money arrived on"
+                  : isTransfer
                   ? "The account the money leaves"
                   : selectedType?.category === "income"
                     ? "The account the money arrives on"

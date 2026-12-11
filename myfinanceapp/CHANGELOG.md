@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.72.1
+
+**What changes for you**
+- **Adding money that came back from another of your accounts** (for example from the Import bank statement page) no longer says "The account the money leaves" under Account: it now says "The account the money arrived on", next to "From account". The transfer itself was already recorded the right way round
+
 ## 2.72.0
 
 **What changes for you**
