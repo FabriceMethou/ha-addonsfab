@@ -472,6 +472,9 @@ export default function StatementResults(props: Props) {
                           </TableCell>
                           <TableCell hiddenOnMobile title={tx.description}>
                             {tx.description}
+                            {(tx.kind === 'dividend' || tx.kind === 'tax') && tx.security && (
+                              <span className="font-medium">: {tx.security}</span>
+                            )}
                             {(() => {
                               const hint = bankHint(idx);
                               if (hint?.kind === 'cancels_out' && hint.with_index !== undefined) {

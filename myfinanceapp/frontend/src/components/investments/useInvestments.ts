@@ -8,7 +8,7 @@ import { format } from "date-fns";
 import { formatCurrency as formatCurrencyUtil } from "../../lib/utils";
 import { useIsMobile } from "../../hooks/useBreakpoint";
 import { usePriceUpdates } from "./usePriceUpdates";
-import { TAB_HOLDINGS, type SecurityFormData, type HoldingFormData, type TransactionFormData } from "./shared";
+import { TAB_HOLDINGS, matchesSecuritySearch, type SecurityFormData, type HoldingFormData, type TransactionFormData } from "./shared";
 import { useOwners } from "../../hooks/useLists";
 
 export function useInvestments() {
@@ -31,6 +31,8 @@ export function useInvestments() {
 
   const [ownerFilter, setOwnerFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
+  // Name, symbol or ISIN, typed in the search box.
+  const [search, setSearch] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [holdingDialog, setHoldingDialog] = useState(false);
   const [transactionDialog, setTransactionDialog] = useState(false);
@@ -720,7 +722,10 @@ export function useInvestments() {
 
   const { data: owners } = useOwners();
 
+  const matchesSearch = (item: any) => matchesSecuritySearch(item, search);
+  const shownSecurities: any[] = (securitiesData || []).filter(matchesSearch);
   const matchesFilters = (holding: any) => {
+    if (!matchesSearch(holding)) return false;
     if (accountFilter && String(holding.account_id) !== accountFilter) return false;
     if (!ownerFilter) return true;
     const account = investmentAccounts?.find((a: any) => a.id === holding.account_id);
@@ -731,7 +736,8 @@ export function useInvestments() {
   const closedCount = filteredHoldings.filter(isClosed).length;
   // What is held, biggest first. A sold-out holding stays out of the way until asked for.
   const visibleHoldings = filteredHoldings
-    .filter((holding) => showClosed || !isClosed(holding))
+    // A search also finds what was sold out.
+    .filter((holding) => showClosed || search.trim() || !isClosed(holding))
     .sort((a, b) => (b.current_value_display || 0) - (a.current_value_display || 0));
   const openHoldings = filteredHoldings.filter((holding) => !isClosed(holding));
   const filteredIds = new Set(filteredHoldings.map((holding) => holding.id));
@@ -741,6 +747,9 @@ export function useInvestments() {
 
 
   return {
+    search,
+    setSearch,
+    shownSecurities,
     ownerFilter,
     setOwnerFilter,
     accountFilter,

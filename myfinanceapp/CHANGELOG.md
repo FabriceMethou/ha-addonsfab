@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.73.0
+
+**What changes for you**
+- **Dividends on a Trade Republic statement are recognised.** The bank only writes "Cash Dividend for ISIN FR0000121014"; the statement page now adds the name of your security (": LVMH MOET HENNESSY"), found from the ISIN saved on it
+- **Add** on such a dividend opens **Investment: dividend** with the account, the security, the amount and the shares you held that day already filled in. The tax taken on a dividend shows the security's name too
+- **Holdings page: a search box** next to the owner and account filters. Type part of a name, a symbol or an ISIN (spaces don't matter) to find a holding, including one you have sold. It searches the Securities tab too
+- **Adding a holding: find the security by its ISIN.** The window has a search box above the security list (name, symbol or ISIN), and each security shows its ISIN. It says whether the security is already in your list; when only one matches, it is chosen for you
+- **Adding a security whose ISIN is already in your list** now warns you, with the name of the one you have, so the same share is not added twice
+
 ## 2.72.2
 
 **What changes for you**

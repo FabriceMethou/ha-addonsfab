@@ -1,7 +1,7 @@
 {
   "name": "finance-tracker-frontend",
   "private": true,
-  "version": "2.72.2",
+  "version": "2.73.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

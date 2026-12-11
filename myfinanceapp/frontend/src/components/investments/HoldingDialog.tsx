@@ -1,8 +1,10 @@
 // Add or edit a holding.
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { AccountOptions } from "../AccountOptions";
 import { Button, Input, Label, Spinner, Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../shadcn";
 import type { InvestmentsState } from "./useInvestments";
+import { matchesSecuritySearch } from "./shared";
 import { useTransactionDialog } from "../TransactionDialog";
 
 export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
@@ -24,6 +26,15 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
     handleSubmitHolding,
   } = inv;
   const { openAdd } = useTransactionDialog();
+  // Find a security by name, symbol or ISIN before choosing it.
+  const [find, setFind] = useState("");
+  useEffect(() => setFind(""), [holdingDialog]);
+  const found = (securitiesData || []).filter(
+    (security: any) =>
+      matchesSecuritySearch(security, find) || String(security.id) === holdingForm.security_id,
+  );
+  const searching = find.trim() !== "";
+  const matches = found.filter((security: any) => matchesSecuritySearch(security, find));
 
   return (
     <>
@@ -44,6 +55,30 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="holding-security">Security</Label>
+              <Input
+                type="search"
+                value={find}
+                onChange={(e) => {
+                  setFind(e.target.value);
+                  // One security only: choose it.
+                  const hits = (securitiesData || []).filter((security: any) =>
+                    matchesSecuritySearch(security, e.target.value),
+                  );
+                  if (e.target.value.trim() && hits.length === 1)
+                    setHoldingForm({ ...holdingForm, security_id: String(hits[0].id) });
+                }}
+                placeholder="Search by name, symbol or ISIN"
+                aria-label="Search the securities by name, symbol or ISIN"
+              />
+              {searching && (
+                <p className="text-xs text-foreground-muted">
+                  {matches.length === 0
+                    ? `No security matches "${find}" yet: add it with "Add New Security" below.`
+                    : matches.length === 1
+                      ? `Already in your list: ${matches[0].name}${matches[0].isin ? ` (${matches[0].isin})` : ""}. It is chosen below.`
+                      : `${matches.length} securities match: choose one below.`}
+                </p>
+              )}
               <Select
                 value={holdingForm.security_id}
                 onValueChange={(value) =>
@@ -54,13 +89,16 @@ export default function HoldingDialog({ inv }: { inv: InvestmentsState }) {
                   <SelectValue placeholder="Choose the security" />
                 </SelectTrigger>
                 <SelectContent>
-                  {securitiesData?.map((security: any) => (
+                  {found.map((security: any) => (
                     <SelectItem
                       key={security.id}
                       value={security.id.toString()}
                     >
                       {security.symbol} - {security.name} (
                       {security.investment_type})
+                      {security.isin && (
+                        <span className="text-foreground-muted"> · {security.isin}</span>
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>

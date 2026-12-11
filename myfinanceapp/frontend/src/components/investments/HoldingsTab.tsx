@@ -42,6 +42,7 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
     resetHoldingForm,
     handleEditHolding,
     formatCurrency,
+    search,
   } = inv;
 
   return (
@@ -499,6 +500,10 @@ export default function HoldingsTab({ inv }: { inv: InvestmentsState }) {
                   );
                 })()}
               </div>
+            ) : search.trim() ? (
+              <p className="py-8 text-center text-sm text-foreground-muted">
+                No holding matches "{search}". The search looks at the name, the symbol and the ISIN.
+              </p>
             ) : (
               <EmptyState
                 icon={LineChart}

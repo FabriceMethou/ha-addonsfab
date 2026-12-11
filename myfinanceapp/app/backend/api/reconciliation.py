@@ -1223,6 +1223,32 @@ def _plain(text: Optional[str]) -> str:
     return ' '.join(re.findall(r'[a-z0-9]+', text))
 
 
+def _dividend_securities(account_id: int, csv_transactions: List[Dict]) -> None:
+    """A dividend or its tax names its security by ISIN only (2.73.0): the
+    holding with that ISIN in an investment account paid from this one gives
+    its name, and for a dividend the shares held on that day, so "Add" opens
+    the dividend. Buys and sales are found by shares_check."""
+    lines = [t for t in csv_transactions if t.get('isin') and t.get('kind') in ('dividend', 'tax')]
+    if not lines:
+        return
+    by_isin = {(h.get('isin') or '').upper(): h
+               for h in db.linked_investment_holdings(account_id) if h.get('isin')}
+    for line in lines:
+        holding = by_isin.get(line['isin'].upper())
+        if not holding:
+            continue
+        line['security'] = holding['name']
+        line['holding_id'] = holding['holding_id']
+        line['investment_account_id'] = holding['account_id']
+        if line['kind'] == 'dividend':
+            # The shares bought less sold up to that day; a holding entered
+            # without trades keeps its own quantity.
+            traded = db.shares_traded([holding['holding_id']], '0001-01-01', line['date']).get(
+                holding['holding_id'], {})
+            line['shares_held'] = round(traded['shares'] if traded.get('trades')
+                                        else holding.get('quantity') or 0, 6)
+
+
 def _on_other_accounts(account: Dict, csv_transactions: List[Dict], missing: List[int],
                        hints: Dict[int, Dict], start: str, end: str) -> Dict[int, Dict]:
     """A bank line missing here that is in the app on another account (2.72.0):
@@ -1500,6 +1526,7 @@ def upload_csv(
             system_tx['investment_account_id'] = trade['investment_account_id']
             system_tx['investment_account_name'] = trade['investment_account_name']
             system_tx['trade_type'] = trade['trade_type']
+    _dividend_securities(account_id, csv_transactions)
     match_result = match_transactions(csv_transactions, system_transactions)
     hints = explain_unmatched(csv_transactions, system_transactions, match_result)
     hints['bank'].update(_on_other_accounts(account, csv_transactions, match_result['missing_from_system'],

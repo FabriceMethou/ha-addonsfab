@@ -281,6 +281,24 @@ export default function ReconcilePage() {
       });
       return;
     }
+    // A dividend of a security found by its ISIN: the investment form's
+    // dividend, net amount, as the phone payments page opens it.
+    if (csvTx.kind === 'dividend' && csvTx.holding_id && csvTx.investment_account_id && csvTx.amount > 0) {
+      openAdd({
+        closeOnSave: true,
+        description: `From the statement: "${csvTx.description}"`,
+        onSaved,
+        trade: {
+          account_id: String(csvTx.investment_account_id),
+          holding_id: String(csvTx.holding_id),
+          transaction_type: 'dividend',
+          quantity: csvTx.shares_held ? String(csvTx.shares_held) : '',
+          price: String(csvTx.amount),
+          transaction_date: csvTx.date,
+        },
+      });
+      return;
+    }
     // A new listing's subscription and refund: one purchase, of what they
     // come to together, on the refund's day (when the shares were allotted).
     const ipo = bankHint(csvIndex);

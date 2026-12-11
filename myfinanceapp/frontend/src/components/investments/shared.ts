@@ -56,3 +56,13 @@ export const investmentTypeLabel = (type?: string | null): string => {
   const spaced = type.replace(/_/g, " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 };
+
+/** A security or holding whose name, symbol or ISIN contains the search,
+ * spaces and case left out ("fr 0000 121014" finds FR0000121014). */
+export const matchesSecuritySearch = (item: any, search: string): boolean => {
+  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+  return (
+    !search.trim() ||
+    [item.name, item.symbol, item.isin].some((field) => plain(field || "").includes(plain(search)))
+  );
+};

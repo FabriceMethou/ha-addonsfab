@@ -17,6 +17,8 @@ export interface CSVTransaction {
   security?: string | null;
   holding_id?: number;
   investment_account_id?: number;
+  // A dividend: the shares held on its day (found from the ISIN).
+  shares_held?: number;
   // A transfer with one of your accounts, found from the IBAN on the line.
   other_account_id?: number;
   other_account_name?: string | null;

@@ -14,7 +14,18 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
     createSecurityMutation,
     updateSecurityMutation,
     handleSubmitSecurity,
+    securitiesData,
   } = inv;
+  // The same ISIN already in the list: no second security for it.
+  const isin = (securityForm.isin || "").replace(/\s+/g, "").toUpperCase();
+  const sameIsin =
+    isin.length >= 12
+      ? (securitiesData || []).find(
+          (security: any) =>
+            (security.isin || "").replace(/\s+/g, "").toUpperCase() === isin &&
+            security.id !== editingSecurity?.id,
+        )
+      : undefined;
 
   return (
     <>
@@ -110,6 +121,11 @@ export default function SecurityDialog({ inv }: { inv: InvestmentsState }) {
                     {lookingUpISIN ? <Spinner size="sm" /> : "Lookup"}
                   </Button>
                 </div>
+                {sameIsin && (
+                  <p className="text-xs text-warning">
+                    Already in your list: {sameIsin.name} ({sameIsin.symbol}). Choose it when you add the holding instead of adding it again.
+                  </p>
+                )}
                 <p className="text-xs text-foreground-muted mt-1">
                   ISIN lookup works best for stocks, ETFs, and some mutual
                   funds. For a fonds euros or crypto, enter details manually.

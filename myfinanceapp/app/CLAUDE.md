@@ -401,7 +401,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   amount and currency, ≤ `DATE_TOLERANCE_DAYS`, no transfer, trade or loan
   row) gets the bank hint `other_account` (`_on_other_accounts`) with the
   row, opened by "Open it"; `LinkLineDialog` also links from an app line
-  (`systemId`) to the bank lines left over. No account number is stored whole: the
+  (`systemId`) to the bank lines left over. 2.73.0: dividend and tax lines
+  get their holding by ISIN (`_dividend_securities`, linked holdings only,
+  `shares_held` on the day from the trades); Add opens the dividend. The
+  Holdings page searches name, symbol or ISIN (`search` in `useInvestments`,
+  also the Securities tab). No account number is stored whole: the
   `statement_accounts` preference keys are `utils.short_number` (last 4
   digits; Revolut's `revolut-<product>-<CUR>` keys stay).
 - `backup_manager.py` — backups and restores through SQLite's online backup,

@@ -1,6 +1,6 @@
 // Update prices, add a holding. Trades are recorded from the transaction form.
 import { Plus, RefreshCw } from "lucide-react";
-import { Button } from "../shadcn";
+import { Button, Input } from "../shadcn";
 import {
   Select,
   SelectContent,
@@ -22,6 +22,8 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
     resetHoldingForm,
     autoUpdateableCount,
     manualOnlyCount,
+    search,
+    setSearch,
     ownerFilter,
     setOwnerFilter,
     accountFilter,
@@ -35,6 +37,14 @@ export default function ActionBar({ inv }: { inv: InvestmentsState }) {
       {/* Action Bar */}
       <div className="flex flex-wrap gap-2 justify-end items-center">
         <div className="flex flex-wrap gap-2 mr-auto">
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, symbol or ISIN"
+            aria-label="Search by name, symbol or ISIN"
+            className="w-full sm:w-[240px]"
+          />
           <Select
             value={ownerFilter}
             onValueChange={(value) => {

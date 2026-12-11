@@ -12,7 +12,8 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
     setSecurityDialog,
     setEditingSecurity,
     setDeleteConfirm,
-    securitiesData,
+    shownSecurities: securitiesData,
+    search,
     resetSecurityForm,
     handleEditSecurity,
   } = inv;
@@ -202,6 +203,10 @@ export default function SecuritiesTab({ inv }: { inv: InvestmentsState }) {
                   </Table>
                 </div>
               )
+            ) : search.trim() ? (
+              <p className="py-8 text-center text-sm text-foreground-muted">
+                No security matches "{search}". The search looks at the name, the symbol and the ISIN.
+              </p>
             ) : (
               <EmptyState
                 icon={LineChart}

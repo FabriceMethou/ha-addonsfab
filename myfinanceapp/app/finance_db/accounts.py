@@ -628,7 +628,7 @@ class AccountsMixin:
             rows = conn.execute("""
                 SELECT h.id AS holding_id, h.account_id, a.name AS account_name,
                        COALESCE(NULLIF(TRIM(h.isin), ''), s.isin) AS isin,
-                       s.name AS name, s.symbol AS symbol
+                       s.name AS name, s.symbol AS symbol, h.quantity
                   FROM investment_holdings h
                   JOIN accounts a ON a.id = h.account_id
                   LEFT JOIN securities s ON s.id = h.security_id
