@@ -1223,6 +1223,34 @@ def _plain(text: Optional[str]) -> str:
     return ' '.join(re.findall(r'[a-z0-9]+', text))
 
 
+def _on_other_accounts(account: Dict, csv_transactions: List[Dict], missing: List[int],
+                       hints: Dict[int, Dict], start: str, end: str) -> Dict[int, Dict]:
+    """A bank line missing here that is in the app on another account (2.72.0):
+    the same amount, in the same currency, within DATE_TOLERANCE_DAYS, not a
+    transfer or a trade (those belong on two accounts). A purchase entered on
+    the other Trade Republic account was searched for in vain."""
+    window = lambda day, days: (datetime.fromisoformat(day) + timedelta(days=days)).date().isoformat()
+    rows = [t for t in db.get_transactions({'start_date': window(start, -DATE_TOLERANCE_DAYS),
+                                            'end_date': window(end, DATE_TOLERANCE_DAYS)})
+            if t['account_id'] != account['id']
+            and t.get('account_currency') == account.get('currency')
+            and t.get('origin') not in ('transfer', 'trade', 'loan_payment')]
+    found, taken = {}, set()
+    for idx in missing:
+        if idx in hints:
+            continue
+        line = csv_transactions[idx]
+        near = [t for t in rows if t['id'] not in taken
+                and abs(t['amount'] - line['amount']) < 0.005
+                and _within(t['transaction_date'], line['date'])]
+        if near:
+            row = min(near, key=lambda t: _days_apart(t['transaction_date'], line['date']) or 0)
+            taken.add(row['id'])
+            found[idx] = {'kind': 'other_account', 'system_id': row['id'],
+                          'account_name': row['account_name'], 'transaction': row}
+    return found
+
+
 _IBAN = re.compile(r'\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b')
 
 
@@ -1474,6 +1502,8 @@ def upload_csv(
             system_tx['trade_type'] = trade['trade_type']
     match_result = match_transactions(csv_transactions, system_transactions)
     hints = explain_unmatched(csv_transactions, system_transactions, match_result)
+    hints['bank'].update(_on_other_accounts(account, csv_transactions, match_result['missing_from_system'],
+                                            hints['bank'], start_date, end_date))
     shares = shares_check(account_id, csv_transactions)
     # An investment account is worth its holdings, not its lines.
     balance = (None if account.get('account_type') == 'investment'

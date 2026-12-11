@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.72.0
+
+**What changes for you**
+- **Link works from both sides on the Import bank statement page.** A line under "In the app, not on the statement" now has a **Link** button: it lists the bank lines not matched yet, a week either side, the closest amount first, with a search box
+- **A bank line entered on the wrong account is pointed out.** When a line of the statement is missing from the account you are checking but the app has the same amount, a few days apart, on another of your accounts, it says so: "Probably entered on Main Checking K: 14 Sep, Brussels Airlines". **Open it** opens that line, so you can change its account; then click **Compare again**
+- Transfers and investment trades are never pointed out this way: they belong on two accounts
+
 ## 2.71.0
 
 **What changes for you**

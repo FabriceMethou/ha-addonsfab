@@ -28,6 +28,7 @@ interface Props {
   handleIgnoreSystem: (id: number) => void;
   handleUnlink: (csvIndex: number) => void;
   openLinkDialog: (csvIndex: number) => void;
+  openLinkFromApp: (systemId: number) => void;
   openEdit: (transaction: any) => void;
   setCompleteDialog: (open: boolean) => void;
   setDeleteCandidate: (tx: SystemTransaction) => void;
@@ -40,7 +41,7 @@ interface Props {
 
 /** Step two: what the comparison found, line by line, with what to do. */
 export default function StatementResults(props: Props) {
-  const { accountsData, appHint, bankHint, compare, compareOther, expandedMatch, flagMutation, formatCurrency, formatDay, handleAddTransaction, handleIgnoreCsv, handleIgnoreSystem, handleUnlink, isMobile, linkedPairs, missingFromSystem, notInCsv, openEdit, openLinkDialog, purchasesNote, reconciliationData, selectedAccount, selectedAccountId, setCompleteDialog, setDeleteCandidate, setExpandedMatch, statementAccountMutation, summaryCheckMutation, tradeCostMutation, uploadMutation } = props;
+  const { accountsData, appHint, bankHint, compare, compareOther, expandedMatch, flagMutation, formatCurrency, formatDay, handleAddTransaction, handleIgnoreCsv, handleIgnoreSystem, handleUnlink, isMobile, linkedPairs, missingFromSystem, notInCsv, openEdit, openLinkDialog, openLinkFromApp, purchasesNote, reconciliationData, selectedAccount, selectedAccountId, setCompleteDialog, setDeleteCandidate, setExpandedMatch, statementAccountMutation, summaryCheckMutation, tradeCostMutation, uploadMutation } = props;
   return (
     <>
       {reconciliationData && (
@@ -517,6 +518,14 @@ export default function StatementResults(props: Props) {
                                   </div>
                                 );
                               }
+                              if (hint?.kind === 'other_account' && hint.transaction) {
+                                const row = hint.transaction;
+                                return (
+                                  <div className="text-xs text-warning mt-1">
+                                    Probably entered on {hint.account_name}: {formatDay(row.transaction_date)}, {row.destinataire || row.description || row.type_name}, {formatCurrency(row.amount)}. Open it to change its account, then Compare again.
+                                  </div>
+                                );
+                              }
                               if (tx.other_account_name) {
                                 return (
                                   <div className="text-xs text-foreground-muted mt-1">
@@ -529,6 +538,14 @@ export default function StatementResults(props: Props) {
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-2 justify-center">
+                              {(() => {
+                                const hint = bankHint(idx);
+                                return hint?.kind === 'other_account' && hint.transaction ? (
+                                  <Button size="sm" variant="outline" onClick={() => openEdit(hint.transaction)}>
+                                    <Pencil className="w-4 h-4 mr-1" /> Open it
+                                  </Button>
+                                ) : null;
+                              })()}
                               <Button size="sm" onClick={() => handleAddTransaction(idx)}>
                                 <Plus className="w-4 h-4 mr-1" /> Add
                               </Button>
@@ -656,6 +673,9 @@ export default function StatementResults(props: Props) {
                                   <Pencil className="w-4 h-4 mr-1" /> Correct
                                 </Button>
                               )}
+                              <Button size="sm" variant="outline" onClick={() => openLinkFromApp(id)}>
+                                <Link2 className="w-4 h-4 mr-1" /> Link
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="warning"

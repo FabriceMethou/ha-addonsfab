@@ -397,7 +397,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   other account (`_transfer_account`: the IBAN in its text, a French one
   without its 2-digit RIB key; Trade Republic only, Caisse d'Épargne and
   Revolut give no number) as `other_account_id`, which Add opens as a
-  transfer. No account number is stored whole: the
+  transfer. 2.72.0: a missing bank line found on another account (same
+  amount and currency, ≤ `DATE_TOLERANCE_DAYS`, no transfer, trade or loan
+  row) gets the bank hint `other_account` (`_on_other_accounts`) with the
+  row, opened by "Open it"; `LinkLineDialog` also links from an app line
+  (`systemId`) to the bank lines left over. No account number is stored whole: the
   `statement_accounts` preference keys are `utils.short_number` (last 4
   digits; Revolut's `revolut-<product>-<CUR>` keys stay).
 - `backup_manager.py` — backups and restores through SQLite's online backup,

@@ -24,8 +24,11 @@ export interface CSVTransaction {
 
 /** Why a line is left over, when the server can tell. */
 export interface BankHint {
-  kind: 'cancels_out' | 'amount_differs' | 'ipo' | 'trade_cost' | 'savings_pot';
+  kind: 'cancels_out' | 'amount_differs' | 'ipo' | 'trade_cost' | 'savings_pot' | 'other_account';
   count?: number;
+  // other_account: the line as it is in the app, on another account.
+  account_name?: string;
+  transaction?: SystemTransaction;
   missing?: number;
   with_index?: number;
   net?: number;

@@ -434,10 +434,13 @@ export default function ReconcilePage() {
 
   // Handle link actions
   const openLinkDialog = (csvIndex: number) => setLinkDialogCsvIndex(csvIndex);
+  // The other way round: an app line not on the statement, to a bank line.
+  const [linkSystemId, setLinkSystemId] = useState<number | null>(null);
 
   const handleLink = (csvIndex: number, systemId: number) => {
     setLinkedPairs((prev) => new Map(prev).set(csvIndex, systemId));
     setLinkDialogCsvIndex(null);
+    setLinkSystemId(null);
     toast.success('Transaction linked to existing system transaction');
   };
 
@@ -526,6 +529,7 @@ export default function ReconcilePage() {
         notInCsv={notInCsv}
         openEdit={openEdit}
         openLinkDialog={openLinkDialog}
+        openLinkFromApp={setLinkSystemId}
         purchasesNote={purchasesNote}
         reconciliationData={reconciliationData}
         selectedAccount={selectedAccount}
@@ -542,11 +546,13 @@ export default function ReconcilePage() {
       {/* Link Dialog */}
       <LinkLineDialog
         csvIndex={linkDialogCsvIndex}
+        systemId={linkSystemId}
+        openBankLines={missingFromSystem}
         reconciliationData={reconciliationData}
         linkedSystemIds={linkedSystemIds}
         formatCurrency={formatCurrency}
         onLink={handleLink}
-        onClose={() => setLinkDialogCsvIndex(null)}
+        onClose={() => { setLinkDialogCsvIndex(null); setLinkSystemId(null); }}
       />
 
       {/* Delete a line entered twice */}
