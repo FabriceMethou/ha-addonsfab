@@ -571,6 +571,23 @@ def create_transaction(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+class AccountFeeCreate(BaseModel):
+    account_id: int
+    transaction_date: str
+    amount: float
+    notes: str = ''
+
+
+@router.post("/account-fee")
+def create_account_fee(fee: AccountFeeCreate, current_user: User = Depends(get_current_user)):
+    """The trade form's "Account fee": a fee charged by the account itself."""
+    try:
+        line_id = db.add_account_fee(fee.account_id, fee.transaction_date, fee.amount, fee.notes)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Fee added", "transaction_id": line_id}
+
+
 @router.put("/transactions/{transaction_id}")
 def update_transaction(
     transaction_id: int,

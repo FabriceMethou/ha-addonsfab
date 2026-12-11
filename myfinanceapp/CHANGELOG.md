@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.68.1
+
+**What changes for you**
+- **Everything about investing is one choice in the add window.** In the Category list, the first entry is now **"Investment: buy, sell, dividend, fee"** (it was "Investment trade", at the bottom of the list). Its **Type** offers Buy, Sell, Dividend and the new **Account fee**. A purchase or sale still has its own Fees field
+- **Account fee** is for a fee the account charges on its own (custody or yearly management fees). Choose the investment account and the amount; the app puts the line on the bank account the money leaves from, under **Investments › Account Fees**. It shows in that investment account's history, and Reports › Investments counts it with the trading fees and in the yearly return
+- Choosing **Investment Income** or **Investments** as a category now says where a purchase, sale, dividend or fee goes, with a link that opens it
+
+**Behind the scenes**
+- If Investments › Account Fees was deleted, recording a fee adds it back
+
 ## 2.68.0
 
 **What changes for you**

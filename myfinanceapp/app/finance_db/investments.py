@@ -502,6 +502,42 @@ class InvestmentsMixin:
 
         return success
 
+    def add_account_fee(self, account_id: int, on: str, amount: float, notes: str = '') -> int:
+        """A fee an investment account charges outside any trade (2.68.0): a
+        line under Investments › Account Fees on the bank account it is linked
+        to (where the money leaves), else on the account itself. Returns its id."""
+        if not amount or amount <= 0:
+            raise ValueError("The fee must be more than zero")
+        with self.db_connection(commit=False) as conn:
+            account = conn.execute("""
+                SELECT a.id, a.name, a.account_type, a.linked_account_id, b.name AS bank
+                  FROM accounts a LEFT JOIN banks b ON b.id = a.bank_id WHERE a.id = ?""",
+                (account_id,)).fetchone()
+            if not account or account['account_type'] != 'investment':
+                raise ValueError("Choose an investment account")
+            target = account['linked_account_id'] or account['id']
+            currency = conn.execute("SELECT currency FROM accounts WHERE id = ?",
+                                    (target,)).fetchone()['currency']
+        with self.db_connection(commit=True) as conn:
+            # Made again if it was deleted: the form always has somewhere to file it.
+            conn.execute("""
+                INSERT INTO transaction_subtypes (type_id, name)
+                SELECT id, 'Account Fees' FROM transaction_types tt WHERE name = 'Investments'
+                   AND NOT EXISTS (SELECT 1 FROM transaction_subtypes
+                                    WHERE type_id = tt.id AND name = 'Account Fees')""")
+            kind = conn.execute("""
+                SELECT tt.id AS type_id, ts.id AS subtype_id FROM transaction_subtypes ts
+                  JOIN transaction_types tt ON tt.id = ts.type_id
+                 WHERE tt.name = 'Investments' AND ts.name = 'Account Fees'""").fetchone()
+        if not kind:
+            raise ValueError("The Investments category is missing")
+        return self.add_transaction({
+            'account_id': target, 'transaction_date': on, 'amount': -round(amount, 2),
+            'currency': currency, 'type_id': kind['type_id'], 'subtype_id': kind['subtype_id'],
+            'destinataire': account['bank'] or '',
+            'description': notes.strip() or f"Account fee · {account['name']}",
+        })
+
     def add_investment_transaction(self, trans_data: Dict[str, Any]) -> int:
         """
         Add an investment transaction (buy/sell/dividend).

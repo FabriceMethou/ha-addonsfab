@@ -85,8 +85,10 @@ export default function InvestmentTradeEntry({
     if (closeOnSave && createTransactionMutation.isSuccess) onClose();
   }, [closeOnSave, createTransactionMutation.isSuccess, onClose]);
 
-  const ready =
-    !!transactionForm.holding_id &&
+  const isFee = transactionForm.transaction_type === "fee";
+  const ready = isFee
+    ? !!transactionForm.account_id && parseFloat(transactionForm.price) > 0
+    : !!transactionForm.holding_id &&
     parseFloat(transactionForm.price) > 0 &&
     (transactionForm.transaction_type === "dividend" ||
       parseFloat(transactionForm.quantity) > 0);
@@ -111,7 +113,7 @@ export default function InvestmentTradeEntry({
             updateTransactionMutation.isPending
           }
         >
-          {tradeId ? "Update trade" : "Record trade"}
+          {tradeId ? "Update trade" : isFee ? "Record fee" : "Record trade"}
         </Button>
       </DialogFooter>
     </>

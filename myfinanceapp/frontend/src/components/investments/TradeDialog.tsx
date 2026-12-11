@@ -19,6 +19,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
     setTransactionForm,
     investmentAccounts,
     holdingsData,
+    editingTransaction,
   } = inv;
   const accountHoldings = (holdingsData || []).filter(
     (holding: any) => String(holding.account_id) === transactionForm.account_id,
@@ -28,6 +29,9 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
     accountHoldings.find(
       (holding: any) => String(holding.id) === transactionForm.holding_id,
     )?.investment_type === "bond";
+
+  // An account fee belongs to the account, not to a share or fund.
+  const isFee = transactionForm.transaction_type === "fee";
 
   return (
     <div className="space-y-4 py-4">
@@ -62,6 +66,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
             The broker account (PEA, securities account…) the trade happens in.
           </p>
         </div>
+        {!isFee && (
         <div className="space-y-2">
           <Label htmlFor="tx-holding">Security</Label>
           <Select
@@ -111,6 +116,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
               : "The share, ETF or fund bought, sold or paying the dividend."}
           </p>
         </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -127,6 +133,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
                 setTransactionForm({
                   ...transactionForm,
                   transaction_type: value,
+                  ...(value === "fee" ? { holding_id: "" } : {}),
                 })
               }
             >
@@ -137,12 +144,16 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
                 <SelectItem value="buy">Buy</SelectItem>
                 <SelectItem value="sell">Sell</SelectItem>
                 <SelectItem value="dividend">Dividend</SelectItem>
+                {/* A fee is a line of its own: a trade being changed stays a trade. */}
+                {!editingTransaction && <SelectItem value="fee">Account fee</SelectItem>}
               </SelectContent>
             </Select>
           )}
           {!isSavings && (
             <p className="text-xs text-foreground-muted">
-              Buy, sell, or a dividend paid to you. A fee the account charges on its own goes under Investments › Account Fees.
+              {isFee
+                ? "A fee the account charges on its own (custody, yearly management). Fees on a purchase or sale go with that trade."
+                : "Buy, sell, a dividend paid to you, or a fee the account charges on its own."}
             </p>
           )}
         </div>
@@ -162,7 +173,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
         </div>
       </div>
 
-      {transactionForm.transaction_type !== "dividend" && !isSavings && (
+      {transactionForm.transaction_type !== "dividend" && !isFee && !isSavings && (
         <div className="space-y-2">
           <Label htmlFor="txQuantity">Quantity</Label>
           <Input
@@ -182,7 +193,9 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
 
       <div className="space-y-2">
         <Label htmlFor="txPrice">
-          {isSavings
+          {isFee
+            ? "Fee charged"
+            : isSavings
             ? "Amount paid"
             : transactionForm.transaction_type === "dividend"
               ? "Amount received (net of tax)"
@@ -204,6 +217,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
 
       {/* A dividend is entered net: the amount is what reached the
           account, the tax is only recorded. It has no fees. */}
+      {!isFee && (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {transactionForm.transaction_type !== "dividend" && (
           <div className="space-y-2">
@@ -252,6 +266,7 @@ export function TradeFields({ inv }: { inv: InvestmentsState }) {
           </div>
         )}
       </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="txNotes">Notes (Optional)</Label>

@@ -331,11 +331,13 @@ export function useInvestments() {
 
   // Create transaction mutation
   const createTransactionMutation = useMutation({
-    mutationFn: (data: any) => investmentsAPI.createTransaction(data),
+    mutationFn: (data: any) =>
+      data.transaction_type === "fee"
+        ? investmentsAPI.addAccountFee(data)
+        : investmentsAPI.createTransaction(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["investments-holdings"] });
-      queryClient.invalidateQueries({ queryKey: ["investments-summary"] });
-      queryClient.invalidateQueries({ queryKey: ["investments-transactions"] });
+      // Every view: the trade or fee also moved a bank account and its list.
+      queryClient.invalidateQueries();
 
       // Show success message
       toast.success("Transaction added successfully!");
@@ -663,6 +665,16 @@ export function useInvestments() {
   };
 
   const handleSubmitTransaction = () => {
+    if (transactionForm.transaction_type === "fee") {
+      createTransactionMutation.mutate({
+        transaction_type: "fee",
+        account_id: parseInt(transactionForm.account_id),
+        transaction_date: transactionForm.transaction_date,
+        amount: parseFloat(transactionForm.price),
+        notes: transactionForm.notes,
+      });
+      return;
+    }
     const data = {
       holding_id: parseInt(transactionForm.holding_id),
       transaction_type: transactionForm.transaction_type,

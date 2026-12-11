@@ -460,8 +460,14 @@ are enforced (`PRAGMA foreign_keys=ON`).
   Transactions page filters `trades_only` / `holding_id`; its account filter
   (`account_with_trades`, 2.68.0) adds an investment account's trade rows,
   booked on the linked account, while `account_id` (statement matching) does
-  not. Fees an account charges outside any trade go under Investments ›
-  Account Fees (filed by hand; `portfolio._account_fees` counts them).
+  not, and also lists the Account Fees lines of its linked bank account.
+  Fees an account charges outside any trade go under Investments › Account
+  Fees: the trade form's "Account fee" type (`POST /investments/account-fee`,
+  `add_account_fee`: on the linked bank account, else the account itself) or
+  by hand; `portfolio._account_fees` counts them. The add window lists the
+  Special entries first; the trade one is "Investment: buy, sell, dividend,
+  fee". The user will choose which investment-like category to delete; until
+  then nothing is hidden.
   `components/reports/`: each tab of Reports loads its own data and keeps
   its own period (`ReportTabProps` in `reports/shared.tsx`); the page keeps
   the owner filter and Overview / Tags' shared date range (`useDateRange`,

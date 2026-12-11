@@ -493,6 +493,9 @@ export const investmentsAPI = {
     api.post("/api/investments/transactions", data),
   createTransaction: (data: Record<string, unknown>) =>
     api.post("/api/investments/transactions", data),
+  /** A fee the investment account charges outside any trade. */
+  addAccountFee: (data: Record<string, unknown>) =>
+    api.post("/api/investments/account-fee", data),
   updateTransaction: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/investments/transactions/${id}`, data),
   deleteTransaction: (id: number) =>

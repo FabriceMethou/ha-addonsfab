@@ -23,9 +23,15 @@ def _filter_sql(filters: Optional[Dict[str, Any]]):
     if 'account_with_trades' in filters:
         # The Transactions page: an investment account's trades are booked on
         # its linked bank account, so they are shown with it as well.
+        # Its account fees too, booked on that linked account (as the report counts them).
+        # shortcut: a bank account linked to two investment accounts shows its fees in both.
         query += (f" AND (t.account_id = ? OR t.id IN ({_TRADE_ROW_IDS} AND holding_id IN"
-                  " (SELECT id FROM investment_holdings WHERE account_id = ?)))")
-        params += [filters['account_with_trades']] * 2
+                  " (SELECT id FROM investment_holdings WHERE account_id = ?))"
+                  " OR (t.account_id = (SELECT linked_account_id FROM accounts WHERE id = ?)"
+                  "     AND t.subtype_id IN (SELECT ts.id FROM transaction_subtypes ts"
+                  "       JOIN transaction_types tt ON tt.id = ts.type_id"
+                  "      WHERE tt.name = 'Investments' AND ts.name = 'Account Fees')))")
+        params += [filters['account_with_trades']] * 3
     if 'start_date' in filters:
         query += " AND t.transaction_date >= ?"
         params.append(filters['start_date'])

@@ -93,9 +93,9 @@ export const SPECIAL_ENTRIES = [
   },
   {
     value: INVESTMENT_CATEGORY,
-    label: "Investment trade",
+    label: "Investment: buy, sell, dividend, fee",
     description:
-      "a buy, sell or dividend on a security of an investment account.",
+      "a buy, sell or dividend on a share or fund of an investment account, or a fee the account charges on its own.",
   },
   {
     value: GOAL_CATEGORY,
@@ -105,7 +105,8 @@ export const SPECIAL_ENTRIES = [
   },
 ] as const;
 
-/** The entries at the bottom of a category list. */
+/** The entries at the top of the add window's category list, before the
+ * categories, so an investment or a refund is seen first (2.68.0). */
 export function SpecialCategoryItems({
   loan = false,
   goal = false,
@@ -115,7 +116,6 @@ export function SpecialCategoryItems({
 }) {
   return (
     <>
-      <SelectSeparator />
       <SelectGroup>
         <SelectLabel>Special</SelectLabel>
         {SPECIAL_ENTRIES.filter((e) =>
@@ -129,6 +129,10 @@ export function SpecialCategoryItems({
             {e.label}
           </SelectItem>
         ))}
+      </SelectGroup>
+      <SelectSeparator />
+      <SelectGroup>
+        <SelectLabel>Categories</SelectLabel>
       </SelectGroup>
     </>
   );

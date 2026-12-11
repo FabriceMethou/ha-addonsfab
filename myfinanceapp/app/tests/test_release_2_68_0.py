@@ -130,3 +130,47 @@ def test_a_hand_account_still_ignores_stamps(api):
     stamp(api.db, current, END)
     state = month_close.status(api.db)
     assert state["accounts"][0]["checked"] is False
+
+
+# ── 4. an account fee from the trade form ────────────────────────────────────
+
+def test_an_account_fee_lands_on_the_linked_bank_account(api, broker):
+    before = api.db.get_account(broker["cash"])["balance"]
+    made = api.post("/api/investments/account-fee", json={
+        "account_id": broker["broker"], "transaction_date": "2026-06-30", "amount": 12.5})
+    assert made.status_code == 200, made.text
+    line = api.db.get_transaction(made.json()["transaction_id"])
+    fees = account_fees(api.db)
+    assert (line["account_id"], line["amount"], line["subtype_id"]) == (broker["cash"], -12.5, fees["subtype_id"])
+    assert "CTO" in line["description"]
+    assert api.db.get_account(broker["cash"])["balance"] == before - 12.5
+    # It shows with the account's history and in the report.
+    listed = api.get("/api/transactions/", params={"account_id": broker["broker"]}).json()
+    assert listed["total"] == 5
+    summary = api.get("/api/reports/investments",
+                      params={"start_date": "2026-01-01", "end_date": "2026-12-31"}).json()["summary"]
+    assert summary["fees_and_tax"] == 14.5
+
+
+def test_an_account_without_a_bank_account_takes_its_own_fee(api):
+    gold = add_account(api.db, name="Gold", balance=0.0, account_type="investment")
+    made = api.post("/api/investments/account-fee", json={
+        "account_id": gold, "transaction_date": "2026-06-30", "amount": 3, "notes": "Storage"})
+    line = api.db.get_transaction(made.json()["transaction_id"])
+    assert (line["account_id"], line["description"]) == (gold, "Storage")
+
+
+def test_an_account_fee_needs_an_investment_account_and_an_amount(api, broker):
+    for body in ({"account_id": broker["cash"], "amount": 5},
+                 {"account_id": broker["broker"], "amount": 0}):
+        response = api.post("/api/investments/account-fee", json={"transaction_date": "2026-06-30", **body})
+        assert response.status_code == 400
+
+
+def test_a_deleted_account_fees_subcategory_comes_back_when_needed(api, broker):
+    with api.db.db_connection(commit=True) as conn:
+        conn.execute("DELETE FROM transaction_subtypes WHERE name = 'Account Fees'")
+    made = api.post("/api/investments/account-fee", json={
+        "account_id": broker["broker"], "transaction_date": "2026-06-30", "amount": 2})
+    assert made.status_code == 200, made.text
+    assert account_fees(api.db)

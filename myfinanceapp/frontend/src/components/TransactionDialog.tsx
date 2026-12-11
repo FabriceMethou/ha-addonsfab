@@ -787,11 +787,6 @@ function TransactionDialog({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {pickableCategories?.map((category: any) => (
-                <SelectItem key={category.id} value={category.id.toString()}>
-                  {category.name}
-                </SelectItem>
-              ))}
               {(!editingTransaction ||
                 editingTransaction.refund_of ||
                 editingTransaction.origin === "trade") && (
@@ -800,6 +795,11 @@ function TransactionDialog({
                   goal={!editingTransaction && activeGoals.length > 0}
                 />
               )}
+              {pickableCategories?.map((category: any) => (
+                <SelectItem key={category.id} value={category.id.toString()}>
+                  {category.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         )}
@@ -1268,6 +1268,21 @@ function TransactionDialog({
                 )}
               />
             </FormField>
+          )}
+
+          {/* These categories look like the place for a trade: they are not. */}
+          {!mode && ["Investment Income", "Investments"].includes(selectedType?.name) && (
+            <p className="sm:col-span-2 text-xs text-foreground-muted">
+              A purchase, a sale, a dividend or an account fee is recorded with{" "}
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={() => pickCategory(INVESTMENT_CATEGORY)}
+              >
+                Investment: buy, sell, dividend, fee
+              </button>
+              , which updates the shares held too.
+            </p>
           )}
 
           {/* Filed by a rule */}

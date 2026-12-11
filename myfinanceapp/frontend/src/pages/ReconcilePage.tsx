@@ -298,7 +298,7 @@ export default function ReconcilePage() {
         lockAccount: true,
         closeOnSave: true,
         bankAmount: ipo.net,
-        description: 'Add it as the purchase of the shares (choose "Investment trade" in the category), tax included.',
+        description: 'Add it as the purchase of the shares (choose "Investment: buy, sell, dividend, fee" in the category), tax included.',
         onSaved: () => setAddedCsvIndices((prev) => new Set(prev).add(csvIndex).add(ipo.with_index!)),
       });
       return;
