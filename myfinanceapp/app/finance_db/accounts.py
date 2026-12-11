@@ -133,6 +133,8 @@ class AccountsMixin:
                            -- value from its statement (a gold savings plan).
                            EXISTS (SELECT 1 FROM investment_holdings h
                                     WHERE h.account_id = a.id) AS has_holdings
+                           , (SELECT MAX(v.validation_date) FROM balance_validations v
+                               WHERE v.account_id = a.id AND v.is_match = 1) AS last_verified
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id
@@ -147,6 +149,8 @@ class AccountsMixin:
                            -- value from its statement (a gold savings plan).
                            EXISTS (SELECT 1 FROM investment_holdings h
                                     WHERE h.account_id = a.id) AS has_holdings
+                           , (SELECT MAX(v.validation_date) FROM balance_validations v
+                               WHERE v.account_id = a.id AND v.is_match = 1) AS last_verified
                     FROM accounts a
                     LEFT JOIN banks b ON a.bank_id = b.id
                     JOIN owners o ON a.owner_id = o.id

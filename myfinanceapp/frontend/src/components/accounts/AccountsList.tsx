@@ -173,6 +173,16 @@ export default function AccountsList({
                                 : "-"}
                             </p>
                           </div>
+                          <div>
+                            <p className="text-xs text-foreground-muted">
+                              Last checked
+                            </p>
+                            <p className="text-sm">
+                              {account.last_verified
+                                ? formatDate(account.last_verified)
+                                : "Never"}
+                            </p>
+                          </div>
                         </div>
                         {accountStatementNote(account) && (
                           <p className="text-xs text-foreground-muted mb-3">
@@ -233,6 +243,7 @@ export default function AccountsList({
                     <TableHead className="text-right">Balance</TableHead>
                     <TableHead>Currency</TableHead>
                     <TableHead>Opened</TableHead>
+                    <TableHead title="The last balance check that agreed with your bank">Last checked</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -288,6 +299,11 @@ export default function AccountsList({
                         {account.opening_date
                           ? formatDate(account.opening_date)
                           : "-"}
+                      </TableCell>
+                      <TableCell>
+                        {account.last_verified
+                          ? formatDate(account.last_verified)
+                          : "Never"}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex gap-1 justify-end">

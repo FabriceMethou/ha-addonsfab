@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.70.0
+
+**What changes for you**
+- **The Accounts page shows when each account was last checked**, in a new **Last checked** column: the date of the last balance check that agreed with your bank, from **Check balance** or from a bank statement you marked as checked. "Never" means no check has agreed yet
+- A check that found a difference does not count: the date stays on the last one that agreed
+- On a phone, the same date is in the account's details
+
 ## 2.69.0
 
 **What changes for you**
