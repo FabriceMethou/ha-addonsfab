@@ -1099,7 +1099,7 @@ function TransactionDialog({
     <>
           {/* Account Field */}
           <FormField
-            label="Account"
+            label={incomingTransfer ? "To account" : "Account"}
             required
             error={errors.account_id?.message}
             helperText={

@@ -47,7 +47,7 @@ export default function TransferFields({
         error={accountError}
         helperText={
           incoming
-            ? "The money arrived on this account; it came from there"
+            ? "The account the money came from"
             : "The account the money goes to"
         }
         className="sm:col-span-2"

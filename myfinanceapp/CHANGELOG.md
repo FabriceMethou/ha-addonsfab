@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.72.2
+
+**What changes for you**
+- **Adding money that came back from another of your accounts** (for example from the Import bank statement page) now reads the right way round: **From account**, the account the money came from, and **To account**, the account the money arrived on. The text under From account still said "The money arrived on this account". The transfer itself was always recorded correctly
+
 ## 2.72.1
 
 **What changes for you**
