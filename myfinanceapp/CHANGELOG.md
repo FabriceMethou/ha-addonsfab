@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.71.0
+
+**What changes for you**
+- **Bank statements now recognise transfers with your own accounts.** When a line names an account whose last digits you typed on the Accounts page, the statement page says so: "A transfer to your account Revolut EUR"
+- **Add** on such a line opens a **transfer** between the two accounts, in the right direction, instead of an expense or income
+- Money sent to one of your accounts and back the same day now names that account, rather than "the same person"
+- This works with **Trade Republic** statements, which show the other account's number (IBAN). For a French account, type the last 4 digits of the account number, not of the IBAN: the IBAN ends with a 2-digit key
+- Caisse d'Épargne and Revolut statements do not show the other account's number, so their lines are not recognised this way
+
 ## 2.70.0
 
 **What changes for you**

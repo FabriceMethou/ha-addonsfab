@@ -1223,6 +1223,25 @@ def _plain(text: Optional[str]) -> str:
     return ' '.join(re.findall(r'[a-z0-9]+', text))
 
 
+_IBAN = re.compile(r'\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b')
+
+
+def _transfer_account(line: Dict) -> Optional[int]:
+    """The app account on the other side of a transfer line (2.71.0), from
+    the IBAN the bank writes in it ("Outgoing transfer for NAME (DE…5452)",
+    Trade Republic) and the endings typed on the accounts."""
+    if line.get('kind') not in (None, 'transfer_in', 'transfer_out'):
+        return None
+    found = _IBAN.search(line.get('description') or '')
+    if not found:
+        return None
+    iban = found.group(1)
+    # A French IBAN ends with the 2-digit RIB key, after the account number.
+    if iban[:2] in ('FR', 'MC'):
+        iban = iban[:-2]
+    return db.account_by_ending(iban)
+
+
 def _known_account(number: str, saved: Dict[str, int]) -> Optional[int]:
     """The app account a statement's account number is: the account whose
     ending it has (2.69.0), else the one chosen before (kept by its last 4
@@ -1405,6 +1424,11 @@ def upload_csv(
                                            start_date, end_date)
 
     csv_transactions = [tx for tx in all_transactions if start_date <= tx['date'] <= end_date]
+    for tx in csv_transactions:
+        other = _transfer_account(tx)
+        if other and other != account_id:
+            tx['other_account_id'] = other
+            tx['other_account_name'] = (db.get_account(other) or {}).get('name')
 
     system_transactions = db.get_transactions({
         'account_id': account_id,

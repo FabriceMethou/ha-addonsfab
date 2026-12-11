@@ -393,7 +393,11 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   shorter one counts). `account_by_ending(number)` (exactly one account, a
   suffix either way) decides before anything learnt: a phone card's account
   in `phone_payments.view`, a statement account in `_known_account`
-  (`api/reconciliation.py`). No account number is stored whole: the
+  (`api/reconciliation.py`), and since 2.71.0 a statement transfer line's
+  other account (`_transfer_account`: the IBAN in its text, a French one
+  without its 2-digit RIB key; Trade Republic only, Caisse d'Épargne and
+  Revolut give no number) as `other_account_id`, which Add opens as a
+  transfer. No account number is stored whole: the
   `statement_accounts` preference keys are `utils.short_number` (last 4
   digits; Revolut's `revolut-<product>-<CUR>` keys stay).
 - `backup_manager.py` — backups and restores through SQLite's online backup,

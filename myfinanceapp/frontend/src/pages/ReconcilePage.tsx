@@ -21,6 +21,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import CompleteDialog from "../components/reconcile/CompleteDialog";
 import { SystemTransaction, MatchDetail, StatementAccount, StatementPreview, ReconciliationData } from "../components/reconcile/shared";
 import { useAccounts } from "../hooks/useLists";
+import { useCategoryHierarchy } from "../components/categories/shared";
 
 
 export default function ReconcilePage() {
@@ -106,6 +107,7 @@ export default function ReconcilePage() {
   });
 
   const { openAdd, openEdit } = useTransactionDialog();
+  const { data: categories } = useCategoryHierarchy();
 
   /** Ask the server what this file looks like before importing it. */
   const inspectMutation = useMutation({
@@ -303,6 +305,10 @@ export default function ReconcilePage() {
       });
       return;
     }
+    // A transfer with one of your accounts (found from its IBAN): a transfer.
+    const transfer = csvTx.other_account_id
+      ? (categories || []).find((c: any) => c.name === 'Transfer')
+      : undefined;
     openAdd({
       preset: {
         account_id: selectedAccountId,
@@ -310,6 +316,12 @@ export default function ReconcilePage() {
         amount: Math.abs(csvTx.amount).toString(),
         recipient: csvTx.suggested_recipient || '',
         description: csvTx.description || '',
+        ...(transfer ? {
+          type_id: String(transfer.id),
+          subtype_id: transfer.subtypes?.[0] ? String(transfer.subtypes[0].id) : '',
+          recipient: '',
+          transfer_account_id: String(csvTx.other_account_id),
+        } : {}),
       },
       lockAccount: true,
       closeOnSave: true,

@@ -475,6 +475,13 @@ export default function StatementResults(props: Props) {
                               const hint = bankHint(idx);
                               if (hint?.kind === 'cancels_out' && hint.with_index !== undefined) {
                                 const other = reconciliationData.csv_transactions[hint.with_index];
+                                if (tx.other_account_name) {
+                                  return (
+                                    <div className="text-xs text-foreground-muted mt-1">
+                                      {other.amount > 0 ? 'Came back from' : 'Sent back to'} your account {tx.other_account_name} on {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing on either account. Add both as transfers only to keep them in the history.
+                                    </div>
+                                  );
+                                }
                                 return (
                                   <div className="text-xs text-foreground-muted mt-1">
                                     Sent back by the same person on {formatDay(other.date)} ({formatCurrency(other.amount)}): together they change nothing, there is nothing to add.
@@ -507,6 +514,13 @@ export default function StatementResults(props: Props) {
                                 return (
                                   <div className="text-xs text-warning mt-1">
                                     Probably the line entered with a different amount (see "Not on the statement")
+                                  </div>
+                                );
+                              }
+                              if (tx.other_account_name) {
+                                return (
+                                  <div className="text-xs text-foreground-muted mt-1">
+                                    A transfer {tx.amount < 0 ? 'to' : 'from'} your account {tx.other_account_name}: Add enters it as one.
                                   </div>
                                 );
                               }
