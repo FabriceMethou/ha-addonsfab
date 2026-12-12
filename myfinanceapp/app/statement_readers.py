@@ -6,6 +6,9 @@ Trade Republic gives its account statement ("Relevé de compte") only as a PDF.
 Its text comes out of the PDF in pieces with their position on the page, so a
 line is rebuilt from the columns of the table: DATE, TYPE, DESCRIPTION,
 ENTRÉE D'ARGENT (money in), SORTIE D'ARGENT (money out) and SOLDE (balance).
+The German statement ("Kontoauszug") has the same layout with German titles,
+months and types (the descriptions are in English in both): its titles are
+read as the French ones (_GERMAN).
 The date cell wraps differently from page to page ("01 / janv. / 2026" or
 "03 avr. / 2026"), and a line can run over a page break, so a line starts at a
 day number in the date column and takes every word until the next one.
@@ -30,12 +33,20 @@ MONTHS = {
     'avr.': 4, 'avr': 4, 'mai': 5, 'juin': 6, 'juil.': 7, 'juil': 7,
     'août': 8, 'aout': 8, 'sept.': 9, 'sept': 9, 'oct.': 10, 'oct': 10,
     'nov.': 11, 'nov': 11, 'déc.': 12, 'déc': 12, 'dec.': 12,
+    # German (Trade Republic's Kontoauszug)
+    'jan.': 1, 'jan': 1, 'feb.': 2, 'feb': 2, 'märz': 3, 'mär.': 3, 'apr.': 4,
+    'apr': 4, 'juni': 6, 'jun.': 6, 'juli': 7, 'jul.': 7, 'aug.': 8, 'aug': 8,
+    'sep.': 9, 'okt.': 10, 'okt': 10, 'dez.': 12, 'dez': 12,
 }
 
 _AMOUNT = re.compile(r'^-?[\d . \xa0]*\d,\d{2}\s*€$')
 _DAY = re.compile(r'^\d{1,2}(\s|$)')
 _ISIN = r'([A-Z]{2}[A-Z0-9]{9}\d)'
 _COLUMNS = ('DATE', 'TYPE', 'DESCRIPTION', 'ENTRÉE', 'SORTIE', 'SOLDE')
+# The German statement's words that the reader looks for, as the French ones.
+_GERMAN = {'DATUM': 'DATE', 'TYP': 'TYPE', 'BESCHREIBUNG': 'DESCRIPTION',
+           'ZAHLUNGSEINGANG': 'ENTRÉE', 'ZAHLUNGSAUSGANG': 'SORTIE', 'SALDO': 'SOLDE',
+           'Cashkonto': 'Compte courant', 'BARMITTELÜBERSICHT': 'APERÇU DU SOLDE'}
 
 
 class StatementError(ValueError):
@@ -141,7 +152,7 @@ def _table_words(pages):
             continue
         top = max(y for k, (y, _) in titles.items() if k in _COLUMNS) if titles else -1e9
         footer = min((y for y, _, t in words
-                      if t.startswith(('Trade Republic Bank GmbH', 'Généré le'))), default=1e9)
+                      if t.startswith(('Trade Republic Bank GmbH', 'Généré le', 'Erstellt am'))), default=1e9)
         end = min((y for y, _, t in words if t.startswith('APERÇU DU SOLDE')), default=None)
         for y, x, t in words:
             if y <= top + 4 or y >= footer - 1 or (end is not None and y >= end):
@@ -209,7 +220,7 @@ def _describe(line: Dict[str, Any]) -> Dict[str, Any]:
     trade = re.search(_ISIN + r' (.+?), quantity: ([\d.]+)', raw)
     dividend = re.search(r'Dividend for ISIN ' + _ISIN, raw)
 
-    if typ.startswith(('impôt', 'impot')):
+    if typ.startswith(('impôt', 'impot', 'steuer')):
         out.update(kind='tax', isin=dividend.group(1) if dividend else None)
     elif trade:
         out.update(kind='buy' if line['amount'] < 0 else 'sell', isin=trade.group(1),
@@ -229,11 +240,11 @@ def _describe(line: Dict[str, Any]) -> Dict[str, Any]:
                    suggested_recipient=transfer.group(2))
     elif debit:
         out.update(kind='direct_debit', suggested_recipient=debit.group(1))
-    elif typ.startswith('avoir'):
+    elif typ.startswith(('avoir', 'kartentransaktion')):
         # Card payment: the shop, without the booking reference that follows it.
         name = re.sub(r'\s+\S*\d{6,}\S*$', '', shop).strip() or shop
         out.update(kind='card', suggested_recipient=name)
-    elif typ.startswith('intér') or typ.startswith('inter'):
+    elif typ.startswith(('intér', 'inter', 'zinsen')):
         out['kind'] = 'interest'
     elif typ.startswith('bonus'):
         out['kind'] = 'bonus'
@@ -241,6 +252,7 @@ def _describe(line: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def read_trade_republic(pages) -> Dict[str, Any]:
+    pages = [[(y, x, _GERMAN.get(t, t)) for y, x, t in words] for words in pages]
     summary = _summary(pages)
     lines = [_line(r) for r in _rows(pages)]
     if not lines:

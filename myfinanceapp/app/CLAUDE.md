@@ -238,7 +238,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - **Bank statement import** (2.46.0, `api/reconciliation.py`, page
   `ReconcilePage`, `test_release_2_46_0.py`, `e2e/statement.spec.ts`). A CSV
   (saved layouts or the built-in Trade Republic / Revolut ones) or a PDF:
-  `statement_readers.py` reads Trade Republic's "Relevé de compte" from word
+  `statement_readers.py` reads Trade Republic's "Relevé de compte" (and since
+  2.74.0 the German "Kontoauszug": `_GERMAN` maps its titles to the French
+  ones, German months and types added; Katja's statements) from word
   positions (pypdf, pure Python): columns from the title row of each page, a
   line starts at a day number in the date column; it refuses a file whose
   lines do not add up to their running balance or to the summary. Lines carry

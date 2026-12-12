@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.74.0
+
+**What changes for you**
+- **Import bank statement reads Trade Republic statements in German** ("Kontoauszug"), not only in French. Choose the PDF from the Trade Republic app as usual: card payments, interest, transfers and savings plan purchases are recognised the same way
+- As with the French statement, a file whose lines do not add up to its balances is refused rather than read wrongly
+
 ## 2.73.0
 
 **What changes for you**
