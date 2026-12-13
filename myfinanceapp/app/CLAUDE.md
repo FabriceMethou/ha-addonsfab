@@ -167,7 +167,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 - `predictions.py` — next-month spending prediction (`SpendingPredictor`), and
   `upcoming_bills()` (2.34.0, `/api/reports/upcoming-bills`, the shared
   `UpcomingBills` card on both dashboards): bills from the same detection,
-  read-only. Recurring transactions stay removed.
+  read-only. ✕ "Not a bill" (2.75.0): preference `not_bills`, (recipient,
+  category) pairs skipped in `_find_bills`; pass `not_bills=db.get_not_bills()`
+  to every `SpendingPredictor`. Recurring transactions stay removed.
 - `review.py` — Reports › Review (2.39.0, `/api/reports/review`, the
   first tab, `components/reports/ReviewReport.tsx`): a month or a year,
   compared with the month before and the same period last year (a running

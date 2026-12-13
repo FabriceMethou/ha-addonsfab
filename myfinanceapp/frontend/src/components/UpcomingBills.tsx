@@ -1,14 +1,17 @@
 /**
  * "Bills coming up" (2.34.0): the bills still to come in the next 30 days,
  * then the quarterly and yearly ones later in the year. Found from what was
- * paid in past months (predictions.upcoming_bills); nothing is written.
+ * paid in past months (predictions.upcoming_bills). ✕ says a line is not a
+ * bill (2.75.0); only that choice is saved.
  * One component on both dashboards; colours by name, so it suits both looks.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, X } from 'lucide-react';
 import { reportsAPI } from '../services/api';
 import { formatCurrency } from '../lib/utils';
+import { Button } from './shadcn';
+import { useToast } from '../contexts/ToastContext';
 
 interface Bill {
   payee: string;
@@ -26,6 +29,7 @@ export function useUpcomingBills() {
     queryKey: ['upcoming-bills'],
     queryFn: async () => (await reportsAPI.getUpcomingBills()).data as {
       soon: Bill[]; later: Bill[]; soon_total: number; currency: string;
+      hidden: { payee: string; category: string }[];
     },
     staleTime: 10 * 60 * 1000,
   });
@@ -40,6 +44,32 @@ export default function UpcomingBills({ className = '' }: { className?: string }
   const money = (amount: number) => formatCurrency(amount, data?.currency || 'EUR');
   const soon = data?.soon || [];
   const later = (data?.later || []).slice(0, 4);
+  const hidden = data?.hidden || [];
+
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const setHidden = useMutation({
+    mutationFn: (v: { payee: string; category: string; hidden: boolean }) =>
+      reportsAPI.setBillHidden(v.payee, v.category, v.hidden),
+    // The forecast and the review read the same choice.
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: (error: any) =>
+      toast.error(`Could not save: ${error.response?.data?.detail || error.message}`),
+  });
+  // A loan's line comes from the loan itself, so it keeps an empty slot.
+  const notABill = (bill: Bill) => bill.category === 'Loan payment' ? <span className="w-10 flex-shrink-0" /> : (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={() => setHidden.mutate({ payee: bill.payee, category: bill.category, hidden: true })}
+      disabled={setHidden.isPending}
+      aria-label={`${bill.payee} is not a bill: hide it`}
+      title="Not a bill: hide it"
+      className="flex-shrink-0 text-foreground-subtle"
+    >
+      <X className="w-4 h-4" />
+    </Button>
+  );
 
   return (
     <section aria-labelledby="bills-title" className={`flex flex-col gap-3 ${className}`}>
@@ -74,6 +104,7 @@ export default function UpcomingBills({ className = '' }: { className?: string }
                   </div>
                 </div>
                 <span className="tabular-nums font-semibold text-foreground">{money(bill.amount)}</span>
+                {notABill(bill)}
               </li>
             ))}
           </ul>
@@ -86,13 +117,37 @@ export default function UpcomingBills({ className = '' }: { className?: string }
                     <span className="flex-1 truncate text-foreground">{bill.payee}</span>
                     <span className="text-foreground-subtle">{format(day(bill.due_date), 'MMMM')}</span>
                     <span className="tabular-nums text-foreground w-24 text-right">{money(bill.amount)}</span>
+                    {notABill(bill)}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months, and from your loans.</p>
+          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months, and from your loans. Press ✕ if a line is not a bill.</p>
         </>
+      )}
+
+      {hidden.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-xs text-foreground-muted">Hidden, not bills ({hidden.length})</summary>
+          <ul className="flex flex-col gap-1 pt-1.5">
+            {hidden.map((bill) => (
+              <li key={`${bill.payee}|${bill.category}`} className="flex items-center gap-3">
+                <span className="flex-1 truncate text-foreground">{bill.payee}</span>
+                <span className="text-xs text-foreground-subtle">{bill.category}</span>
+                <button
+                  type="button"
+                  onClick={() => setHidden.mutate({ ...bill, hidden: false })}
+                  disabled={setHidden.isPending}
+                  aria-label={`Restore ${bill.payee}`}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

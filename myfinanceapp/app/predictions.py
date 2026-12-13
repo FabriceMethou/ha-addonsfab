@@ -61,11 +61,14 @@ class SpendingPredictor:
     MIN_BACKTEST_HISTORY = 3      # months of history needed before a month can be replayed
 
     def __init__(self, transactions: List[Dict], pending_transactions: List[Dict] = None,
-                 budgets: List[Dict] = None, today: Optional[date] = None):
+                 budgets: List[Dict] = None, today: Optional[date] = None,
+                 not_bills: set = None):
         self.today = today or date.today()
         self.current_month = pd.Period(self.today, freq='M')
         self.pending = pending_transactions or []
         self.budgets = budgets or []
+        # (recipient, category) the household said are not bills (2.75.0).
+        self.not_bills = not_bills or set()
 
         # Kept for detect_anomalies(), which works on the raw rows.
         self.df = pd.DataFrame(transactions) if transactions else pd.DataFrame()
@@ -303,6 +306,8 @@ class SpendingPredictor:
                 (month, float(spending), int(count), float(day)))
 
         for (payee, category), months in recipients.items():
+            if (payee, category) in self.not_bills:
+                continue
             if median(count for _, _, count, _ in months) > 1:
                 continue
             paid = [month for month, _, _, _ in months]

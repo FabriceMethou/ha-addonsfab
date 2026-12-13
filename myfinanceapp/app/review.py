@@ -249,7 +249,7 @@ def _usual_month(db, start: date, owner_id, rates, currency) -> Tuple[Dict[str, 
 def _bills(db, start: date, end: date) -> set:
     """(recipient, category) of the bills recognised during the period."""
     history = db.get_transactions_for_prediction(months=0, confirmed_only=True)
-    predictor = SpendingPredictor(transactions=history, today=end)
+    predictor = SpendingPredictor(transactions=history, today=end, not_bills=db.get_not_bills())
     return predictor.bills_during(pd.Period(start, freq='M'), pd.Period(end, freq='M'))
 
 

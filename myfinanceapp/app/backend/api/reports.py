@@ -3,6 +3,7 @@ Reports API endpoints
 """
 import re
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
@@ -373,7 +374,8 @@ def spending_prediction(
         # Create predictor and predict
         predictor = SpendingPredictor(
             transactions=transactions,
-            budgets=budgets
+            budgets=budgets,
+            not_bills=db.get_not_bills()
         )
 
         prediction = predictor.predict_monthly_spending(months_ahead=months_ahead)
@@ -502,7 +504,9 @@ def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user
         transactions = db.get_transactions_for_prediction(
             months=36, display_currency=display_currency, confirmed_only=True)
         soon_days = max(1, min(days, 92))
-        bills = SpendingPredictor(transactions=transactions).upcoming_bills(soon_days=soon_days)
+        not_bills = db.get_not_bills()
+        bills = SpendingPredictor(transactions=transactions,
+                                  not_bills=not_bills).upcoming_bills(soon_days=soon_days)
         # Loans, from what each loan says (2.43.0); their interest lines, which
         # the detection may have found as a bill, give way to the whole payment.
         loans = loan_bills(db, display_currency, soon_days=soon_days)
@@ -513,9 +517,26 @@ def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user
                 b['category'] in debt_kinds and b['payee'].strip().lower() in names)]
         bills['soon'] = sorted(bills['soon'] + loans, key=lambda b: (b['due_date'], b['payee']))
         bills['soon_total'] = round(sum(b['amount'] for b in bills['soon']), 2)
-        return {**bills, "currency": display_currency}
+        return {**bills, "currency": display_currency,
+                "hidden": [{"payee": p, "category": c} for p, c in sorted(not_bills)]}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Upcoming bills failed: {str(e)}")
+
+
+class NotBill(BaseModel):
+    payee: str = Field(min_length=1, max_length=500)
+    category: str = Field(min_length=1, max_length=200)
+    hidden: bool
+
+
+@router.post("/upcoming-bills/hidden")
+def hide_bill(body: NotBill, current_user: User = Depends(get_current_user)):
+    """"Not a bill" and Restore (2.75.0). A loan is not hidden here: its line
+    comes from the loan's own settings."""
+    if body.category == 'Loan payment':
+        raise HTTPException(status_code=400, detail="A loan's payment is changed on the Debts page")
+    db.set_not_bill(body.payee, body.category, body.hidden)
+    return {"ok": True}
 
 
 @router.get("/net-worth/trend")

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.75.0
+
+**What changes for you**
+- **Bills coming up: press ✕ on a line that is not a bill.** It leaves the list and the 30-day total, for everyone in the household
+- Changed your mind? Open **Hidden, not bills** at the bottom of the card and press **Restore**
+- The forecast and Reports › Review stop treating it as a bill too. What you paid still counts as ordinary spending, and no transaction changes
+- Loans have no ✕: their line comes from the loan's settings on the Debts page
+
 ## 2.74.0
 
 **What changes for you**

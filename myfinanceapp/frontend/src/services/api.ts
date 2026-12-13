@@ -647,6 +647,9 @@ export const reportsAPI = {
   // Bills still to come, found from past payments (nothing is written).
   getUpcomingBills: (days: number = 30) =>
     api.get("/api/reports/upcoming-bills", { params: { days } }),
+  // "Not a bill" (hidden) and Restore.
+  setBillHidden: (payee: string, category: string, hidden: boolean) =>
+    api.post("/api/reports/upcoming-bills/hidden", { payee, category, hidden }),
   getSpendingPrediction: (monthsAhead: number = 1, reviewMonth?: string) =>
     api.get("/api/reports/spending-prediction", {
       params: { months_ahead: monthsAhead, review_month: reviewMonth },

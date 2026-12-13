@@ -10,6 +10,20 @@ logger = logging.getLogger(__name__)
 
 class SettingsMixin:
     # ==================== MODE PREFERENCES ====================
+    def get_not_bills(self) -> set:
+        """(recipient, category) hidden from "Bills coming up" (2.75.0)."""
+        try:
+            return {(payee, category) for payee, category
+                    in json.loads(self.get_preference('not_bills') or '[]')}
+        except (ValueError, TypeError):
+            logger.warning("Unreadable 'not_bills' preference, ignored")
+            return set()
+
+    def set_not_bill(self, payee: str, category: str, hidden: bool):
+        keys = self.get_not_bills()
+        (keys.add if hidden else keys.discard)((payee, category))
+        self.set_preference('not_bills', json.dumps(sorted(keys)))
+
     def get_preference(self, key: str, default: str = "") -> str:
         """Get user preference value."""
         try:
