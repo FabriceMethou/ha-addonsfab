@@ -1,5 +1,5 @@
 import { useChartColors } from "../../lib/chartColors";
-import { ChartTooltip, toCategorySlices, type ReportTabProps } from "./shared";
+import { ChartTooltip, toCategorySlices, type ReportTabProps, LoansListedNote } from "./shared";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { reportsAPI, transactionsAPI } from "../../services/api";
@@ -142,6 +142,7 @@ export default function TagsTab({
                     Its subcategories open with the arrow
                   </span>
                 </div>
+                <LoansListedNote amount={tagReportData?.loans_listed} money={formatCurrency} />
                 <CategoryBreakdown
                   slices={tagCategorySlices}
                   formatValue={formatCurrency}
@@ -215,7 +216,7 @@ export default function TagsTab({
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Lines ({tagReportData.transactions.length})
                 </h3>
-                <div className="max-h-[400px] overflow-auto">
+                <div>
                   <Card className="overflow-hidden border border-border rounded-lg">
                     <Table>
                       <TableHeader>

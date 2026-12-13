@@ -101,12 +101,25 @@ export function Sparkline({ values }: { values: number[] }) {
 
 // Category/subcategory breakdowns come back from the API as
 // [{ category, <amountKey>, subcategories: [{ category, <amountKey> }] }]
+export const DEBT_WITH_LOANS = "Debt (with loans paid back)";
+/** A clicked slice's name, back to the category it stands for. */
+export const categoryOfSlice = (name: string) => (name === DEBT_WITH_LOANS ? "Debt" : name);
+
+/** Why a category list adds up to more than the Expenses figure. */
+export function LoansListedNote({ amount, money }: { amount?: number; money: (amount: number) => string }) {
+  return amount && amount > 0.005 ? (
+    <p className="text-xs text-foreground-muted mb-3">
+      Includes {money(amount)} paid back on loans, which is not counted in Expenses.
+    </p>
+  ) : null;
+}
+
 export function toCategorySlices(
   categories: any[] | undefined,
   amountKey: "total" | "amount",
 ): CategorySlice[] {
   return (categories || []).map((cat: any) => ({
-    name: cat.category,
+    name: cat.with_loans ? DEBT_WITH_LOANS : cat.category,
     value: sliceMoney(cat[amountKey] ?? 0),
     subcategories: (cat.subcategories || []).map((sub: any) => ({
       name: sub.category,

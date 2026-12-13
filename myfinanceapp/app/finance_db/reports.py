@@ -567,16 +567,17 @@ class ReportsMixin:
             # it was a mistake or is no longer owed, so it leaves history too.
             if not debt.get('is_active') and (debt.get('current_balance') or 0) > 0.005:
                 continue
-            # You owe the money from the day you borrow it, not from the
-            # day the instalments begin. start_date is the first payment
-            # date — using it here hid a loan contracted in January whose
-            # repayments only start in October, so the chart and the
-            # net worth card disagreed by the whole principal.
-            #
-            # created_at is when the debt entered the books, which is the
-            # closest thing to a contract date the table records.
-            appeared = (debt.get('created_at') or debt.get('start_date') or '')[:10]
-            if appeared and appeared > calc_date:
+            # You owe the money from the day you borrow it. No contract date
+            # is stored, so take the earliest sign the loan existed: when it
+            # was entered, its first instalment date, or a recorded payment.
+            # The entry date alone showed no debt at all for the months before
+            # a loan was typed in (2.75.1).
+            first_paid = cursor.execute(
+                "SELECT MIN(payment_date) FROM debt_payments WHERE debt_id = ?",
+                (debt['id'],)).fetchone()[0]
+            known = [day[:10] for day in
+                     (debt.get('created_at'), debt.get('start_date'), first_paid) if day]
+            if known and min(known) > calc_date:
                 continue
             cursor.execute("""
                 SELECT COALESCE(SUM(principal_paid + extra_payment), 0)

@@ -151,7 +151,7 @@ export default function ByCategoryTab({
                     Click a row to see its lines
                   </span>
                 </div>
-                <div className="max-h-[400px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>

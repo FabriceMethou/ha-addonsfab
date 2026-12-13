@@ -52,7 +52,6 @@ export default function TrendsTab({
     const total = (amountOf: (month: any) => number) =>
       sliceMoney(sumMoney(spendingTrendsData.trends, amountOf));
     return spendingTrendsData.all_categories
-      .slice(0, 8)
       .map((cat: string) => ({
         name: debtLabel(cat),
         value: total((month) => month.categories?.[cat] || 0),
@@ -77,6 +76,13 @@ export default function TrendsTab({
   const trendInProgress = (spendingTrendsData?.trends || []).find(
     (month: any) => !month.complete && month.date === format(new Date(), "yyyy-MM"),
   );
+  // The month totals count loans paid back; Review's "Money out" does not.
+  const loanNote = (name?: string) => {
+    const paid = spendingTrendsData?.trends.find((month: any) => month.month === name)?.loan_repaid;
+    return paid > 0.005 ? (
+      <p className="text-xs text-foreground-muted">Includes {formatCurrency(paid)} paid back on loans</p>
+    ) : null;
+  };
   const series = useSeriesColors();
   const colors = useChartColors();
   return (
@@ -138,6 +144,7 @@ export default function TrendsTab({
                   <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">
                     {formatCurrency(spendingTrendsData.analysis.summary.last)}
                   </p>
+                  {loanNote(spendingTrendsData.analysis.summary.last_month)}
                   <p
                     className={`text-xs mt-1 ${
                       spendingTrendsData.analysis.summary.difference > 0
@@ -166,9 +173,10 @@ export default function TrendsTab({
                   </p>
                   <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">
                     {trendInProgress
-                      ? formatCurrency(trendInProgress.total_expenses)
+                      ? formatCurrency(trendInProgress.total_expenses + trendInProgress.loan_repaid)
                       : "—"}
                   </p>
+                  {loanNote(trendInProgress?.month)}
                   <p className="text-xs text-foreground-muted mt-1">
                     Not finished, so not compared
                   </p>

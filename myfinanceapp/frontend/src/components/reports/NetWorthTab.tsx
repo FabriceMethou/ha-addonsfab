@@ -135,7 +135,7 @@ export default function NetWorthTab({
               <h3 className="text-lg font-semibold text-foreground mb-4">
                 Month by month
               </h3>
-              <div className="max-h-[400px] overflow-auto">
+              <div>
                 <Card className="overflow-hidden border border-border rounded-lg">
                   <Table>
                     <TableHeader>

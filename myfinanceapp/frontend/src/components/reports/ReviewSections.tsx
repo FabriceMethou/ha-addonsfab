@@ -278,7 +278,8 @@ export function LoansSection({ loans, money }: { loans: any[]; money: Money }) {
               {loan.payments === 0
                 ? "No payment in this period"
                 : `Repaid ${money(loan.capital_repaid)}, plus ${money(loan.interest_paid)} interest`}
-              {" · "}still owed today {money(loan.owed_today)}
+              {" · "}
+              {loan.owed_today === null ? "since deleted from your loans" : `still owed today ${money(loan.owed_today)}`}
             </p>
           </div>
         ))

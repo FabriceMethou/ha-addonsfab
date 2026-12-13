@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.75.1
+
+**What changes for you**
+- **Debts in past months are shown again.** Net worth history, and "What you own" in Review, showed no debt for the months before a loan was typed into the app. A loan now counts from its first instalment date or first recorded payment, even if you typed it in later, so net worth for those months is lower than before
+- Review › Loans no longer says money is "still owed" on a loan you deleted
+- **Debt is counted the same way everywhere**: a loan payment with its interest, the part that pays the loan back and any extra payment. Overview, Monthly summary, Money flow, Tag reports and the dashboard now show one "Debt (with loans paid back)" line, as Spending trends and Review already did. Income, expenses and savings totals do not change
+- Spending trends and Monthly summary list every category, not only eight
+- Spending trends says how much of a month's total is **loan money paid back**, which is why it can be higher than "Money out" in Review
+- Long lists in Reports are shown in full, instead of inside a small box you had to scroll
+- The label on the Money flow drawing is no longer cut off, and the Reports tabs go onto a second line in a narrower window
+
 ## 2.75.0
 
 **What changes for you**

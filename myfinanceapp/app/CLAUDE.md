@@ -198,7 +198,12 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   forecast's Debt budget line (`_debt_budget_with_loans`) — while spending
   totals stay spending. `reports.loan_bills` puts each active loan in Bills
   coming up from its monthly payment and day; the forecast gives `loans`;
-  the flow `loan_repaid` lists capital rows; Overview's cash flow and the new
+  the flow `loan_repaid` lists capital rows. Every category list (also
+  dashboard, Money flow, Monthly summary, Tags) goes through
+  `reports._debt_view`; totals never do, and each response gives
+  `loans_listed` for `LoansListedNote` (2.75.1). In net worth over time a loan is
+  owed from the earliest of `created_at`, `start_date` and its first payment
+  (2.75.1); Overview's cash flow and the new
   dashboard show loans paid back apart. `test_release_2_43_0.py`.
 - `savings_goals.py` — savings goals (2.42.0; "envelopes" in the code and
   tables, "Savings goals" on screen). A goal earmarks money that stays on an

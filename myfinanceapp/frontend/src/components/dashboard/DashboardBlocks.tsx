@@ -359,7 +359,7 @@ export function SpendingBlock({ viewDate, currency }: BlockProps) {
       <div className="grid items-center gap-3 text-sm" style={{ gridTemplateColumns: "minmax(72px, 140px) minmax(0, 1fr) auto" }}>
       {categories.map((c: any) => (
       <div key={c.category} className="contents">
-        <span className="truncate text-foreground">{c.category || "Other"}</span>
+        <span className="truncate text-foreground">{c.with_loans ? "Debt (with loans paid back)" : c.category || "Other"}</span>
         <div className="h-2 rounded-full bg-surface-hover overflow-hidden">
           <div className={`h-full rounded-full ${c.total === topCategory ? "bg-primary" : "bg-foreground-subtle/50"}`}
                style={{ width: `${topCategory > 0 ? Math.max(2, (c.total / topCategory) * 100) : 0}%` }} />

@@ -79,8 +79,8 @@ export default function ReportsPage() {
         value={currentTab}
         onValueChange={(value) => setCurrentTab(value as string)}
       >
-        {/* One row: on a phone it scrolls sideways instead of wrapping. */}
-        <TabsList className="flex-nowrap overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
+        {/* A second row when narrow; on a phone it scrolls sideways. */}
+        <TabsList className="flex-nowrap overflow-x-auto md:h-auto md:flex-wrap [&>*]:shrink-0 [&>*]:whitespace-nowrap">
           <TabsTrigger value="review">Review</TabsTrigger>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="trends">Spending trends</TabsTrigger>

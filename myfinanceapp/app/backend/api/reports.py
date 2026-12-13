@@ -71,7 +71,28 @@ def _accumulate_category(breakdown: Dict[str, Any], transaction: Dict[str, Any],
 
     entry = breakdown.setdefault(category, {'total': 0, 'subcategories': {}})
     entry['total'] += amount
+    if transaction.get('with_loans'):
+        entry['with_loans'] = True
     entry['subcategories'][subcategory] = entry['subcategories'].get(subcategory, 0) + amount
+
+
+def _debt_view(rows):
+    """Rows as the category lists show them (2.75.1): a loan payment, interest,
+    repayment and extra, is under "Debt", as in Trends, Review and the budget.
+    `loan_capital` marks the part paid back, which no spending total counts.
+    For lists only: totals are added up from the rows as they are."""
+    debt_id = next((t['id'] for t in db.get_types() if t['name'] == 'Debt'), None)
+    return [dict(t, type_name='Debt', type_id=debt_id, category='expense',
+                 subtype_name=f"{t.get('subtype_name') or 'Loan'} (paid back)",
+                 loan_capital=t.get('category') != 'expense', with_loans=True)
+            if t.get('origin') == 'loan_payment' and t.get('type_name') != 'Debt' else t
+            for t in rows]
+
+
+def _loans_listed(rows, convert) -> float:
+    """Capital in a category list, which its spending total leaves out."""
+    return round(sum(convert(-t['amount'], t.get('account_currency') or 'EUR', t['transaction_date'])
+                     for t in _debt_view(rows) if t.get('loan_capital')), 2)
 
 
 def _format_breakdown(breakdown: Dict[str, Any], amount_key: str = 'total') -> List[Dict[str, Any]]:
@@ -80,6 +101,7 @@ def _format_breakdown(breakdown: Dict[str, Any], amount_key: str = 'total') -> L
         [
             {
                 "category": category,
+                "with_loans": entry.get('with_loans', False),
                 amount_key: entry['total'],
                 "subcategories": sorted(
                     [
@@ -272,7 +294,7 @@ def spending_by_category(
     # Group by category and subcategory (exclude transfers)
     convert = _converter(display_currency)
     category_spending = {}
-    for t in transactions:
+    for t in _debt_view(transactions):
         if t.get('category') == 'expense':  # refunds included: they lower their category
             # Convert transaction amount to display currency
             account_currency = t.get('account_currency', 'EUR')
@@ -282,7 +304,10 @@ def spending_by_category(
 
     return {
         "categories": _format_breakdown(category_spending),
-        "total": sum(entry['total'] for entry in category_spending.values()),
+        # Spending, as before: the list can be higher, by the loans paid back.
+        "total": (sum(entry['total'] for entry in category_spending.values())
+                  - _loans_listed(transactions, convert)),
+        "loans_listed": _loans_listed(transactions, convert),
         "currency": display_currency,
         "owner_id": owner_id
     }
@@ -688,7 +713,7 @@ def monthly_summary(
         # Spending by category and subcategory, refunds lowering their category
         convert = _converter(display_currency)
         category_spending = {}
-        for t in transactions:
+        for t in _debt_view(transactions):
             if t.get('category') == 'expense':
                 converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'), t['transaction_date'])
                 _accumulate_category(category_spending, t, converted_amount)
@@ -705,6 +730,7 @@ def monthly_summary(
             "where_money_went": _where_money_went(period_start, period_end, owner_id, display_currency),
             "budget_vs_actual": budget_data,
             "spending_by_category": _format_breakdown(category_spending, amount_key='amount'),
+            "loans_listed": _loans_listed(transactions, convert),
             "currency": display_currency
         }
     except HTTPException:
@@ -760,7 +786,7 @@ def tag_report(
         # Spending by category and subcategory, refunds lowering their category
         convert = _converter(display_currency)
         category_spending = {}
-        for t in tagged_transactions:
+        for t in _debt_view(tagged_transactions):
             if t.get('category') == 'expense':
                 converted_amount = convert(-t['amount'], t.get('account_currency', 'EUR'), t['transaction_date'])
                 _accumulate_category(category_spending, t, converted_amount)
@@ -809,6 +835,7 @@ def tag_report(
                 for acc, amt in sorted(account_distribution.items(), key=lambda x: x[1], reverse=True)
             ],
             "monthly_trend": monthly_trend,
+            "loans_listed": _loans_listed(tagged_transactions, convert),
             "currency": display_currency
         }
     except Exception as e:
@@ -949,6 +976,7 @@ def spending_trends(
                 # The whole calendar month is in the range, and it is over.
                 "complete": period_start.date() == month_start.date()
                 and period_end.date() >= month_end.date() and month_end.date() < today,
+                "loan_repaid": 0,
                 "categories": {},
                 "subcategories": {},
                 "groups": {},
@@ -967,10 +995,12 @@ def spending_trends(
                     categories_set.add(cat)
                     subcategories_map.setdefault(cat, set()).add(subcat)
                     paid = convert(-t['amount'], account_currency, t['transaction_date'])
-                    if t.get('category') == 'expense':
-                        total_expenses += paid     # the interest is spending
                     if category and cat != category:
                         continue
+                    if t.get('category') == 'expense':
+                        total_expenses += paid     # the interest is spending
+                    else:
+                        month_data["loan_repaid"] += paid
                     month_data["categories"][cat] = month_data["categories"].get(cat, 0) + paid
                     month_subcats = month_data["subcategories"].setdefault(cat, {})
                     month_subcats[subcat] = month_subcats.get(subcat, 0) + paid
@@ -1240,7 +1270,8 @@ def year_by_year_stats(
         total_expenses = 0
 
         convert = _converter(display_currency)
-        for t in transactions:
+        loans_listed = 0.0
+        for t in _debt_view(transactions):
             # Skip transfers
             if t.get('category') == 'transfer':
                 continue
@@ -1279,11 +1310,16 @@ def year_by_year_stats(
                     income_by_tag[tag] = income_by_tag.get(tag, 0) + amount
 
             elif t['category'] == 'expense':
-                total_expenses += amount
+                if t.get('loan_capital'):
+                    loans_listed += amount
+                else:
+                    total_expenses += amount
 
                 # By category with subcategories
                 if category_name not in expense_by_category:
                     expense_by_category[category_name] = {'id': category_id, 'amount': 0, 'subcategories': {}}
+                if t.get('with_loans'):
+                    expense_by_category[category_name]['with_loans'] = True
                 expense_by_category[category_name]['amount'] += amount
 
                 # Track subcategory
@@ -1304,6 +1340,7 @@ def year_by_year_stats(
                 [{
                     "id": v['id'],
                     "name": k,
+                    "with_loans": v.get('with_loans', False),
                     "amount": v['amount'],
                     "subcategories": sorted(
                         [{"id": sub['id'], "name": sub_name, "amount": sub['amount']}
@@ -1335,9 +1372,10 @@ def year_by_year_stats(
         top_expenses = expense_items[:10]
         other_expenses = expense_items[10:]
 
-        for cat_name, _ in top_expenses:
+        for cat_name, cat_data in top_expenses:
             node_index[f"expense_{cat_name}"] = len(sankey_nodes)
-            sankey_nodes.append({"id": f"expense_{cat_name}", "label": cat_name, "type": "expense"})
+            label = f"{cat_name} (with loans paid back)" if cat_data.get('with_loans') else cat_name
+            sankey_nodes.append({"id": f"expense_{cat_name}", "label": label, "type": "expense"})
 
         if other_expenses:
             node_index["expense_Other"] = len(sankey_nodes)
@@ -1385,9 +1423,6 @@ def year_by_year_stats(
         elif where_went['net_invested'] < -0.005:
             add_budget_node("from_investments", "Taken out of investments", "income",
                             -where_went['net_invested'], into_budget=True)
-        if where_went['loan_capital_repaid'] > 0.005:
-            add_budget_node("use_loans", "Loan capital repaid", "allocation",
-                            where_went['loan_capital_repaid'])
         if where_went['kept'] > 0.005:
             add_budget_node("use_kept", "Kept", "allocation", where_went['kept'])
         elif where_went['kept'] < -0.005:
@@ -1397,6 +1432,8 @@ def year_by_year_stats(
         # Format response with sorted lists
         return {
             "where_money_went": where_went,
+            # Capital in the expense lists, above the spending total.
+            "loans_listed": round(loans_listed, 2),
             "year": year,
             "month": month,
             "start_date": period_start,

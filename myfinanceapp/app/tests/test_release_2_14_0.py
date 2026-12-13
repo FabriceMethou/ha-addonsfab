@@ -159,7 +159,7 @@ def test_money_flow_carries_the_breakdown_and_its_diagram_adds_up(api):
 
     assert report["where_money_went"]["loan_capital_repaid"] == 80.0
     labels = {node["label"] for node in report["sankey"]["nodes"]}
-    assert {"Invested", "Loan capital repaid", "Kept"} <= labels
+    assert {"Invested", "Debt (with loans paid back)", "Kept"} <= labels   # 2.75.1
     links = report["sankey"]["links"]
     into = sum(link["value"] for link in links if link["target"] == "budget")
     out = sum(link["value"] for link in links if link["source"] == "budget")

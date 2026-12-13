@@ -11,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { reportsAPI } from "../../services/api";
 import { usePeriodFilter } from "../../hooks/usePeriodFilter";
 import { useIsMobile } from "../../hooks/useBreakpoint";
-import { MONTH_NAMES, type ReportTabProps } from "./shared";
+import { MONTH_NAMES, type ReportTabProps, DEBT_WITH_LOANS, LoansListedNote } from "./shared";
 
 
 /** Reports › Money flow. */
@@ -162,7 +162,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                         top: 20,
                         right: isMobile ? 20 : 160,
                         bottom: 20,
-                        left: isMobile ? 20 : 160,
+                        left: isMobile ? 20 : 200,
                       }}
                       align="justify"
                       colors={(node: any) => {
@@ -226,7 +226,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Income by category
                 </h3>
-                <div className="max-h-[400px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -316,7 +316,8 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Expenses by category
                 </h3>
-                <div className="max-h-[400px] overflow-y-auto">
+                <LoansListedNote amount={yearByYearData.loans_listed} money={formatCurrency} />
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -362,7 +363,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                                     <ChevronRight className="w-4 h-4" />
                                   ))}
                                 <span className="font-medium">
-                                  {item.name}
+                                  {item.with_loans ? DEBT_WITH_LOANS : item.name}
                                 </span>
                               </TableCell>
                               <TableCell className="text-right tabular-nums font-medium">
@@ -406,7 +407,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Income by payer
                 </h3>
-                <div className="max-h-[300px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -445,7 +446,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Expenses by shop or payee
                 </h3>
-                <div className="max-h-[300px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -484,7 +485,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Income by tag
                 </h3>
-                <div className="max-h-[300px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -525,7 +526,7 @@ export default function MoneyFlowTab({ formatCurrency }: Pick<ReportTabProps, "f
                 <h3 className="text-lg font-semibold text-foreground mb-4">
                   Expenses by tag
                 </h3>
-                <div className="max-h-[300px] overflow-y-auto">
+                <div>
                   <Table>
                     <TableHeader>
                       <TableRow>

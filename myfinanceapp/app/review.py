@@ -364,12 +364,15 @@ def _loans(db, start: str, end: str, owner_id, rates, currency) -> List[Dict[str
                        for p in paid)
         if not paid and not debt.get('is_active'):
             continue
+        # Deleted with money still on it: no longer owed, as in net worth.
+        deleted = not debt.get('is_active') and (debt.get('current_balance') or 0) > 0.005
         loans.append({
             'name': debt['name'],
             'payments': len(paid),
             'capital_repaid': round(capital, 2),
             'interest_paid': round(interest, 2),
-            'owed_today': round(rates.convert(debt.get('current_balance') or 0, source, currency), 2),
+            'owed_today': None if deleted else round(
+                rates.convert(debt.get('current_balance') or 0, source, currency), 2),
         })
     return loans
 

@@ -4,12 +4,12 @@ import { Card, Spinner, Select, SelectTrigger, SelectValue, SelectContent, Selec
 import { Users } from "lucide-react";
 import WhereMoneyWent from "./WhereMoneyWent";
 import KPICard from "../KPICard";
-import { MONTH_NAMES } from "./shared";
+import { MONTH_NAMES, LoansListedNote } from "./shared";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { reportsAPI } from "../../services/api";
 import { usePeriodFilter } from "../../hooks/usePeriodFilter";
-import { ownerParam, toCategorySlices, type ReportTabProps } from "./shared";
+import { ownerParam, toCategorySlices, categoryOfSlice, type ReportTabProps } from "./shared";
 
 /** Reports › Monthly summary. */
 export default function MonthlySummaryTab({
@@ -41,9 +41,9 @@ export default function MonthlySummaryTab({
         })
       ).data,
   });
-  // Top categories with their subcategories.
+  // Every category with its subcategories.
   const monthlySummarySlices = useMemo(
-    () => toCategorySlices(monthlySummaryData?.spending_by_category?.slice(0, 8), "amount"),
+    () => toCategorySlices(monthlySummaryData?.spending_by_category, "amount"),
     [monthlySummaryData],
   );
   return (
@@ -136,6 +136,7 @@ export default function MonthlySummaryTab({
                     Click a name to see its lines
                   </span>
                 </div>
+                <LoansListedNote amount={monthlySummaryData?.loans_listed} money={formatCurrency} />
                 <CategoryBreakdown
                   slices={monthlySummarySlices}
                   formatValue={formatCurrency}
@@ -143,7 +144,7 @@ export default function MonthlySummaryTab({
                     navigateToTransactions({
                       start_date: monthlySummaryData.start_date,
                       end_date: monthlySummaryData.end_date,
-                      category_name: category,
+                      category_name: categoryOfSlice(category),
                     })
                   }
                 />

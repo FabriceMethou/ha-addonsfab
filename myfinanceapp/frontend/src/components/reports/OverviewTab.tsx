@@ -6,7 +6,7 @@ import { Cell, BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tool
 import { Users } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { absMoney, sumMoney, percentOf } from "../../lib/money";
-import { ChartTooltip, toCategorySlices, type ReportTabProps } from "./shared";
+import { ChartTooltip, toCategorySlices, categoryOfSlice, type ReportTabProps, LoansListedNote } from "./shared";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { subDays } from "date-fns";
@@ -444,6 +444,7 @@ export default function OverviewTab({
                 Click a name to see its lines
               </span>
             </div>
+            <LoansListedNote amount={spendingData?.loans_listed} money={formatCurrency} />
             <CategoryBreakdown
               slices={spendingSlices}
               formatValue={formatCurrency}
@@ -452,7 +453,7 @@ export default function OverviewTab({
                 navigateToTransactions({
                   start_date: startDate,
                   end_date: endDate,
-                  category_name: category,
+                  category_name: categoryOfSlice(category),
                 })
               }
             />
