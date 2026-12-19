@@ -7,8 +7,8 @@
 # 3.14 wheel on PyPI, so CI uses a newer one; the categorizer only uses its
 # stable basics (TfidfVectorizer, MultinomialNB, Pipeline).
 # python-dateutil stays on 2.x: Alpine's pandas depends on Alpine's 2.9.
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
+fastapi==0.168.1
+uvicorn[standard]==0.58.0
 pydantic==2.14.4
 python-multipart==0.0.34
 pyjwt==2.15.1
@@ -23,14 +23,14 @@ requests==2.34.2
 yfinance==1.8.0
 
 # ML and Predictions
-scikit-learn==1.9.1
+scikit-learn==1.10.0
 joblib==1.5.3
 
 # Cloud Storage (WebDAV backups)
 webdavclient3==3.14.7
 
 # Bank statements given as PDF (Trade Republic). Pure Python: no wheel to build.
-pypdf==7.2.0
+pypdf==7.4.0
 
 # MFA Support
-pyotp==2.12.2
+pyotp==2.12.5
