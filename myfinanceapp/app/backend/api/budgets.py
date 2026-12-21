@@ -71,22 +71,6 @@ def get_budgets(
     budgets = db.get_budgets(include_inactive=include_inactive)
     return {"budgets": budgets, "count": len(budgets)}
 
-@router.get("/{budget_id}")
-def get_budget(
-    budget_id: int,
-    current_user: User = Depends(get_current_user)
-):
-    """Get specific budget by ID"""
-    budgets = db.get_budgets(include_inactive=True)
-    budget = next((b for b in budgets if b['id'] == budget_id), None)
-
-    if not budget:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Budget not found"
-        )
-
-    return budget
 
 @router.post("/")
 def create_budget(

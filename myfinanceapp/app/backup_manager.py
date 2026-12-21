@@ -367,22 +367,6 @@ class BackupManager:
         })
         self._save_metadata()
 
-    def export_backup(self, backup_id: int, export_path: str) -> str:
-        """Export a backup to external location."""
-        backup = next(
-            (b for b in self.metadata['backups'] if b['id'] == backup_id),
-            None
-        )
-
-        if not backup:
-            raise ValueError(f"Backup ID {backup_id} not found")
-
-        source = Path(backup['path'])
-        dest = Path(export_path) / source.name
-
-        shutil.copy2(source, dest)
-        return str(dest)
-
     def import_backup(self, file_path: str, name: Optional[str] = None) -> Dict:
         """Import an external backup file.
 
@@ -437,71 +421,3 @@ class BackupManager:
             self.metadata['backups'].append(backup_record)
             self._save_metadata()
         return backup_record
-
-    def compare_backups(self, backup_id_old: int, backup_id_new: int) -> Dict:
-        """Compare statistics between two backups."""
-        backup_old = next(
-            (b for b in self.metadata['backups'] if b['id'] == backup_id_old),
-            None
-        )
-        backup_new = next(
-            (b for b in self.metadata['backups'] if b['id'] == backup_id_new),
-            None
-        )
-
-        if not backup_old or not backup_new:
-            raise ValueError("One or both backups not found")
-
-        old_stats = backup_old.get('stats', {})
-        new_stats = backup_new.get('stats', {})
-
-        comparison = {
-            'old_backup': backup_old,
-            'new_backup': backup_new,
-            'changes': {}
-        }
-
-        # Compare each stat
-        all_keys = set(old_stats.keys()) | set(new_stats.keys())
-        for key in all_keys:
-            old_val = old_stats.get(key, 0)
-            new_val = new_stats.get(key, 0)
-            if old_val != new_val:
-                comparison['changes'][key] = {
-                    'old': old_val,
-                    'new': new_val,
-                    'diff': new_val - old_val
-                }
-
-        return comparison
-
-    def get_backup_timeline(self) -> List[Dict]:
-        """Get backup history as timeline with changes."""
-        backups = sorted(
-            self.metadata['backups'],
-            key=lambda x: x['timestamp']
-        )
-
-        timeline = []
-        prev_stats = {}
-
-        for backup in backups:
-            current_stats = backup.get('stats', {})
-
-            changes = {}
-            for key in ['transactions', 'accounts', 'envelopes', 'debts']:
-                old_val = prev_stats.get(key, 0)
-                new_val = current_stats.get(key, 0)
-                if old_val != new_val:
-                    changes[key] = new_val - old_val
-
-            timeline.append({
-                'id': backup['id'],
-                'timestamp': backup['timestamp'],
-                'type': backup['type'],
-                'changes': changes
-            })
-
-            prev_stats = current_stats
-
-        return timeline

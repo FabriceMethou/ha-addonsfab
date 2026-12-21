@@ -932,7 +932,6 @@ function TransactionDialog({
         isDifferentCurrency && formValues.transfer_amount
           ? parseFloat(formValues.transfer_amount)
           : null,
-      is_pending: false,
       tags: formValues.tags || null,
       owner_id: selectedFormOwner ? parseInt(selectedFormOwner) : null,
       occasion: selectedType?.category === "expense" ? occasion || null : null,
@@ -992,7 +991,6 @@ function TransactionDialog({
       destinataire: formValues.recipient,
       transfer_account_id: null,
       transfer_amount: null,
-      is_pending: false,
       tags: formValues.tags || null,
       owner_id: selectedFormOwner ? parseInt(selectedFormOwner) : null,
     };

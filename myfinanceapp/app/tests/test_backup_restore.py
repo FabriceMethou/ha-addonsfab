@@ -148,10 +148,11 @@ def test_a_backup_can_be_exported_and_imported_back(workspace):
     add_account(workspace["db"], "Exported", 42.0)
     record = workspace["manager"].create_backup("manual", "test")
 
-    # export_backup takes a destination *directory* and returns the file it wrote.
+    # What the download route hands out is the stored file: copy it and upload it back.
+    import shutil
     outbox = os.path.join(workspace["dir"], "outbox")
     os.makedirs(outbox)
-    exported = workspace["manager"].export_backup(record["id"], outbox)
+    exported = shutil.copy2(record["path"], outbox)
     assert os.path.exists(exported)
 
     imported = workspace["manager"].import_backup(exported)

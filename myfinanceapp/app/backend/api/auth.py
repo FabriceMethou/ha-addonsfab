@@ -52,9 +52,6 @@ class Token(BaseModel):
 class RefreshRequest(BaseModel):
     refresh_token: str
 
-class TokenData(BaseModel):
-    username: Optional[str] = None
-
 class User(BaseModel):
     username: str
     is_admin: bool = False

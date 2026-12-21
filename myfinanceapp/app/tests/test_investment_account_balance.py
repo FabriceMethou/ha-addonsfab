@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 
 @pytest.fixture
@@ -71,23 +72,23 @@ def sell(db, holding_id, shares, price, fees=0.0, date="2026-02-05"):
 
 def test_buying_moves_value_it_does_not_destroy_it(portfolio, db):
     """The headline symptom: buying used to reduce net worth by the amount spent."""
-    before = db.get_net_worth()["net_worth"]
+    before = net_worth_now(db)["net_worth"]
 
     buy(db, portfolio["holding"], 10, 100.0)
 
     assert balance(db, portfolio["cash"]) == 9000.0
     assert balance(db, portfolio["broker"]) == 1000.0
-    assert round(db.get_net_worth()["net_worth"], 2) == round(before, 2)
+    assert round(net_worth_now(db)["net_worth"], 2) == round(before, 2)
 
 
 def test_a_price_rise_raises_net_worth(portfolio, db):
     buy(db, portfolio["holding"], 10, 100.0)
-    before = db.get_net_worth()["net_worth"]
+    before = net_worth_now(db)["net_worth"]
 
     db.update_holding_price(portfolio["holding"], 130.0)
 
     assert balance(db, portfolio["broker"]) == 1300.0
-    assert round(db.get_net_worth()["net_worth"] - before, 2) == 300.0
+    assert round(net_worth_now(db)["net_worth"] - before, 2) == 300.0
 
 
 def test_a_price_fall_lowers_net_worth(portfolio, db):
@@ -104,7 +105,7 @@ def test_selling_returns_value_to_cash(portfolio, db):
 
     assert balance(db, portfolio["broker"]) == 0.0, "nothing is held any more"
     assert balance(db, portfolio["cash"]) == 10300.0
-    assert round(db.get_net_worth()["net_worth"], 2) == 10300.0
+    assert round(net_worth_now(db)["net_worth"], 2) == 10300.0
 
 
 def test_selling_part_leaves_the_rest_valued(portfolio, db):
@@ -175,7 +176,7 @@ def test_the_net_worth_trend_includes_the_portfolio(portfolio, db):
     buy(db, portfolio["holding"], 10, 100.0, date="2026-01-05")
     db.update_holding_price(portfolio["holding"], 130.0)
 
-    current = db.get_net_worth()["net_worth"]
+    current = net_worth_now(db)["net_worth"]
     trend = db.get_net_worth_trend(start_date="2026-01-01", end_date="2026-12-31")
     latest = trend["data"][-1]
 
@@ -221,11 +222,11 @@ def test_a_debt_counts_before_its_first_payment(db):
         # Contracted now, first instalment far in the future.
         "start_date": "2027-10-01"})
 
-    current = db.get_net_worth()
+    current = net_worth_now(db)
     trend = db.get_net_worth_trend(start_date="2026-01-01", end_date="2026-12-31")
     latest = trend["data"][-1]
 
-    assert round(latest["debts"], 2) == round(current["total_debts"], 2), (
+    assert round(latest["debts"], 2) == round(current["debts"], 2), (
         "the trend must owe the same as today's net worth"
     )
     assert round(latest["net_worth"], 2) == round(current["net_worth"], 2)

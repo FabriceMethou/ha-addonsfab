@@ -88,13 +88,18 @@ def test_one_alert_when_several_levels_are_crossed_at_once(home):
     assert check(home) == []
 
 
+def one_budget(api, budget_id):
+    """A budget as the Budgets page lists it."""
+    return next(b for b in api.get("/api/budgets/").json()["budgets"] if b["id"] == budget_id)
+
+
 def test_extra_levels_from_the_api(api, home):
     response = api.post("/api/budgets/", json={
         "type_id": home["food"][0], "amount": 400.0, "currency": "EUR",
         "period": "monthly", "start_date": "2026-01-01", "alert_levels": [75, 50, 50]})
     assert response.status_code == 200, response.text
     budget_id = response.json()["budget_id"]
-    assert api.get(f"/api/budgets/{budget_id}").json()["alert_levels"] == [50, 75]
+    assert one_budget(api, budget_id)["alert_levels"] == [50, 75]
 
     spend(home, 210.0, "2026-11-02")                      # 52%
     assert len(check(home)) == 1
@@ -104,7 +109,7 @@ def test_extra_levels_from_the_api(api, home):
 
     # Cleared, and a bad level refused
     api.put(f"/api/budgets/{budget_id}", json={"alert_levels": []})
-    assert api.get(f"/api/budgets/{budget_id}").json()["alert_levels"] == []
+    assert one_budget(api, budget_id)["alert_levels"] == []
     assert api.post("/api/budgets/", json={
         "type_id": home["food"][0], "amount": 1.0, "start_date": "2026-01-01",
         "alert_levels": [0]}).status_code == 422
@@ -113,7 +118,7 @@ def test_extra_levels_from_the_api(api, home):
 def test_editing_the_currency_is_saved(api, home):
     budget_id = budget(home)
     api.put(f"/api/budgets/{budget_id}", json={"currency": "SEK"})
-    assert api.get(f"/api/budgets/{budget_id}").json()["currency"] == "SEK"
+    assert one_budget(api, budget_id)["currency"] == "SEK"
 
 
 def test_a_monthly_budget_starts_over_each_month(home):

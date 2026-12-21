@@ -50,7 +50,7 @@ def me(api):
 
 
 def profile(api, owner):
-    return api.get(f"/api/work-profiles/{owner}").json()
+    return next(p for p in api.get("/api/work-profiles/").json()["work_profiles"] if p["owner_id"] == owner)
 
 
 def test_the_salary_comes_from_the_lines(api, me):

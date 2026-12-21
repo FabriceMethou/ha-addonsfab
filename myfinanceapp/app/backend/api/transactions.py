@@ -58,7 +58,6 @@ class TransactionCreate(BaseModel):
     destinataire: Optional[str] = None  # Recipient/payee
     transfer_account_id: Optional[int] = None
     transfer_amount: Optional[float] = None
-    is_pending: bool = False
     tags: Optional[str] = None
     owner_id: Optional[int] = None  # Override owner; None = inherit from account
     # The expense this pays back (a refund or reimbursement): it then takes that
@@ -87,21 +86,9 @@ class TransactionUpdate(BaseModel):
     destinataire: Optional[str] = None  # Recipient/payee
     transfer_account_id: Optional[int] = None
     transfer_amount: Optional[float] = None
-    is_pending: Optional[bool] = None
     tags: Optional[str] = None
     owner_id: Optional[int] = None  # Override owner; None = inherit from account
     occasion: Occasion = None
-
-class TransactionFilter(BaseModel):
-    account_id: Optional[int] = None
-    start_date: Optional[str] = None
-    end_date: Optional[str] = None
-    type_id: Optional[int] = None
-    subtype_id: Optional[int] = None
-    min_amount: Optional[float] = None
-    max_amount: Optional[float] = None
-    search_text: Optional[str] = None
-    tags: Optional[str] = None
 
 class AutoCategorizeRequest(BaseModel):
     recipient: Optional[str] = None   # destinataire — primary signal
@@ -335,7 +322,7 @@ def create_transaction(
             'transfer_account_id': transaction.transfer_account_id,
             'transfer_amount': transaction.transfer_amount,  # For cross-currency transfers
             'is_transfer': is_transfer,  # Auto-detected: True when it's a transfer with destination
-            'confirmed': not transaction.is_pending,  # Inverted: pending=True means confirmed=False
+            'confirmed': True,   # every line counts at once: nothing can create a pending one
             'tags': transaction.tags,
             'owner_id': transaction.owner_id,  # None = inherit from account
             'occasion': transaction.occasion,
@@ -358,7 +345,6 @@ def create_transaction(
         # Re-raise HTTP exceptions as-is
         raise
     except Exception as e:
-        import traceback
         error_detail = f"Failed to create transaction: {str(e)}"
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -417,9 +403,6 @@ def update_transaction(
     # Map API field names to database column names
     if 'date' in update_data:
         update_data['transaction_date'] = update_data.pop('date')
-
-    if 'is_pending' in update_data:
-        update_data['confirmed'] = not update_data.pop('is_pending')
 
     # Auto-detect and set is_transfer flag
     # Check if type_id or transfer_account_id changed
@@ -583,29 +566,6 @@ def delete_transaction(
 
     return {"message": "Transaction deleted successfully"}
 
-@router.post("/search")
-def search_transactions(
-    filter_data: TransactionFilter,
-    current_user: User = Depends(get_current_user)
-):
-    """Advanced transaction search with filters"""
-    transactions = db.search_transactions(
-        account_id=filter_data.account_id,
-        start_date=filter_data.start_date,
-        end_date=filter_data.end_date,
-        type_id=filter_data.type_id,
-        subtype_id=filter_data.subtype_id,
-        min_amount=filter_data.min_amount,
-        max_amount=filter_data.max_amount,
-        search_text=filter_data.search_text
-    )
-
-    # Map transaction_date to date for frontend compatibility
-    for transaction in transactions:
-        if 'transaction_date' in transaction:
-            transaction['date'] = transaction['transaction_date']
-
-    return {"transactions": transactions, "count": len(transactions)}
 
 @router.get("/stats/summary")
 def get_transaction_summary(
@@ -952,68 +912,3 @@ def get_all_recipients(
     transfers, investments and debt payments carry. Managed at /api/recipients."""
     recipients = db.get_recipient_names(limit)
     return {"recipients": recipients, "count": len(recipients)}
-
-
-@router.get("/export/csv")
-def export_transactions_csv(
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    account_id: Optional[int] = None,
-    owner_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user),
-):
-    """Export transactions as CSV.
-
-    database.export_to_json() existed but was never reachable, and there was no
-    way at all to get the ledger out of the app — the first thing anyone wants
-    at tax time.
-    """
-    import csv
-    import io
-
-    from fastapi.responses import StreamingResponse
-
-    filters = {}
-    if start_date:
-        filters["start_date"] = start_date
-    if end_date:
-        filters["end_date"] = end_date
-    if account_id:
-        filters["account_id"] = account_id
-    if owner_id:
-        filters["owner_id"] = owner_id
-    # get_transactions applies a default limit; exporting must not truncate.
-    filters["limit"] = 1_000_000
-
-    transactions = db.get_transactions(filters=filters or None)
-
-    columns = [
-        ("transaction_date", "Date"),
-        ("account_name", "Account"),
-        ("destinataire", "Payee"),
-        ("description", "Description"),
-        ("type_name", "Category"),
-        ("subtype_name", "Subcategory"),
-        ("amount", "Amount"),
-        ("currency", "Currency"),
-        ("tags", "Tags"),
-        ("confirmed", "Confirmed"),
-    ]
-
-    buffer = io.StringIO()
-    # utf-8-sig: Excel reads a plain UTF-8 CSV as latin-1 and mangles accents.
-    writer = csv.writer(buffer, quoting=csv.QUOTE_MINIMAL)
-    writer.writerow([label for _, label in columns])
-    for tx in transactions:
-        writer.writerow([tx.get(key, "") for key, _ in columns])
-
-    buffer.seek(0)
-    stamp = datetime.now().strftime("%Y%m%d")
-    return StreamingResponse(
-        iter([buffer.getvalue().encode("utf-8-sig")]),
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="transactions_{stamp}.csv"'
-        },
-    )
-

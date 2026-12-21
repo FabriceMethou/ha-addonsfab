@@ -29,8 +29,7 @@ DUPLICATE_DAYS = 5
 
 APP_NAMES = {TRADE_REPUBLIC: 'Trade Republic', GOOGLE_WALLET: 'Google Wallet'}
 
-#: Kinds whose money is on the app's cash account, and on its investment one.
-CASH_KINDS = ('card', 'refund', 'transfer_out', 'transfer_in', 'saveback')
+#: Kinds whose money goes to an investment (a holding).
 INVEST_KINDS = ('savings_plan', 'dividend', 'saveback')
 
 

@@ -99,14 +99,6 @@ class SettingsMixin:
         """
         return "|".join(sorted(h.strip().lower() for h in headers if h and h.strip()))
 
-    def get_import_profiles(self) -> List[Dict[str, Any]]:
-        """All saved import profiles, newest first."""
-        with self.db_connection(commit=False) as conn:
-            rows = conn.execute(
-                "SELECT * FROM import_profiles ORDER BY updated_at DESC"
-            ).fetchall()
-        return [self._decode_import_profile(r) for r in rows]
-
     def get_import_profile(self, profile_id: int) -> Optional[Dict[str, Any]]:
         with self.db_connection(commit=False) as conn:
             row = conn.execute(
@@ -179,12 +171,6 @@ class SettingsMixin:
 
         logger.info(f"Saved import profile '{profile['name']}' ({profile_id})")
         return profile_id
-
-    def delete_import_profile(self, profile_id: int) -> bool:
-        with self.db_connection(commit=True) as conn:
-            return conn.execute(
-                "DELETE FROM import_profiles WHERE id = ?", (profile_id,)
-            ).rowcount > 0
 
     def record_exchange_rate(self, code: str, rate_to_eur: float,
                             effective_date: str = None, source: str = 'manual') -> None:

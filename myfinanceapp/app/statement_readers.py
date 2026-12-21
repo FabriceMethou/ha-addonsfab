@@ -643,12 +643,3 @@ def read_statement(raw: bytes) -> Dict[str, Any]:
     raise StatementError(
         "Only the statements of Trade Republic and Caisse d'Épargne can be read "
         "from a PDF. For other banks, download the CSV file.")
-
-
-def lines_balance_on(lines: List[Dict[str, Any]], day: str) -> Optional[float]:
-    """The statement's balance at the end of `day`, from lines in file order."""
-    balance = None
-    for line in lines:
-        if line['date'] <= day and line.get('balance') is not None:
-            balance = line['balance']
-    return balance

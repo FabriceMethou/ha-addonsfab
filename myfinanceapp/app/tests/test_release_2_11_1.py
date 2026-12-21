@@ -386,7 +386,7 @@ def test_trade_rows_cannot_be_deleted(api, trade_rows, row):
 
 
 @pytest.mark.parametrize("change", [
-    {"amount": 55.0}, {"date": "2026-02-02"}, {"is_pending": True}])
+    {"amount": 55.0}, {"date": "2026-02-02"}])
 def test_loan_row_money_fields_are_locked(api, loan_rows, change):
     before = api.db.get_transaction(loan_rows["interest"])
 
@@ -450,7 +450,7 @@ def test_the_edit_form_payload_on_a_linked_row_is_accepted(api, loan_rows):
         "account_id": row["account_id"], "date": row["transaction_date"], "due_date": None,
         "amount": abs(row["amount"]), "type_id": row["type_id"], "subtype_id": row["subtype_id"],
         "description": "Renamed", "destinataire": row["destinataire"],
-        "transfer_account_id": None, "transfer_amount": None, "is_pending": False,
+        "transfer_account_id": None, "transfer_amount": None,
         "tags": None, "owner_id": None})
 
     assert response.status_code == 200

@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 
 @pytest.fixture
@@ -87,7 +88,7 @@ def test_the_rows_written_sum_to_the_payment(setup, db):
 
 def test_only_the_interest_counts_as_an_expense(setup, db):
     pay(db, setup["debt"], 200.0)
-    summary = db.get_monthly_summary(2026, 2)
+    summary = month_totals(db, 2026, 2)
     assert round(summary["total_expenses"], 2) == 12.50, (
         "187.50 of the 200 reduced the debt — that is not spending"
     )
@@ -101,14 +102,14 @@ def test_the_principal_row_is_a_transfer(setup, db):
 
 
 def test_net_worth_only_drops_by_the_interest(setup, db):
-    before = db.get_net_worth()["net_worth"]
+    before = net_worth_now(db)["net_worth"]
     pay(db, setup["debt"], 200.0)
-    assert round(before - db.get_net_worth()["net_worth"], 2) == 12.50
+    assert round(before - net_worth_now(db)["net_worth"], 2) == 12.50
 
 
 def test_an_extra_payment_is_all_principal(setup, db):
     pay(db, setup["debt"], 500.0, kind="extra", date="2026-02-10")
-    summary = db.get_monthly_summary(2026, 2)
+    summary = month_totals(db, 2026, 2)
     assert round(summary["total_expenses"], 2) == 0.0
     assert balance(db, setup["cash"]) == 9500.0
 

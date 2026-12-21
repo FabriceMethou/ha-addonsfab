@@ -17,6 +17,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 
 @pytest.fixture
@@ -113,7 +114,7 @@ def test_net_worth_uses_the_display_currency(db):
     db.add_account({"name": "Cash", "owner_id": owner, "balance": 1000.0,
                     "currency": "EUR", "account_type": "checking"})
 
-    assert db.get_net_worth()["currency"] == "SEK"
+    assert net_worth_now(db)["net_worth"] > 1000, "1000 EUR shown in SEK is more than 1000"
 
 
 def test_changing_the_display_currency_changes_net_worth(db):
@@ -122,10 +123,10 @@ def test_changing_the_display_currency_changes_net_worth(db):
                     "currency": "EUR", "account_type": "checking"})
 
     db.set_preference("display_currency", "EUR")
-    in_euros = db.get_net_worth()["net_worth"]
+    in_euros = net_worth_now(db)["net_worth"]
 
     db.set_preference("display_currency", "SEK")
-    in_kronor = db.get_net_worth()["net_worth"]
+    in_kronor = net_worth_now(db)["net_worth"]
 
     assert in_euros == 1000.0
     assert in_kronor > in_euros, "1000 EUR is more than 1000 SEK"

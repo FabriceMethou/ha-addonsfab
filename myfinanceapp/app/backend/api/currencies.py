@@ -70,13 +70,6 @@ def refresh_rates(current_user: User = Depends(get_current_user)):
                             detail=f"The exchange rates could not be fetched: {e}")
     return {**result, **_rate_status()}
 
-@router.get("/{code}")
-def get_currency(code: str, current_user: User = Depends(get_current_user)):
-    """Get a specific currency by code"""
-    currency = db.get_currency(code.upper())
-    if not currency:
-        raise HTTPException(status_code=404, detail="Currency not found")
-    return currency
 
 @router.post("/")
 def create_currency(currency: CurrencyCreate, current_user: User = Depends(get_current_user)):
@@ -137,30 +130,3 @@ def get_account_types(current_user: User = Depends(get_current_user)):
     """Get list of valid account types"""
     account_types = db.get_account_types()
     return {"account_types": account_types}
-
-
-class RateRecord(BaseModel):
-    rate_to_eur: float
-    effective_date: Optional[str] = None
-
-
-@router.get("/{code}/rate-history")
-def get_rate_history(code: str, current_user: User = Depends(get_current_user)):
-    """Recorded rates for a currency, newest first."""
-    return {"history": db.get_exchange_rate_history(code.upper())}
-
-
-@router.post("/{code}/rate-history")
-def record_rate(code: str, entry: RateRecord,
-                current_user: User = Depends(get_current_user)):
-    """Record the rate a currency had on a date.
-
-    Lets past rates be filled in, so reports over old periods convert at the
-    rate that actually applied rather than today's.
-    """
-    if entry.rate_to_eur <= 0:
-        raise HTTPException(status_code=400, detail="Rate must be greater than zero")
-
-    db.record_exchange_rate(code.upper(), entry.rate_to_eur, entry.effective_date)
-    return {"message": "Exchange rate recorded",
-            "history": db.get_exchange_rate_history(code.upper())}

@@ -200,8 +200,7 @@ def bank(api):
     livret = add_account(db, 'Livret A', balance=200.0)
     expense(db, livret, 5.0, '2026-11-01', "Caisse d'Epargne")
     lel = add_account(db, 'LEL', balance=290.0)
-    for account in (checking, livret, lel):
-        db.recalculate_account_balance(account)
+    db.recalculate_all_balances()
     return {'checking': checking, 'livret': livret, 'lel': lel, 'insurance': insurance}
 
 
@@ -263,7 +262,7 @@ def test_an_account_that_agrees_in_the_summary_can_be_marked_as_checked(api, ban
         'actual_balance': 205.0, 'from_summary': True})
 
     assert stamp.status_code == 200 and stamp.json()['is_match'] is True
-    assert api.get(f"/api/reconciliation/last-check/{bank['livret']}").json()['date'] == '2026-11-14'
+    assert api.db.latest_matching_validation(bank['livret'])['validation_date'] == '2026-11-14'
     entries = upload(api, bank['checking'], ce_statement(), name='RELEVES.pdf').json()['accounts_check']
     assert entries[1]['checked_on'] == '2026-11-14'
 

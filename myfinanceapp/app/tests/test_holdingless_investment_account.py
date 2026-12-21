@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 
 @pytest.fixture
@@ -75,7 +76,7 @@ def test_the_balance_survives_a_restart(db, path, accounts):
     restarted = FinanceDatabase(db_path=path)
 
     assert balance(restarted, accounts["gold"]) == 1000.0
-    assert restarted.get_net_worth()["net_worth"] == 5000.0
+    assert net_worth_now(restarted)["net_worth"] == 5000.0
 
 
 def test_the_balance_survives_a_recalculation(db, accounts):

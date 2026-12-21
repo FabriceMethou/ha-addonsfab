@@ -835,7 +835,6 @@ TRADE_COST_RULE = {
     'order_fee': 1.00,
     'order_fee_is': 'fees',
 }
-TRADE_COST_KINDS = ('buy', 'ipo')
 
 
 def _trade_cost_guess(lines: List[Dict], missing: float) -> Dict[str, Optional[str]]:
@@ -1436,19 +1435,6 @@ def accounts_check(account: Dict, statement: Optional[Dict]) -> List[Dict[str, A
     return out
 
 
-@router.get("/last-check/{account_id}")
-def last_check(account_id: int, current_user: User = Depends(get_current_user)):
-    """The last day the account was found right (a bank statement or a check by
-    hand), and so the first day the next import needs to compare."""
-    if not db.get_account(account_id):
-        raise HTTPException(status_code=404, detail="Account not found")
-    check = db.latest_matching_validation(account_id)
-    if not check:
-        return {"date": None, "balance": None, "next_start": None}
-    return {"date": check['validation_date'], "balance": check['actual_balance'],
-            "next_start": _next_day(check['validation_date'])}
-
-
 @router.post("/upload")
 def upload_csv(
     account_id: int,
@@ -1806,12 +1792,6 @@ def inspect_csv(
     }
 
 
-@router.get("/profiles")
-def list_import_profiles(current_user: User = Depends(get_current_user)):
-    """Saved bank layouts."""
-    return {"profiles": db.get_import_profiles()}
-
-
 @router.post("/profiles")
 def save_import_profile(
     profile: ImportProfileIn,
@@ -1823,10 +1803,3 @@ def save_import_profile(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"message": "Import profile saved", "profile": db.get_import_profile(profile_id)}
-
-
-@router.delete("/profiles/{profile_id}")
-def delete_import_profile(profile_id: int, current_user: User = Depends(get_current_user)):
-    if not db.delete_import_profile(profile_id):
-        raise HTTPException(status_code=404, detail="Import profile not found")
-    return {"message": "Import profile deleted"}

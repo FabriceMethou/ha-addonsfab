@@ -128,26 +128,3 @@ def disable_email_notifications(current_user: User = Depends(get_current_user)):
     alert_manager.config['email']['enabled'] = False
     alert_manager.save_config()
     return {"message": "Email notifications disabled"}
-
-@router.post("/check")
-def run_alert_checks(current_user: User = Depends(get_current_user)):
-    """Run the checks now: budget alerts in the app, and the daily spending
-    e-mail when e-mail is set up."""
-    try:
-        import budget_alerts
-        from alerts import check_daily_spending_email
-
-        budget_alerts_created = budget_alerts.check_budgets(db)
-        daily_alert = check_daily_spending_email(db, alert_manager)
-
-        return {
-            "message": f"Alert checks completed. {len(budget_alerts_created)} budget alert(s).",
-            "budget_alerts": len(budget_alerts_created),
-            "daily_alert": daily_alert is not None,
-        }
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to run alert checks: {str(e)}"
-        )

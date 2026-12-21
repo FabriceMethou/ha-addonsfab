@@ -70,7 +70,7 @@ class SpendingPredictor:
         # (recipient, category) the household said are not bills (2.75.0).
         self.not_bills = not_bills or set()
 
-        # Kept for detect_anomalies(), which works on the raw rows.
+        # The raw rows, for the per-category predictions.
         self.df = pd.DataFrame(transactions) if transactions else pd.DataFrame()
         if not self.df.empty:
             date_column = 'transaction_date' if 'transaction_date' in self.df.columns else 'date'
@@ -602,40 +602,6 @@ class SpendingPredictor:
     # ------------------------------------------------------------------
     # Anomaly detection (unchanged)
     # ------------------------------------------------------------------
-
-    def detect_anomalies(self, threshold: float = 2.0) -> List[Dict]:
-        if self.df.empty or 'date' not in self.df.columns:
-            return []
-
-        expenses = self.df[self.df['category'] == 'expense'].copy()
-        if len(expenses) < 10:
-            return []
-
-        anomalies = []
-        expenses['spending'] = expenses['amount'].abs()
-
-        for type_name in expenses['type_name'].unique():
-            type_txns = expenses[expenses['type_name'] == type_name]
-            if len(type_txns) < 3:
-                continue
-
-            mean_amt = type_txns['spending'].mean()
-            std_amt = type_txns['spending'].std()
-
-            if std_amt > 0:
-                for _, txn in type_txns.iterrows():
-                    z_score = (txn['spending'] - mean_amt) / std_amt
-                    if z_score > threshold:
-                        anomalies.append({
-                            'date': txn['date'].strftime('%Y-%m-%d'),
-                            'type': type_name,
-                            'amount': float(txn['spending']),
-                            'average': float(mean_amt),
-                            'deviation': float(z_score),
-                            'description': txn.get('description', '')
-                        })
-
-        return convert_numpy_types(sorted(anomalies, key=lambda x: x['deviation'], reverse=True))
 
     # ------------------------------------------------------------------
     # Helpers

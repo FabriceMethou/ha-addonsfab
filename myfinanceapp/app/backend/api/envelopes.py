@@ -303,10 +303,3 @@ def get_envelope_transactions(envelope_id: int, current_user: User = Depends(get
 def get_allocations_by_account(current_user: User = Depends(get_current_user)):
     """Per account: what it holds, what envelopes have reserved, what is free."""
     return {"accounts": db.get_envelope_allocations_by_account()}
-
-
-@router.get("/allocations/detail")
-def get_allocations_detail(account_id: Optional[int] = None,
-                           current_user: User = Depends(get_current_user)):
-    """Which envelope has reserved what, and on which account."""
-    return {"allocations": db.get_envelope_allocations_detail(account_id)}

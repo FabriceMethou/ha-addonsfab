@@ -158,8 +158,7 @@ def accounts(api):
     made['other'] = add_cash(db, 'Elsewhere')
     expense(db, made['EUR'], -12.13, '2026-03-01', 'Juice Bar')
     expense(db, made['NOK'], -50.0, '2026-06-01', 'Kiosk')
-    for account in made.values():
-        db.recalculate_account_balance(account)
+    db.recalculate_all_balances()
     return made
 
 

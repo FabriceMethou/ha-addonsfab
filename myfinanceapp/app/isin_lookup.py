@@ -412,16 +412,3 @@ class ISINLookup:
             result['currency'] = 'EUR'
 
         return result
-
-
-# Convenience function for direct use
-def lookup_isin(isin: str, api_key: Optional[str] = None, fetch_price: bool = True) -> Dict[str, Any]:
-    """
-    Convenience function to lookup ISIN.
-
-    Usage:
-        data = lookup_isin("IE00BK5BQT80")
-        print(data['symbol'])  # VWCE.DE
-        print(data['name'])    # VANGUARD FTSE ALL-WORLD UCITS ETF USD ACC
-    """
-    return ISINLookup.lookup_complete(isin, api_key, fetch_price)

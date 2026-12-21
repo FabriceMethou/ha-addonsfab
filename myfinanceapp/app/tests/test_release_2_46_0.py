@@ -386,7 +386,7 @@ def test_the_stamp_is_taken_on_the_statements_day_and_the_next_import_starts_aft
         conn.execute("UPDATE transactions SET amount = -60.0 WHERE id = ?", (book['power'],))
     expense(db, book['cash'], 1.2, '2026-01-06', 'Trade Republic')
     expense(db, book['cash'], -30.0, '2026-01-20', 'Entered since')
-    db.recalculate_account_balance(book['cash'])
+    db.recalculate_all_balances()
     check = upload(api, book['cash'], statement()).json()['balance_check']
     assert check['agrees'] is True
 
@@ -397,8 +397,8 @@ def test_the_stamp_is_taken_on_the_statements_day_and_the_next_import_starts_aft
 
     # Today's balance is 30 lower: the stamp still agrees, on its own day.
     assert stamp['is_match'] is True
-    assert api.get(f"/api/reconciliation/last-check/{book['cash']}").json() == {
-        'date': '2026-01-07', 'balance': 892.7, 'next_start': '2026-01-08'}
+    last = api.db.latest_matching_validation(book['cash'])
+    assert (last['validation_date'], last['actual_balance']) == ('2026-01-07', 892.7)
     again = upload(api, book['cash'], statement())
     assert again.status_code == 400
     assert 'before the start date 2026-01-08' in again.json()['detail']

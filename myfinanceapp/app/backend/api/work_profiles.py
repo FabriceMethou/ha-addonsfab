@@ -67,15 +67,6 @@ def get_all_work_profiles(
 
     return {"work_profiles": profiles, "display_currency": display_currency}
 
-@router.get("/{owner_id}")
-def get_work_profile(owner_id: int, current_user: User = Depends(get_current_user)):
-    """Get work profile for specific owner"""
-    profile = db.get_work_profile(owner_id)
-
-    if not profile:
-        raise HTTPException(status_code=404, detail="Work profile not found")
-
-    return profile
 
 @router.post("/")
 def create_or_update_work_profile(

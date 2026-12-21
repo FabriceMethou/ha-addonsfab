@@ -951,23 +951,3 @@ class TransactionsMixin:
         return success
 
     # ==================== EXPORT ====================
-
-    def export_to_json(self, start_date: str = None, end_date: str = None) -> str:
-        """Export transactions to JSON."""
-        filters = {}
-        if start_date:
-            filters['start_date'] = start_date
-        if end_date:
-            filters['end_date'] = end_date
-
-        transactions = self.get_transactions(filters)
-        
-        export_data = {
-            "export_date": datetime.now().isoformat(),
-            "start_date": start_date,
-            "end_date": end_date,
-            "transaction_count": len(transactions),
-            "transactions": transactions
-        }
-
-        return json.dumps(export_data, indent=2, default=str)

@@ -23,8 +23,6 @@ class TransactionCategorizer:
     def __init__(self, model_path: str = None):
         self.model_path = Path(model_path) if model_path is not None else paths.MODEL_PATH
         self.model = None
-        self.type_mapping = {}
-        self.subtype_mapping = {}
 
         if ML_AVAILABLE and self.model_path.exists():
             self.load_model()
@@ -116,29 +114,6 @@ class TransactionCategorizer:
         subtype_id = int(parts[1]) if len(parts) > 1 and parts[1] != '0' else None
 
         return type_id, subtype_id, confidence
-
-    def suggest_categories(self, description: str, top_n: int = 3) -> List[Dict]:
-        """Get top N category suggestions with confidence scores."""
-        if not self.model:
-            return []
-
-        processed = self.preprocess_text(description)
-        probabilities = self.model.predict_proba([processed])[0]
-        classes = self.model.classes_
-
-        # Sort by probability
-        suggestions = []
-        sorted_indices = probabilities.argsort()[::-1][:top_n]
-
-        for idx in sorted_indices:
-            parts = classes[idx].split(':')
-            suggestions.append({
-                'type_id': int(parts[0]),
-                'subtype_id': int(parts[1]) if len(parts) > 1 and parts[1] != '0' else None,
-                'confidence': float(probabilities[idx])
-            })
-
-        return suggestions
 
     def save_model(self):
         """Save trained model to disk."""

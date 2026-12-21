@@ -51,33 +51,22 @@ def balance(db, account_id):
             "SELECT balance FROM accounts WHERE id = ?", (account_id,)).fetchone()[0], 2)
 
 
-# ── recalculating one account ────────────────────────────────────────────────
+# ── recalculating balances ───────────────────────────────────────────────────
+# (Recalculating a single account was removed in the 2026-12 clean-up: nothing
+# used it. Recalculating every account is what the Data check and Settings run.)
 
 def test_recalculating_repairs_a_drifting_account(db, account):
     nudge(db, account, 42.50)
     assert balance(db, account) == 1042.50
 
-    result = db.recalculate_account_balance(account)
+    db.recalculate_all_balances()
 
     assert balance(db, account) == 1000.0
-    assert result["adjustment"] == -42.50
 
 
 def test_recalculating_a_correct_account_changes_nothing(db, account):
-    result = db.recalculate_account_balance(account)
-    assert result["adjustment"] == 0
+    db.recalculate_all_balances()
     assert balance(db, account) == 1000.0
-
-
-def test_recalculating_leaves_the_other_accounts_alone(db, account):
-    other = db.add_account({"name": "Savings", "owner_id": db.get_owners()[0]["id"],
-                            "balance": 500.0, "currency": "EUR",
-                            "account_type": "savings"})
-    nudge(db, other, 99.0)
-
-    db.recalculate_account_balance(account)
-
-    assert balance(db, other) == 599.0, "only the account asked for should move"
 
 
 def test_an_investment_account_is_repriced_not_replayed(db):
@@ -96,14 +85,9 @@ def test_an_investment_account_is_repriced_not_replayed(db):
         "shares": 10, "price_per_share": 100.0, "total_amount": 1000.0,
         "fees": 0.0, "tax": 0.0, "currency": "EUR"})
 
-    db.recalculate_account_balance(broker)
+    db.recalculate_all_balances()
 
     assert balance(db, broker) == 1000.0, "replaying transactions would have zeroed it"
-
-
-def test_recalculating_an_unknown_account_is_refused(db):
-    with pytest.raises(ValueError):
-        db.recalculate_account_balance(9999)
 
 
 # ── the validation points somewhere ──────────────────────────────────────────

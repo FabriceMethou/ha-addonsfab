@@ -21,6 +21,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 
 @pytest.fixture
@@ -70,7 +71,7 @@ def balance(db, account_id):
 
 
 def month(db):
-    return db.get_monthly_summary(2026, 1)
+    return month_totals(db, 2026, 1)
 
 
 # ── the headline ─────────────────────────────────────────────────────────────

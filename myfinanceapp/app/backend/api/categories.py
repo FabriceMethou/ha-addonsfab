@@ -42,23 +42,6 @@ class SubtypeUpdate(BaseModel):
     type_id: Optional[int] = None
     name: Optional[str] = None
 
-@router.get("/types")
-def get_types(current_user: User = Depends(get_current_user)):
-    """Get all transaction types"""
-    types = db.get_types()
-    return {"types": types}
-
-@router.get("/types/{type_id}")
-def get_type(type_id: int, current_user: User = Depends(get_current_user)):
-    """Get specific transaction type by ID"""
-    types = db.get_types()
-    type_obj = next((t for t in types if t['id'] == type_id), None)
-    if not type_obj:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Transaction type not found"
-        )
-    return type_obj
 
 @router.post("/types")
 def create_type(
@@ -126,29 +109,7 @@ def delete_type(
     return {"message": "Transaction type deleted successfully"}
 
 # Subtypes endpoints
-@router.get("/subtypes")
-def get_subtypes(
-    type_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user)
-):
-    """Get all transaction subtypes, optionally filtered by type"""
-    subtypes = db.get_subtypes(type_id=type_id)
-    return {"subtypes": subtypes}
 
-@router.get("/subtypes/{subtype_id}")
-def get_subtype(
-    subtype_id: int,
-    current_user: User = Depends(get_current_user)
-):
-    """Get specific transaction subtype by ID"""
-    subtypes = db.get_subtypes()
-    subtype = next((s for s in subtypes if s['id'] == subtype_id), None)
-    if not subtype:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Transaction subtype not found"
-        )
-    return subtype
 
 @router.post("/subtypes")
 def create_subtype(

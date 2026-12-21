@@ -179,7 +179,8 @@ def test_saving_under_an_existing_name_replaces_it(db):
         "column_map": {"date": "a", "amount": "b", "description": "c"}})
 
     assert first == second
-    assert len(db.get_import_profiles()) == 1
+    with db.db_connection(commit=False) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM import_profiles").fetchone()[0] == 1
     assert db.get_import_profile(first)["column_map"]["description"] == "c"
 
 
@@ -187,14 +188,6 @@ def test_a_profile_without_a_date_or_amount_is_refused(db):
     with pytest.raises(ValueError):
         db.save_import_profile({"name": "Broken", "headers": ["a"],
                                 "column_map": {"description": "a"}})
-
-
-def test_profiles_can_be_deleted(db):
-    profile_id = db.save_import_profile({
-        "name": "Temp", "headers": ["a", "b"],
-        "column_map": {"date": "a", "amount": "b"}})
-    assert db.delete_import_profile(profile_id) is True
-    assert db.get_import_profiles() == []
 
 
 def test_a_saved_profile_round_trips_through_the_parser(db):

@@ -130,40 +130,6 @@ class AlertManager:
             self._log_alert('email', subject, f'failed: {str(e)}')
             return False
 
-    def check_budget_alerts(self, budgets: List[Dict],
-                            current_spending: Dict[str, float]) -> List[Dict]:
-        """Check if any budgets are near or over threshold."""
-        alerts = []
-        threshold = self.config['thresholds']['budget_percentage'] / 100
-
-        for budget in budgets:
-            category = budget['category']
-            limit = budget['limit']
-            spent = current_spending.get(category, 0)
-
-            percentage = spent / limit if limit > 0 else 0
-
-            if percentage >= 1.0:
-                alerts.append({
-                    'type': 'budget_exceeded',
-                    'category': category,
-                    'spent': spent,
-                    'limit': limit,
-                    'percentage': percentage * 100,
-                    'severity': 'critical'
-                })
-            elif percentage >= threshold:
-                alerts.append({
-                    'type': 'budget_warning',
-                    'category': category,
-                    'spent': spent,
-                    'limit': limit,
-                    'percentage': percentage * 100,
-                    'severity': 'warning'
-                })
-
-        return alerts
-
     def check_daily_spending(self, today_total: float) -> Optional[Dict]:
         """Check if daily spending exceeded threshold."""
         threshold = self.config['thresholds']['daily_spending']

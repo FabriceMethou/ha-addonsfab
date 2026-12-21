@@ -10,6 +10,7 @@ from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import FinanceDatabase
+from tests.helpers import month_totals, net_worth_now
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,7 @@ class TestMonthlyOffByOne:
         add_txn(db, acc, -50.0, "2025-03-15")   # March
         add_txn(db, acc, -30.0, "2025-04-01")   # Should NOT be in March
 
-        s = db.get_monthly_summary(2025, 3)
+        s = month_totals(db, 2025, 3)
         assert s["total_expenses"] == 50.0, (
             f"April-1 leaked into March: expected 50 got {s['total_expenses']}"
         )
@@ -100,7 +101,7 @@ class TestMonthlyOffByOne:
         db = make_db()
         acc = add_account(db)
         add_txn(db, acc, -70.0, "2025-03-31")
-        s = db.get_monthly_summary(2025, 3)
+        s = month_totals(db, 2025, 3)
         assert s["total_expenses"] == 70.0
 
     def test_december_boundary(self):
@@ -108,7 +109,7 @@ class TestMonthlyOffByOne:
         acc = add_account(db)
         add_txn(db, acc, -100.0, "2025-12-31")
         add_txn(db, acc, -20.0,  "2026-01-01")
-        s = db.get_monthly_summary(2025, 12)
+        s = month_totals(db, 2025, 12)
         assert s["total_expenses"] == 100.0, (
             f"Jan-1 leaked into December: expected 100 got {s['total_expenses']}"
         )
@@ -445,7 +446,7 @@ class TestInvestmentCategory:
             "confirmed": True,
         })
 
-        s = db.get_monthly_summary(2025, 3)
+        s = month_totals(db, 2025, 3)
         assert s["total_expenses"] == 0.0, (
             f"Investment buy must not count as expense, got {s['total_expenses']}"
         )

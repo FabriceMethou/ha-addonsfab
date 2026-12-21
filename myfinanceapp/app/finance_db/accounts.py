@@ -511,45 +511,6 @@ class AccountsMixin:
 
         return validation_id
 
-    def recalculate_account_balance(self, account_id: int) -> Dict[str, Any]:
-        """Rebuild one account's balance from its own ledger.
-
-        The global recalculation touches every account, which is a blunt answer
-        to "this one account is off by 12 euros". Returns what changed so the
-        caller can say whether it actually resolved anything.
-        """
-        with self.db_connection(commit=True) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT account_type, balance, COALESCE(opening_balance, 0) AS opening, "
-                "opening_date FROM accounts WHERE id = ?", (account_id,))
-            account = cursor.fetchone()
-            if not account:
-                raise ValueError(f"Account {account_id} not found")
-
-            before = round(account['balance'] or 0, 2)
-
-            if account['account_type'] == 'investment':
-                # Not a running total of transactions — it is the portfolio.
-                self._sync_investment_account_balance(cursor, account_id)
-            else:
-                cursor.execute("""
-                    SELECT COALESCE(SUM(amount), 0) AS total
-                      FROM transactions
-                     WHERE account_id = ? AND confirmed = 1
-                       AND (? IS NULL OR transaction_date >= ?)
-                """, (account_id, account['opening_date'], account['opening_date']))
-                ledger = cursor.fetchone()['total']
-                cursor.execute("UPDATE accounts SET balance = ROUND(?, 2) WHERE id = ?",
-                               (account['opening'] + ledger, account_id))
-
-            cursor.execute("SELECT balance FROM accounts WHERE id = ?", (account_id,))
-            after = round(cursor.fetchone()['balance'], 2)
-
-        logger.info(f"Recalculated account {account_id}: {before} -> {after}")
-        return {'account_id': account_id, 'previous_balance': before,
-                'new_balance': after, 'adjustment': round(after - before, 2)}
-
     def get_balance_validations(self, account_id: int, limit: int = 10) -> List[Dict[str, Any]]:
         """
         Get balance validation history for an account.
@@ -673,16 +634,3 @@ class AccountsMixin:
             """, (*holding_ids, start, end)).fetchall()
         return {r['holding_id']: {'shares': r['shares'] or 0.0, 'trades': r['trades'] or 0}
                 for r in rows}
-
-    def get_latest_balance_validation(self, account_id: int) -> Optional[Dict[str, Any]]:
-        """
-        Get the most recent balance validation for an account.
-
-        Args:
-            account_id: Account ID
-
-        Returns:
-            Validation record dict or None if no validations exist
-        """
-        validations = self.get_balance_validations(account_id, limit=1)
-        return validations[0] if validations else None
