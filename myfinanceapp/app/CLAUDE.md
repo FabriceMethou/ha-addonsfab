@@ -274,7 +274,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   shares vs `shares_traded` on the holdings of accounts whose
   `linked_account_id` is this one (ISIN, else the same name). The stamp
   (`/complete`, "Mark as checked") stores the app's balance **on its date**;
-  `/last-check` and a missing `start_date` start the day after the last
+  a missing `start_date` starts the day after the last
   validation with `is_match`, never before the statement's first day; the
   end is clamped to the statement's last day. First run on the real file:
   882 lines, 834 matched, 48 missing, 4 extra, explained to the cent.
@@ -445,7 +445,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   income/expense total goes.
 - `alerts.py` sends e-mail by SMTP only (apprise was removed in 2.29.2).
   The daily spending e-mail (`check_daily_spending_email`) runs from the
-  hourly `budget_alerts.run_forever` and from `POST /api/alerts/check`, once a
+  hourly `budget_alerts.run_forever`, once a
   day at most: the day it went out is the `daily_spending_email_sent_on`
   preference.
 - `scripts/` — `check_integrity.py` (run on a copy before an upgrade:

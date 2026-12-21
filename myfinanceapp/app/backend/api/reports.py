@@ -11,7 +11,7 @@ import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
 from deps import lazy_db
-from utils import income_and_expense
+from utils import income_and_expense, income_and_expense_totals
 from api.auth import get_current_user, User
 import portfolio
 import review
@@ -133,15 +133,8 @@ def _converter(display_currency: str):
 def _totals(transactions, display_currency):
     """Income and expenses of a list of transactions, in the display currency,
     by category and signed (see utils.income_and_expense)."""
-    convert = _converter(display_currency)
-    income = expenses = 0.0
-    for t in transactions:
-        inc, exp = income_and_expense(t.get('category'), t['amount'])
-        if inc or exp:
-            currency = t.get('account_currency', 'EUR')
-            income += convert(inc, currency, t.get('transaction_date'))
-            expenses += convert(exp, currency, t.get('transaction_date'))
-    return income, expenses
+    return income_and_expense_totals(transactions, _converter(display_currency))
+
 
 def _where_money_went(start_date: Optional[str], end_date: Optional[str],
                       owner_id: Optional[int], display_currency: str) -> Dict[str, float]:

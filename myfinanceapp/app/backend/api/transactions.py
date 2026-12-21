@@ -13,7 +13,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 from deps import lazy_db
 from database import FLOW_CLAUSES
 from finance_db.sql import OCCASIONS
-from utils import income_and_expense
+from utils import income_and_expense_totals
 from api.auth import get_current_user, User
 from categorizer import TransactionCategorizer
 
@@ -625,13 +625,8 @@ def get_transaction_summary(
     rates = db.get_rate_book()
 
     # By category, signed: a refund lowers expenses; transfers count as neither.
-    total_income = total_expense = 0.0
-    for t in transactions:
-        income, expense = income_and_expense(t.get('category'), t['amount'])
-        if income or expense:
-            currency, day = t.get('account_currency', 'EUR'), t['transaction_date']
-            total_income += rates.convert(income, currency, display_currency, day)
-            total_expense += rates.convert(expense, currency, display_currency, day)
+    total_income, total_expense = income_and_expense_totals(
+        transactions, lambda amount, currency, day: rates.convert(amount, currency, display_currency, day))
     net_change = total_income - total_expense
     # Every matching row, transfers included: the only total that means
     # anything for a list of transfers such as the investment views.

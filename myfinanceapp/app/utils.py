@@ -46,3 +46,21 @@ def income_and_expense(category, amount) -> tuple:
     if category == 'expense':
         return 0.0, -amount
     return 0.0, 0.0
+
+
+def income_and_expense_totals(transactions, convert) -> tuple:
+    """(income, expenses) of a list of transactions, each converted at its own
+    date: `convert(amount, account_currency, on)` is a RateBook converter.
+
+    The one place a list of lines is added up (reports, the transactions
+    summary, the daily e-mail); the category lists keep their own loops
+    because they add up by category as they go."""
+    income = expenses = 0.0
+    for t in transactions:
+        inc, exp = income_and_expense(t.get('category'), t['amount'])
+        if inc or exp:
+            currency = t.get('account_currency') or 'EUR'
+            day = t.get('transaction_date')
+            income += convert(inc, currency, day)
+            expenses += convert(exp, currency, day)
+    return income, expenses

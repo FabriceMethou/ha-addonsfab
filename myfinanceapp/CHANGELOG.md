@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.76.1
+
+**What changes for you**
+- **Nothing to see: this is a tidy-up.** Code nobody used any more was removed (old repair routes, unused lookups, a pending-transaction option nobody could reach, unused form checks), and a few figures are now worked out in one place instead of several
+- Net worth on the dashboard and in Reports now comes from the same calculation as its change and trend, so they cannot disagree. On your real figures the difference is under half a cent
+- If anything looks different from 2.76.0, tell me: the clean-up is in separate steps that can each be undone (see `CLEANUP_2026-12.md`)
+
 ## 2.76.0
 
 **What changes for you**

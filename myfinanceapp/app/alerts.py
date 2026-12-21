@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 import paths
-from utils import income_and_expense
+from utils import income_and_expense_totals
 
 #: The day the daily spending e-mail last went out, as a preference, so a
 #: restart does not send it twice.
@@ -203,12 +203,10 @@ def check_daily_spending_email(db, manager: Optional[AlertManager] = None) -> Op
         return None
     today = datetime.now().date().isoformat()
     display_currency = db.get_preference('display_currency', 'EUR')
-    rates = db.get_exchange_rates_map()
-    total = sum(
-        db.convert_with_rates(income_and_expense(t.get('category'), t['amount'])[1],
-                              t.get('account_currency', 'EUR'), display_currency, rates)
-        for t in db.get_transactions(filters={'start_date': today, 'end_date': today})
-    )
+    rates = db.get_rate_book()
+    _, total = income_and_expense_totals(
+        db.get_transactions(filters={'start_date': today, 'end_date': today}),
+        lambda amount, currency, day: rates.convert(amount, currency, display_currency, day))
     alert = manager.check_daily_spending(total)
     if alert and db.get_preference(DAILY_EMAIL_SENT_ON, '') != today:
         if manager.send_alert_notification(alert):
