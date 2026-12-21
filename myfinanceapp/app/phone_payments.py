@@ -22,7 +22,7 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from phone_reader import GOOGLE_WALLET, TRADE_REPUBLIC, read
+from phone_reader import GOOGLE_WALLET, SAMSUNG_WALLET, TRADE_REPUBLIC, read
 
 MERGE_MINUTES = 10
 DUPLICATE_DAYS = 5
@@ -105,10 +105,11 @@ def process_new(db) -> int:
             new_id = cursor.lastrowid
             if status != 'new' or _repeat(conn, new_id, n):
                 continue
-            if kind in ('card', 'wallet_card') and (found.get('amount') is not None
-                                                    or found.get('original')):
-                _merge(conn, new_id, n['username'], kind, found.get('amount'),
-                       found.get('original'), n['posted_at'])
+            echo = n['package'] == SAMSUNG_WALLET
+            if (kind in ('card', 'wallet_card') or echo) and (found.get('amount') is not None
+                                                              or found.get('original')):
+                _merge(conn, new_id, n['username'], 'wallet_card' if echo else kind,
+                       found.get('amount'), found.get('original'), n['posted_at'])
     return len(pending)
 
 
@@ -148,13 +149,15 @@ def _merge(conn, proposal_id: int, username: str, kind: str, amount: Optional[fl
     255.00") is compared instead (2.68.2). The kept one takes Google Wallet's
     card, so the card's pairing chooses the account."""
     start, end = _window(posted)
-    other_kind = 'wallet_card' if kind == 'card' else 'card'
-    rows = conn.execute("""
+    # Samsung Wallet's echo of the payment (2.75.2) merges like Google Wallet's.
+    other = "kind = 'card'" if kind != 'card' else \
+        f"(kind = 'wallet_card' OR (kind = 'unknown' AND package = '{SAMSUNG_WALLET}'))"
+    rows = conn.execute(f"""
         SELECT id, posted_at FROM phone_proposals
-         WHERE username = ? AND kind = ? AND id != ? AND merged_into IS NULL
+         WHERE username = ? AND {other} AND id != ? AND merged_into IS NULL
            AND (ABS(amount - ?) < 0.005 OR original = ?)
            AND status IN ('new', 'added', 'already', 'skipped')
-    """, (username, other_kind, proposal_id, amount, original)).fetchall()
+    """, (username, proposal_id, amount, original)).fetchall()
     for row in rows:
         if not (start <= _utc(row['posted_at']) <= end):
             continue
@@ -165,7 +168,8 @@ def _merge(conn, proposal_id: int, username: str, kind: str, amount: Optional[fl
                             card = COALESCE(card, (SELECT card FROM phone_proposals WHERE id = ?)),
                             last4 = COALESCE(last4, (SELECT last4 FROM phone_proposals WHERE id = ?))
                         WHERE id = ?""", (merge, merge, keep))
-        return
+        if kind != 'card':   # a card payment may have both a Wallet and an echo
+            return
 
 
 # ── what the review shows ───────────────────────────────────────────────────

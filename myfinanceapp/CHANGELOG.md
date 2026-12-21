@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.75.2
+
+**What changes for you**
+- **Phone payments no longer fill up with adverts and card notices.** Trade Republic's offers ("2.75 % interest", "Get up to 500 € in stocks"…), "Card ready to use", "Card verification", and Samsung Wallet's own messages ("You earned 40 points", "Installing…", "Card activated") are not collected any more
+- **Samsung Wallet's copy of a card payment is no longer a second line to review.** When Trade Republic reported the same payment, the two are one card on Phone payments, as with Google Wallet. A Samsung Wallet payment Trade Republic never reported still waits for review
+- Nothing already collected changes
+
 ## 2.75.1
 
 **What changes for you**

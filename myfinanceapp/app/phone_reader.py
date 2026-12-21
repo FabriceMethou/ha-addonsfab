@@ -22,6 +22,7 @@ from typing import Any, Dict, Optional
 
 TRADE_REPUBLIC = 'de.traderepublic.app'
 GOOGLE_WALLET = 'com.google.android.apps.walletnfcrel'
+SAMSUNG_WALLET = 'com.samsung.android.spay'
 
 _MONEY = r'[\d][\d.,  ]*'
 
@@ -53,6 +54,22 @@ def _clean(name: str) -> str:
     return re.sub(r'\s+', ' ', name or '').strip().rstrip('.!')
 
 
+#: Trade Republic's adverts all end with a legal warning; its card set-up
+#: messages and Samsung Wallet's own ("earned 40 points", "Installing…", empty)
+#: are no payment. What Samsung Wallet echoes of a payment has the card's name
+#: as title, so these two titles never are one. Real wordings, 2.75.2.
+_ADVERT = re.compile(r'capital at risk|investments? involves? risks?', re.IGNORECASE)
+_NO_PAYMENT_TITLES = {TRADE_REPUBLIC: ('card ready to use', 'card verification'),
+                      SAMSUNG_WALLET: ('samsung wallet', 'payment')}
+
+
+def is_noise(package: str, title: Optional[str], text: Optional[str]) -> bool:
+    """An advert or a card notice: kept out, never a payment."""
+    if package == TRADE_REPUBLIC and _ADVERT.search(f"{text or ''}"):
+        return True
+    return (title or '').strip().lower() in _NO_PAYMENT_TITLES.get(package, ())
+
+
 def read(package: str, title: Optional[str], text: Optional[str]) -> Dict[str, Any]:
     title = (title or '').strip()
     body = re.sub(r'[  ]', ' ', (text or '').strip())
@@ -67,6 +84,17 @@ def read(package: str, title: Optional[str], text: Optional[str]) -> Dict[str, A
                     'original': None if currency == 'EUR' else f"{currency} {money(m.group('amt')):.2f}",
                     'payee': _clean(title), 'card': f"{_clean(m.group('card'))} ••{m.group('last4')}",
                     'last4': m.group('last4')}
+        return {'kind': 'unknown'}
+
+    if package == SAMSUNG_WALLET:
+        # Echo of a card payment: title = card, text "SHOP NOK 184.00". Not a
+        # kind of its own: it stays `unknown` unless Trade Republic's matches it.
+        m = re.match(rf'(?P<shop>.+?)\s+(?P<cur>[A-Z]{{3}})\s?(?P<amt>{_MONEY})$', body)
+        if m and money(m.group('amt')) is not None:
+            eur = m.group('cur') == 'EUR'
+            return {'kind': 'unknown', 'payee': _clean(m.group('shop')),
+                    'amount': money(m.group('amt')) if eur else None,
+                    'original': None if eur else f"{m.group('cur')} {money(m.group('amt')):.2f}"}
         return {'kind': 'unknown'}
 
     if package != TRADE_REPUBLIC:

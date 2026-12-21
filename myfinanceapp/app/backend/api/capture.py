@@ -19,6 +19,7 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 
+import phone_reader
 from api.auth import get_current_user, User
 from deps import lazy_db
 
@@ -69,6 +70,9 @@ def collect(batch: CapturedBatch, current_user: User = Depends(get_current_user)
         if item.package not in PAYMENT_APPS:
             # Only payment apps, whatever a phone sends.
             ignored += 1
+            continue
+        if phone_reader.is_noise(item.package, item.title, item.big_text or item.text):
+            ignored += 1   # an advert or a card notice (2.75.2)
             continue
         posted = datetime.fromtimestamp(item.posted_at / 1000, tz=timezone.utc)
         if db.add_captured_notification({
