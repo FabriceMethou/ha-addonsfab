@@ -5,7 +5,7 @@ import re
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from dateutil.relativedelta import relativedelta
 import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -234,40 +234,20 @@ def net_worth(
     owner_id: Optional[int] = None,
     current_user: User = Depends(get_current_user)
 ):
-    """Calculate total net worth in user's preferred currency"""
-    # Get user's preferred display currency
-    display_currency = db.get_preference('display_currency', 'EUR')
+    """Net worth today in the display currency.
 
-    accounts = db.get_accounts(owner_id=owner_id)
-    debts = db.debts_of_owner(owner_id)
-    convert = _converter(display_currency)
-
-    # Convert all account balances to display currency
-    total_investments = sum(
-        convert(a['balance'], a.get('currency', 'EUR'))
-        for a in accounts if a.get('account_type') == 'investment'
-    )
-    total_cash = sum(
-        convert(a['balance'], a.get('currency', 'EUR'))
-        for a in accounts if a.get('account_type') != 'investment'
-    )
-    total_assets = total_cash + total_investments
-
-    # Convert all debt balances to display currency
-    total_debts = sum(
-        convert(d['current_balance'], d.get('currency', 'EUR'))
-        for d in debts
-    )
-
+    The same calculation as the change and the trend (get_net_worth_at), so the
+    figure and its change can never disagree."""
+    point = db.get_net_worth_at(date.today().isoformat(), owner_id=owner_id)
     return {
-        "total_assets": total_assets,
-        "cash": total_cash,
-        "investments": total_investments,
-        "total_debts": total_debts,
-        "net_worth": total_assets - total_debts,
-        "account_count": len(accounts),
-        "debt_count": len(debts),
-        "currency": display_currency,
+        "total_assets": point['assets'],
+        "cash": point['cash'],
+        "investments": point['investments'],
+        "total_debts": point['debts'],
+        "net_worth": point['net_worth'],
+        "account_count": len(db.get_accounts(owner_id=owner_id)),
+        "debt_count": len(db.debts_of_owner(owner_id)),
+        "currency": db.get_preference('display_currency', 'EUR'),
         "owner_id": owner_id
     }
 
