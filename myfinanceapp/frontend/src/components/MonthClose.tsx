@@ -29,7 +29,7 @@ interface CloseAccount {
 
 interface ClosePerson { username: string; done: boolean; at: string | null }
 
-export interface MonthCloseState {
+interface MonthCloseState {
   enabled: boolean;
   month: string;
   label: string;

@@ -92,47 +92,6 @@ export function subtractMoney(
 }
 
 /**
- * Safely multiplies monetary values (e.g., for exchange rates, tax calculations).
- *
- * @param value - The base value
- * @param multiplier - The multiplier
- * @returns Product as a number rounded to 2 decimal places
- *
- * @example
- * multiplyMoney(100, 0.08) // 8.00 (8% tax)
- * multiplyMoney(50, 1.25) // 62.50 (exchange rate)
- */
-export function multiplyMoney(
-  value: number | string | Decimal,
-  multiplier: number | string | Decimal
-): number {
-  return money(value).times(money(multiplier)).toDecimalPlaces(2).toNumber();
-}
-
-/**
- * Safely divides monetary values.
- *
- * @param dividend - The value to divide
- * @param divisor - The divisor
- * @returns Quotient as a number rounded to 2 decimal places
- * @throws Error if divisor is zero
- *
- * @example
- * divideMoney(100, 3) // 33.33
- * divideMoney(50, 4) // 12.50
- */
-export function divideMoney(
-  dividend: number | string | Decimal,
-  divisor: number | string | Decimal
-): number {
-  const divisorDecimal = money(divisor);
-  if (divisorDecimal.isZero()) {
-    throw new Error('Division by zero');
-  }
-  return money(dividend).dividedBy(divisorDecimal).toDecimalPlaces(2).toNumber();
-}
-
-/**
  * Sums an array of objects by extracting a monetary value from each.
  * Replaces error-prone reduce patterns like: arr.reduce((sum, x) => sum + x.amount, 0)
  *
@@ -284,48 +243,6 @@ export function sliceMoney(value: number | string | Decimal): number {
 }
 
 /**
- * Negates a monetary value.
- *
- * @param value - The value to negate
- * @returns Negated value as a number rounded to 2 decimal places
- *
- * @example
- * negateMoney(50.25) // -50.25
- * negateMoney(-50.25) // 50.25
- */
-export function negateMoney(value: number | string | Decimal): number {
-  return money(value).negated().toDecimalPlaces(2).toNumber();
-}
-
-/**
- * Compares two monetary values for equality (within 2 decimal places).
- *
- * @param a - First value
- * @param b - Second value
- * @returns True if values are equal when rounded to 2 decimal places
- *
- * @example
- * equalMoney(10.005, 10.00) // true (both round to 10.00)
- * equalMoney(10.01, 10.02) // false
- */
-export function equalMoney(
-  a: number | string | Decimal,
-  b: number | string | Decimal
-): boolean {
-  return money(a).toDecimalPlaces(2).equals(money(b).toDecimalPlaces(2));
-}
-
-/**
- * Checks if a monetary value is zero.
- *
- * @param value - The value to check
- * @returns True if value is zero
- */
-export function isZero(value: number | string | Decimal): boolean {
-  return money(value).isZero();
-}
-
-/**
  * Checks if a monetary value is positive.
  *
  * @param value - The value to check
@@ -343,23 +260,6 @@ export function isPositive(value: number | string | Decimal): boolean {
  */
 export function isNegative(value: number | string | Decimal): boolean {
   return money(value).isNegative();
-}
-
-/**
- * Converts exchange rate with proper precision (4 decimal places).
- *
- * @param amount - Amount to convert
- * @param rate - Exchange rate
- * @returns Converted amount rounded to 2 decimal places
- *
- * @example
- * convertCurrency(100, 1.1234) // 112.34
- */
-export function convertCurrency(
-  amount: number | string | Decimal,
-  rate: number | string | Decimal
-): number {
-  return money(amount).times(money(rate)).toDecimalPlaces(2).toNumber();
 }
 
 /**

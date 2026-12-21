@@ -13,4 +13,3 @@ export const formatBalanceInput = (value: string, isInvestment: boolean = false)
 export const errorText = (error: any) =>
   error.response?.data?.detail || error.message || "Unknown error";
 
-export const ACCOUNT_KEYS = [["accounts"], ["accounts-summary"]];

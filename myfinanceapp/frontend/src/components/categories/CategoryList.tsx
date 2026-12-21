@@ -2,7 +2,7 @@ import { Plus, Pencil, Trash2, Tag, CornerDownRight, ArrowRightLeft } from "luci
 import { Button, Card, Accordion, AccordionItem, AccordionTrigger, AccordionContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { ManagedBadge } from "./shared";
 
-export interface CategoryListProps {
+interface CategoryListProps {
   /** 0 all, 1 expense, 2 income, 3 transfer: only for the empty message. */
   filterTab: number | string;
   categories: any[];

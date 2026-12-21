@@ -8,7 +8,7 @@ import { formatCurrency } from "../../lib/utils";
 import { type Goal, type Entry, KIND_WORDS } from "./shared";
 
 /** "On track" in one sentence, coloured by her rule. */
-export function PlanLine({ goal }: { goal: Goal }) {
+function PlanLine({ goal }: { goal: Goal }) {
   const p = goal.plan;
   const money = (v: number) => formatCurrency(v, goal.currency);
   if (goal.kind === "invest") {
@@ -358,7 +358,7 @@ export function ordinal(day: number) {
   return "th";
 }
 
-export function GoalEntries({
+function GoalEntries({
   goal,
   onEdit,
   onDelete,

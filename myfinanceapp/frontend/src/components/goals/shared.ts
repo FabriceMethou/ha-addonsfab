@@ -5,7 +5,7 @@ import { envelopesAPI } from "../../services/api";
 import { formatCurrency } from "../../lib/utils";
 import { useAccounts } from "../../hooks/useLists";
 
-export type Plan = {
+type Plan = {
   saved: number;
   left: number;
   percent: number | null;

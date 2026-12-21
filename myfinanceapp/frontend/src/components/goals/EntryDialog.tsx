@@ -7,7 +7,7 @@ import { envelopesAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
 import { errorText, today, useAccountsIn, useFreeHint, useRefreshGoals, type Entry, type Goal } from "./shared";
 
-export interface EntryTarget {
+interface EntryTarget {
   goal: Goal;
   mode: "in" | "out" | "edit";
   entry?: Entry;

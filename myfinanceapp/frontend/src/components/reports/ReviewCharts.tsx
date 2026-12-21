@@ -76,7 +76,7 @@ export const axisProps = (colors: Colors) => ({
 
 // ── 1. Month by month ────────────────────────────────────────────────────
 
-export type MonthPoint = {
+type MonthPoint = {
   month: string;
   income: number;
   expenses: number;
@@ -241,7 +241,7 @@ export function MonthByMonth({
 
 // ── 2. Where the money went ──────────────────────────────────────────────
 
-export type CategoryPoint = {
+type CategoryPoint = {
   category: string;
   /** What the bar says, when not the category's name ("Debt (with loans paid back)"). */
   label?: string;
@@ -377,7 +377,7 @@ export function CategoryBars({
 
 // ── 3. Spending through the month (or year) ──────────────────────────────
 
-export type PacePoint = {
+type PacePoint = {
   at: number;
   spent: number | null;
   compared: number | null;
@@ -491,7 +491,7 @@ export function PaceChart({
 
 // ── 4. Budgets at a glance ───────────────────────────────────────────────
 
-export type MonthStatus = "kept" | "over" | "running" | "none" | "future";
+type MonthStatus = "kept" | "over" | "running" | "none" | "future";
 
 const STATUS_WORDS: Record<MonthStatus, string> = {
   kept: "kept",

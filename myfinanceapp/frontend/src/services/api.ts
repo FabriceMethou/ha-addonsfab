@@ -193,8 +193,6 @@ export const authAPI = {
     api.post("/api/auth/token", new URLSearchParams({ username, password }), {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
     }),
-  refresh: (refreshToken: string) =>
-    api.post("/api/auth/refresh", { refresh_token: refreshToken }),
   verifyMFA: (token: string, mfaToken: string) =>
     api.post(
       "/api/auth/mfa/verify",
@@ -203,7 +201,6 @@ export const authAPI = {
         headers: { Authorization: `Bearer ${token}` },
       },
     ),
-  getCurrentUser: () => api.get("/api/auth/me"),
   changePassword: (
     oldPassword: string,
     newPassword: string,
@@ -245,19 +242,11 @@ export const authAPI = {
 export const currenciesAPI = {
   getAll: (activeOnly: boolean = true) =>
     api.get(`/api/currencies/?active_only=${activeOnly}`),
-  getByCode: (code: string) => api.get(`/api/currencies/${code}`),
   create: (data: Record<string, unknown>) => api.post("/api/currencies/", data),
   update: (code: string, data: Record<string, unknown>) =>
     api.put(`/api/currencies/${code}`, data),
   delete: (code: string) => api.delete(`/api/currencies/${code}`),
   getAccountTypes: () => api.get("/api/currencies/account-types/list"),
-  getRateHistory: (code: string) =>
-    api.get(`/api/currencies/${code}/rate-history`),
-  recordRate: (code: string, rateToEur: number, effectiveDate?: string) =>
-    api.post(`/api/currencies/${code}/rate-history`, {
-      rate_to_eur: rateToEur,
-      effective_date: effectiveDate,
-    }),
   // The daily rates from the European Central Bank
   getRateStatus: () => api.get("/api/currencies/rates/status"),
   refreshRates: () => api.post("/api/currencies/rates/refresh"),
@@ -269,7 +258,6 @@ export const accountsAPI = {
   setStatement: (id: number, value: number | null, date: string | null) =>
     api.put(`/api/accounts/${id}/statement`, { value, date }),
   getAll: () => api.get("/api/accounts/"),
-  getById: (id: number) => api.get(`/api/accounts/${id}`),
   create: (data: Record<string, unknown>) => api.post("/api/accounts/", data),
   update: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/accounts/${id}`, data),
@@ -291,17 +279,10 @@ export const accountsAPI = {
   // Summary
   getSummary: () => api.get("/api/accounts/summary/balances"),
   // Validations
-  createValidation: (data: Record<string, unknown>) =>
-    api.post("/api/accounts/validations/", data),
   getValidations: (accountId: number, limit: number = 10) =>
     api.get(`/api/accounts/${accountId}/validations?limit=${limit}`),
-  getLatestValidation: (accountId: number) =>
-    api.get(`/api/accounts/${accountId}/validations/latest`),
-  // Investigation & debugging
-  investigate: (accountId: number) =>
-    api.get(`/api/accounts/${accountId}/investigate`),
-  searchByBank: (bankName: string) =>
-    api.get(`/api/accounts/search/${bankName}`),
+  createValidation: (data: Record<string, unknown>) =>
+    api.post("/api/accounts/validations/", data),
   // Balance recalculation
   recalculateBalances: () => api.post("/api/accounts/recalculate-balances"),
 };
@@ -316,8 +297,6 @@ export const transactionsAPI = {
   update: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/transactions/${id}`, data),
   delete: (id: number) => api.delete(`/api/transactions/${id}`),
-  search: (filters: Record<string, unknown>) =>
-    api.post("/api/transactions/search", filters),
   getSummary: (params?: Record<string, unknown>) =>
     api.get("/api/transactions/stats/summary", { params }),
   getSummaryByOwner: (params?: Record<string, unknown>) =>
@@ -348,8 +327,6 @@ export const transactionsAPI = {
     api.get("/api/transactions/refundable", { params: { recipient, limit } }),
   getRefundRecipients: () => api.get("/api/transactions/refundable/recipients"),
   getCategorizerStatus: () => api.get("/api/transactions/categorizer/status"),
-  exportCsv: (params?: Record<string, unknown>) =>
-    api.get("/api/transactions/export/csv", { params, responseType: "blob" }),
   trainCategorizer: () => api.post("/api/transactions/train-categorizer"),
 };
 
@@ -374,9 +351,6 @@ export const categoriesAPI = {
   deleteRule: (id: number) => api.delete(`/api/categories/rules/${id}`),
   matchRule: (recipient?: string, description?: string) =>
     api.get("/api/categories/rules/match", { params: { recipient, description } }),
-  getTypes: () => api.get("/api/categories/types"),
-  getSubtypes: (typeId?: number) =>
-    api.get("/api/categories/subtypes", { params: { type_id: typeId } }),
   getHierarchy: () => api.get("/api/categories/hierarchy"),
   createType: (data: Record<string, unknown>) =>
     api.post("/api/categories/types", data),
@@ -489,8 +463,6 @@ export const investmentsAPI = {
   getSummary: (params: { owner_id?: number; account_id?: number } = {}) =>
     api.get("/api/investments/summary", { params }),
   getTransactions: () => api.get("/api/investments/transactions"),
-  addTransaction: (data: Record<string, unknown>) =>
-    api.post("/api/investments/transactions", data),
   createTransaction: (data: Record<string, unknown>) =>
     api.post("/api/investments/transactions", data),
   /** A fee the investment account charges outside any trade. */
@@ -520,7 +492,6 @@ export const workProfilesAPI = {
         ? { display_currency: displayCurrency }
         : undefined,
     }),
-  getByOwner: (ownerId: number) => api.get(`/api/work-profiles/${ownerId}`),
   create: (data: Record<string, unknown>) =>
     api.post("/api/work-profiles/", data),
   update: (ownerId: number, data: Record<string, unknown>) =>
@@ -569,7 +540,6 @@ export const backupsAPI = {
 // Settings API
 export const settingsAPI = {
   getAll: () => api.get("/api/settings/"),
-  get: (key: string) => api.get(`/api/settings/${key}`),
   update: (key: string, value: unknown) =>
     api.put(`/api/settings/${key}`, { value }),
   getDataCheck: () => api.get("/api/settings/data-check"),
@@ -582,7 +552,6 @@ export const settingsAPI = {
 export const budgetsAPI = {
   getAll: (includeInactive: boolean = false) =>
     api.get(`/api/budgets/?include_inactive=${includeInactive}`),
-  getById: (id: number) => api.get(`/api/budgets/${id}`),
   create: (data: Record<string, unknown>) => api.post("/api/budgets/", data),
   update: (id: number, data: Record<string, unknown>) =>
     api.put(`/api/budgets/${id}`, data),
@@ -596,7 +565,7 @@ export const budgetsAPI = {
 // explicit start_date+end_date range — the "Custom Range" option on the
 // Reports page. Undefined entries are dropped by axios, so callers can pass
 // whichever half applies.
-export interface ReportPeriodParams {
+interface ReportPeriodParams {
   months?: number;
   year?: number;
   month?: number;
@@ -749,9 +718,6 @@ export const reconciliationAPI = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  /** The last day the account was found right, and the next day to compare. */
-  lastCheck: (accountId: number) =>
-    api.get(`/api/reconciliation/last-check/${accountId}`),
   /** Read a CSV's columns without importing, and find the profile that fits. */
   inspect: (file: File) => {
     const formData = new FormData();
@@ -760,7 +726,6 @@ export const reconciliationAPI = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  getProfiles: () => api.get("/api/reconciliation/profiles"),
   saveProfile: (data: {
     name: string;
     headers: string[];
@@ -770,9 +735,6 @@ export const reconciliationAPI = {
     invert_amount?: boolean;
     row_filter?: Record<string, string[]> | null;
   }) => api.post("/api/reconciliation/profiles", data),
-  deleteProfile: (id: number) =>
-    api.delete(`/api/reconciliation/profiles/${id}`),
-
   flagTransaction: (transactionId: number) =>
     api.post(`/api/reconciliation/flag/${transactionId}`),
   /** Add to a purchase the tax or fees it was entered without. */

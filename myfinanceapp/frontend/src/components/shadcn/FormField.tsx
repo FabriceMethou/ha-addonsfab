@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '../../lib/utils';
 import Label from './Label';
 
-export interface FormFieldProps {
+interface FormFieldProps {
   label?: string;
   htmlFor?: string;
   error?: string;

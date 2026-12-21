@@ -33,17 +33,6 @@ export interface AuthToken {
   user: User;
 }
 
-export interface LoginHistoryEntry {
-  id: number;
-  user_id: number | null;
-  username: string;
-  success: SqliteBool;
-  ip_address: string | null;
-  user_agent: string | null;
-  failure_reason: string | null;
-  timestamp: string;
-}
-
 // ── reference data ───────────────────────────────────────────────────────────
 
 export interface Bank {
@@ -63,14 +52,6 @@ export interface Currency {
   symbol: string | null;
   exchange_rate_to_eur: number;
   is_active: SqliteBool;
-}
-
-export interface ExchangeRateHistoryEntry {
-  id: number;
-  code: string;
-  rate_to_eur: number;
-  effective_date: string;
-  created_at: string;
 }
 
 export type AccountType = "cash" | "investment" | "savings" | "checking";
@@ -95,22 +76,6 @@ export interface Account {
 // ── categories ───────────────────────────────────────────────────────────────
 
 export type CategoryKind = "income" | "expense" | "transfer";
-
-export interface TransactionType {
-  id: number;
-  name: string;
-  category: CategoryKind;
-  icon: string | null;
-  color: string | null;
-  created_at: string;
-}
-
-export interface TransactionSubtype {
-  id: number;
-  type_id: number;
-  name: string;
-  created_at: string;
-}
 
 // ── transactions ─────────────────────────────────────────────────────────────
 
@@ -161,14 +126,6 @@ export interface Transaction {
   transfer_account_name: string | null;
   transfer_account_type: AccountType | null;
   transfer_bank_name: string | null;
-}
-
-export interface TransactionListResponse {
-  transactions: Transaction[];
-  /** Rows in this page. */
-  count: number;
-  /** Rows matching the filters, ignoring pagination. */
-  total: number;
 }
 
 // ── envelopes, debts, budgets ────────────────────────────────────────────────
@@ -226,51 +183,7 @@ export interface Security {
   country: string | null;
 }
 
-export interface InvestmentHolding {
-  id: number;
-  account_id: number;
-  security_id: number;
-  quantity: number;
-  average_cost: number;
-  current_price: number;
-  last_price_update: string | null;
-  notes: string | null;
-  // joined
-  symbol: string;
-  name: string;
-  investment_type: string;
-  currency: string;
-  isin: string | null;
-}
-
 export type InvestmentTransactionKind = "buy" | "sell" | "dividend";
-
-export interface InvestmentTransaction {
-  id: number;
-  holding_id: number;
-  transaction_type: InvestmentTransactionKind;
-  transaction_date: string;
-  shares: number | null;
-  price_per_share: number | null;
-  total_amount: number;
-  fees: number;
-  tax: number;
-  currency: string;
-  /** The cash-movement row this created in the linked account. */
-  linked_transaction_id: number | null;
-}
 
 // ── background jobs ──────────────────────────────────────────────────────────
 
-export interface PriceUpdateStatus {
-  status: "idle" | "started" | "running" | "finished" | "error" | "already_running";
-  running: boolean;
-  started_at: string | null;
-  finished_at: string | null;
-  total: number;
-  processed: number;
-  updated_count: number;
-  failed: { symbol: string; error: string }[];
-  skipped: { symbol: string; type: string; reason: string }[];
-  error: string | null;
-}

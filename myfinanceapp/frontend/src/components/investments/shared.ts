@@ -2,7 +2,6 @@
 
 export const TAB_SECURITIES = "securities";
 export const TAB_HOLDINGS = "holdings";
-export const TAB_TRANSACTIONS = "trades";
 
 export interface SecurityFormData {
   symbol: string;

@@ -31,18 +31,6 @@ export function formatCurrency(
   }).format(amount);
 }
 
-/**
- * Format a number with consistent 2 decimal places (without currency symbol)
- * @param amount - The amount to format
- * @returns Formatted number string using the browser's locale
- */
-export function formatNumber(amount: number): string {
-  return new Intl.NumberFormat(USER_LOCALE, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
-
 /** A date as the household reads it, the same on every page: "7 Dec 2026"
  *  (2.54.0). Takes "YYYY-MM-DD" or an ISO date-time; "" for nothing. */
 export function formatDate(value: string | null | undefined): string {

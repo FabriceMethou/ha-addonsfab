@@ -2,7 +2,7 @@
 
 
 // Types for reconciliation data
-export interface CSVTransaction {
+interface CSVTransaction {
   date: string;
   original_date: string;
   type: string;
@@ -52,7 +52,7 @@ export interface AppHint {
   difference?: number;
 }
 
-export interface BalanceCheck {
+interface BalanceCheck {
   start: { date: string; statement: number; app: number; difference: number };
   date: string;
   statement: number;
@@ -62,7 +62,7 @@ export interface BalanceCheck {
   last_agreed: string | null;
 }
 
-export interface SharesLine {
+interface SharesLine {
   isin: string;
   name: string;
   holding_id: number | null;
@@ -85,7 +85,7 @@ export interface SystemTransaction {
   tags: string | null;
 }
 
-export interface MatchedTransaction {
+interface MatchedTransaction {
   csv_index: number;
   system_id: number;
   date_mismatch: boolean;

@@ -1,7 +1,7 @@
 import * as React from "react"
 import * as LabelPrimitive from "@radix-ui/react-label"
 
-export interface LabelProps
+interface LabelProps
   extends React.ComponentPropsWithoutRef<typeof LabelPrimitive.Root> {}
 
 const Label = React.forwardRef<

@@ -29,7 +29,7 @@ export interface CsvInspection {
   suggested_map: Record<string, string>;
 }
 
-export interface SavedProfile {
+interface SavedProfile {
   id: number;
   name: string;
   column_map: Record<string, string>;

@@ -19,9 +19,9 @@ const rows = "flex flex-col";
 const row = "flex items-center justify-between gap-3 py-2.5 border-b border-border last:border-0 text-sm";
 const blockTitle = "text-sm font-semibold text-foreground-muted";
 
-export interface BlockProps { viewDate: Date; currency: string }
+interface BlockProps { viewDate: Date; currency: string }
 
-export function monthRange(viewDate: Date) {
+function monthRange(viewDate: Date) {
   return {
     monthStart: format(startOfMonth(viewDate), "yyyy-MM-dd"),
     monthEnd: format(endOfMonth(viewDate), "yyyy-MM-dd"),

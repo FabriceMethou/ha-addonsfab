@@ -2,7 +2,7 @@
 import { Coins, Landmark, PiggyBank, TrendingUp } from "lucide-react";
 import KPICard from "../KPICard";
 
-export interface WhereMoneyWentData {
+interface WhereMoneyWentData {
   net_invested: number;
   loan_capital_repaid: number;
   kept: number;

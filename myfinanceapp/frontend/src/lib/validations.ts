@@ -21,16 +21,6 @@ export const transactionSchema = z.object({
   tags: z.string().optional(),
 });
 
-// Transfer-specific validation - adds conditional requirement for destination account
-export const transferTransactionSchema = transactionSchema.refine(
-  () => {
-    // If it's a transfer (type_id indicates transfer), destination account is required
-    // This will be checked at form level where we have access to category info
-    return true;
-  },
-  { message: 'Destination account is required for transfers' }
-);
-
 export type TransactionFormData = z.infer<typeof transactionSchema>;
 
 // Account form validation schema
@@ -73,37 +63,6 @@ export const accountSchema = z.object({
 
 export type AccountFormData = z.infer<typeof accountSchema>;
 
-// Bank form validation schema
-export const bankSchema = z.object({
-  name: z.string().min(1, 'Bank name is required'),
-  country: z.string().optional(),
-});
-
-export type BankFormData = z.infer<typeof bankSchema>;
-
-// Owner form validation schema
-export const ownerSchema = z.object({
-  name: z.string().min(1, 'Owner name is required'),
-});
-
-export type OwnerFormData = z.infer<typeof ownerSchema>;
-
-// Category (Type) form validation schema
-export const categoryTypeSchema = z.object({
-  name: z.string().min(1, 'Category name is required'),
-  category: z.enum(['income', 'expense', 'transfer'], { message: 'Category type is required' }),
-});
-
-export type CategoryTypeFormData = z.infer<typeof categoryTypeSchema>;
-
-// Subcategory form validation schema
-export const subcategorySchema = z.object({
-  name: z.string().min(1, 'Subcategory name is required'),
-  type_id: z.string().min(1, 'Parent category is required'),
-});
-
-export type SubcategoryFormData = z.infer<typeof subcategorySchema>;
-
 // Budget form validation schema
 export const budgetSchema = z.object({
   type_id: z.string().min(1, 'Category is required'),
@@ -137,23 +96,6 @@ export function parseAlertLevels(text: string): number[] | null {
 }
 
 export type BudgetFormData = z.infer<typeof budgetSchema>;
-
-// Envelope form validation schema
-export const envelopeSchema = z.object({
-  name: z.string().min(1, 'Envelope name is required'),
-  target_amount: z
-    .string()
-    .min(1, 'Target amount is required')
-    .refine((val) => !isNaN(parseFloat(val)), 'Target must be a valid number')
-    .refine((val) => parseFloat(val) > 0, 'Target must be greater than zero'),
-  deadline: z.string().optional(),
-  description: z.string().optional(),
-  tags: z.string().optional(),
-  color: z.string().optional(),
-});
-
-export type EnvelopeFormData = z.infer<typeof envelopeSchema>;
-
 
 // Debt form validation schema
 export const debtSchema = z.object({

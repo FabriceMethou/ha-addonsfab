@@ -477,6 +477,24 @@ def create_balance_validation(
     return response
 
 
+@router.get("/{account_id}/validations")
+def get_account_validations(
+    account_id: int,
+    limit: int = 10,
+    current_user: User = Depends(get_current_user)
+):
+    """Get validation history for an account"""
+    account = db.get_account(account_id)
+    if not account:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Account not found"
+        )
+
+    validations = db.get_balance_validations(account_id, limit)
+    return {"validations": validations}
+
+
 @router.post("/recalculate-balances")
 def recalculate_all_balances(
     current_user: User = Depends(get_current_user)

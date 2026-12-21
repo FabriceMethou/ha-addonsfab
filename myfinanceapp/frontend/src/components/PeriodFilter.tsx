@@ -11,7 +11,7 @@ import {
 import { CUSTOM_PERIOD } from "../hooks/usePeriodFilter";
 import type { PeriodFilterState } from "../hooks/usePeriodFilter";
 
-export interface PeriodOption {
+interface PeriodOption {
   value: string;
   label: string;
 }

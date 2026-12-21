@@ -40,7 +40,7 @@ export type Proposal = {
 
 /** The review's tabs, by status. */
 // Every status, for a proposal's badge; the page offers only TABS.
-export const STATUSES = [
+const STATUSES = [
   { value: "new", label: "To review" },
   { value: "added", label: "Added" },
   { value: "already", label: "Already entered" },

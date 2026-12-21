@@ -11,7 +11,7 @@ const GROUPS: { type: string; label: string }[] = [
 ];
 
 /** "Fabrice · BNP · EUR": who, where and which currency, without the blanks. */
-export const accountDetails = (account: any) =>
+const accountDetails = (account: any) =>
   [account.owner_name, account.bank_name, account.currency]
     .filter(Boolean)
     .join(" · ");

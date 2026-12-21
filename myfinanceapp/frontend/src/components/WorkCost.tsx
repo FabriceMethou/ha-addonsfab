@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { workProfilesAPI } from "../services/api";
 
 /** "3 h 10", "45 min", "2 days 4 h" (8-hour days). */
-export function workTimeLabel(hours: number) {
+function workTimeLabel(hours: number) {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
   if (hours < 8) {
     const whole = Math.floor(hours);
