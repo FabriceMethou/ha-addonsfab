@@ -395,6 +395,16 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   gives no euros abroad) and the kept card takes Google Wallet's card; a
   notification shown again (same notification key and wording, 10 min) is
   merged into the first (`_repeat`).
+- **Noise and refunds** (2.75.2, 2.76.0): `phone_reader.is_noise` keeps Trade
+  Republic adverts ("Capital at risk" / "Investments involve risks"), its card
+  set-up notices and Samsung Wallet's own messages out at `capture.collect`
+  (counted as `ignored`). Samsung Wallet's echo of a card payment ("SHOP NOK
+  98.00", title = card) stays `unknown` unless it matches a `card` proposal,
+  then merges like Google Wallet's. Kind `refund` ("Received NOK790.00
+  (€72.91) from X"): `view` looks for the shop's refundable expenses (same
+  first word, 120 days, enough left); exactly one paid that amount (the note
+  Add writes holds "NOK 790.00") → `suggestion.refund_of`, so Accept works;
+  else `candidates` and Modify. Add calls `create_refund`.
 - **Account endings** (2.69.0, schema 20), both optional:
   `accounts.number_ending` ("6789") and `card_endings` ("9786,1234"),
   4–6 digits each, typed in `AccountDialog`, checked by `checked_endings`

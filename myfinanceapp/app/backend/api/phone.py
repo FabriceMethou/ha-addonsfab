@@ -33,6 +33,8 @@ class Approval(BaseModel):
     #: A card payment's category.
     type_id: Optional[int] = None
     subtype_id: Optional[int] = None
+    #: A refund: the expense it pays back.
+    refund_of_id: Optional[int] = None
     #: A transfer sent: to one of your accounts, or a loan payment.
     to_account_id: Optional[int] = None
     loan_id: Optional[int] = None
@@ -126,6 +128,15 @@ def add(proposal_id: int, body: Approval, current_user: User = Depends(get_curre
                 pp.remember(db, 'card', p['last4'], body.account_id)
             else:
                 pp.remember(db, 'cash', key, body.account_id)
+        elif kind == 'refund':
+            if not body.account_id or not body.refund_of_id:
+                raise HTTPException(status_code=400, detail="Choose the account and the expense it pays back")
+            note = f"{p['original']} — read from {pp.APP_NAMES.get(p['package'], 'the phone')}" \
+                if p.get('original') else None
+            created = transactions_api.create_refund(body.refund_of_id, transactions_api.RefundCreate(
+                account_id=body.account_id, date=day, amount=amount, description=note), current_user)
+            result = f"transaction {created['transaction_id']}"
+            pp.remember(db, 'cash', key, body.account_id)
         elif kind == 'transfer_out':
             if not body.account_id:
                 raise HTTPException(status_code=400, detail="Choose the account the money left")
@@ -224,6 +235,10 @@ def accept(proposal_id: int, current_user: User = Depends(get_current_user)):
     body = Approval(account_id=s.get('account_id'))
     if kind in ('card', 'wallet_card'):
         body.type_id, body.subtype_id = category.get('type_id'), category.get('subtype_id')
+    elif kind == 'refund':
+        body.refund_of_id = (s.get('refund_of') or {}).get('id')
+        if not body.refund_of_id:
+            raise HTTPException(status_code=400, detail="Something is missing: finish it on the website")
     elif kind == 'transfer_out':
         body.loan_id, body.to_account_id = s.get('loan_id'), None if s.get('loan_id') else s.get('to_account_id')
     elif kind == 'transfer_in':
@@ -271,7 +286,9 @@ def added_by_hand(proposal_id: int, body: Optional[Done] = None,
             pp.remember(db, 'cash', key, payment['account_id'])
     elif row:
         row = dict(row)
-        if p['kind'] in ('card', 'wallet_card'):
+        if p['kind'] == 'refund':
+            pp.remember(db, 'cash', key, row['account_id'])
+        elif p['kind'] in ('card', 'wallet_card'):
             if p.get('last4'):
                 pp.remember(db, 'card', p['last4'], row['account_id'])
             else:

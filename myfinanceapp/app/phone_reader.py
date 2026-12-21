@@ -15,6 +15,7 @@ Kinds:
 - transfer_in   "You have received 15,000.00 € from MR FABRICE METHOU"
 - savings_plan  "Your <fund> Savings Plan of €20.00 has been executed"
 - saveback      "You earned and invested €15.00 in Saveback!"
+- refund        "Received NOK790.00 (€72.91) from NORWEGIAN AI…" / "Received €12.00 from <shop>"
 - dividend      "<company> paid a dividend of €5.50 per share today. You have received €0.95."
 """
 import re
@@ -113,13 +114,24 @@ def read(package: str, title: Optional[str], text: Optional[str]) -> Dict[str, A
                 'original': f"{m.group('cur')} {money(m.group('amt')):.2f}",
                 'payee': _clean(m.group('shop'))}
 
-    m = re.match(rf'You have sent\s+(?P<amt>{_MONEY})\s*€\s+to\s+(?P<who>.+)$', body)
+    m = re.match(rf'You have sent\s+(?:€\s?(?P<amt>{_MONEY})|(?P<amt2>{_MONEY})\s*€)\s+to\s+(?P<who>.+)$', body)
     if m:
-        return {'kind': 'transfer_out', 'amount': money(m.group('amt')), 'payee': _clean(m.group('who'))}
+        return {'kind': 'transfer_out', 'amount': money(m.group('amt') or m.group('amt2')), 'payee': _clean(m.group('who'))}
 
-    m = re.match(rf'You have received\s+(?P<amt>{_MONEY})\s*€\s+from\s+(?P<who>.+)$', body)
+    m = re.match(rf'You have received\s+(?:€\s?(?P<amt>{_MONEY})|(?P<amt2>{_MONEY})\s*€)\s+from\s+(?P<who>.+)$', body)
     if m:
-        return {'kind': 'transfer_in', 'amount': money(m.group('amt')), 'payee': _clean(m.group('who'))}
+        return {'kind': 'transfer_in', 'amount': money(m.group('amt') or m.group('amt2')), 'payee': _clean(m.group('who'))}
+
+    # A shop paying back a card payment ("You have received" is a transfer).
+    m = re.match(rf'Received\s+(?:€\s?(?P<eur>{_MONEY})|(?P<cur>[A-Z]{{3}})\s?(?P<amt>{_MONEY})'
+                 rf'(?:\s*\(€\s?(?P<eur2>{_MONEY})\))?)\s+from\s+(?P<who>.+)$', body)
+    if m:
+        if m.group('eur'):
+            return {'kind': 'refund', 'amount': money(m.group('eur')), 'original': None,
+                    'payee': _clean(m.group('who'))}
+        return {'kind': 'refund', 'amount': money(m.group('eur2')) if m.group('eur2') else None,
+                'original': f"{m.group('cur')} {money(m.group('amt')):.2f}",
+                'payee': _clean(m.group('who'))}
 
     m = re.match(rf'Your\s+(?P<sec>.+?)\s+Savings Plan of\s+€\s?(?P<amt>{_MONEY})\s+has been executed',
                  body, re.IGNORECASE)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.76.0
+
+**What changes for you**
+- **A shop paying you back is now a refund on Phone payments.** "Received NOK790.00 (€72.91) from Norwegian…" used to be "Not understood". It now shows as a refund, with the expense it pays back
+- When one of your expenses at that shop was paid that amount, the card names it and **Accept** records the refund on it (it takes the expense's category and owner). For a partial refund, or when several expenses could fit, use **Modify**: the refund window opens with the shop's expense already chosen when there is only one
+- Only expenses of the last 120 days with enough left to refund are offered
+- Trade Republic's newer wording of transfers ("You have received €15,000.00 from…", with the € first) is read again instead of "Not understood"
+
 ## 2.75.2
 
 **What changes for you**

@@ -9,7 +9,7 @@ import { format, parseISO } from "date-fns";
 import { AlertTriangle, Check, Pencil, RotateCcw, X } from "lucide-react";
 import { Badge, Button, Card } from "../shadcn";
 import { useTransactionDialog } from "../TransactionDialog";
-import { LOAN_CATEGORY } from "../Refunds";
+import { LOAN_CATEGORY, REFUND_CATEGORY } from "../Refunds";
 import { phoneAPI } from "../../services/api";
 import { useToast } from "../../contexts/ToastContext";
 import { formatCurrency } from "../../lib/utils";
@@ -63,6 +63,8 @@ function headline(p: Proposal) {
     case "card":
     case "wallet_card":
       return `Expense of ${money} at ${p.payee}`;
+    case "refund":
+      return `Refund of ${money} from ${p.payee}`;
     case "transfer_out":
       return `${money} sent to ${p.payee}`;
     case "transfer_in":
@@ -143,6 +145,18 @@ export default function ProposalCard({
       { label: "Shop", value: p.payee },
       { label: "Category", value: category ? category.name : TO_CHOOSE },
     );
+  } else if (p.kind === "refund") {
+    const e = s.refund_of;
+    rows.push(
+      { label: "Account", value: account ? account.name : TO_CHOOSE },
+      {
+        label: "Pays back",
+        value: e
+          ? `${format(parseISO(e.transaction_date), "d MMM")} · ${formatCurrency(-e.amount, "EUR")} · ${e.destinataire}`
+          : TO_CHOOSE,
+      },
+      { label: "Category", value: e ? `${e.type_name}${e.subtype_name ? ` › ${e.subtype_name}` : ""}` : TO_CHOOSE },
+    );
   } else if (p.kind === "transfer_out") {
     rows.push(
       { label: "From", value: account ? account.name : TO_CHOOSE },
@@ -171,6 +185,7 @@ export default function ProposalCard({
   const accept = () => {
     const body: Record<string, unknown> = { account_id: s.account_id ?? null };
     if (CARD.includes(p.kind)) Object.assign(body, { type_id: category?.type_id, subtype_id: category?.subtype_id });
+    if (p.kind === "refund") body.refund_of_id = s.refund_of?.id;
     if (p.kind === "transfer_out")
       Object.assign(body, s.loan_id ? { loan_id: s.loan_id } : { to_account_id: s.to_account_id });
     if (p.kind === "transfer_in") body.from_account_id = s.from_account_id;
@@ -217,6 +232,13 @@ export default function ProposalCard({
     };
     if (CARD.includes(p.kind) && category)
       Object.assign(preset, { type_id: String(category.type_id), subtype_id: String(category.subtype_id) });
+    if (p.kind === "refund") {
+      // The expense it pays back when one is sure or alone; else the window asks.
+      const expense = s.refund_of ?? (list(s.candidates).length === 1 ? s.candidates[0] : undefined);
+      Object.assign(preset, { type_id: REFUND_CATEGORY, subtype_id: "refund" });
+      openAdd({ preset, refundOf: expense, closeOnSave: true, description, onSaved: done });
+      return;
+    }
     if (p.kind === "transfer_out" && s.loan_id) {
       Object.assign(preset, { type_id: LOAN_CATEGORY, subtype_id: String(s.loan_id), recipient: "" });
     } else if (p.kind === "transfer_out" || p.kind === "transfer_in") {

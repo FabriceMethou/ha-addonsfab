@@ -30,7 +30,7 @@ DUPLICATE_DAYS = 5
 APP_NAMES = {TRADE_REPUBLIC: 'Trade Republic', GOOGLE_WALLET: 'Google Wallet'}
 
 #: Kinds whose money is on the app's cash account, and on its investment one.
-CASH_KINDS = ('card', 'transfer_out', 'transfer_in', 'saveback')
+CASH_KINDS = ('card', 'refund', 'transfer_out', 'transfer_in', 'saveback')
 INVEST_KINDS = ('savings_plan', 'dividend', 'saveback')
 
 
@@ -243,6 +243,36 @@ def _already(db, account_id: Optional[int], amount: Optional[float], day: str,
     return dict(row) if row else None
 
 
+REFUND_DAYS = 120
+
+
+def _refunded_expenses(db, p: Dict[str, Any], day: str) -> Dict[str, List[Dict[str, Any]]]:
+    """The expenses a refund may pay back: those of a shop whose name starts
+    like the sender's ("NORWEGIAN AI3282…" → "Norwegian"), earlier than the
+    refund and with enough left to refund it. `exact` are those that were paid
+    that amount (the note Add writes holds "NOK 790.00", else the euros)."""
+    first = (_plain(p.get('payee')).split() or [''])[0]
+    out: Dict[str, List[Dict[str, Any]]] = {'exact': [], 'near': []}
+    if len(first) < 3:
+        return out
+    start = (datetime.fromisoformat(day) - timedelta(days=REFUND_DAYS)).date().isoformat()
+    for name in db.get_refund_recipients():
+        if (_plain(name).split() or [''])[0] != first:
+            continue
+        for e in db.get_refundable_expenses(name, 20):
+            if not start <= e['transaction_date'] <= day:
+                continue
+            fits = p.get('amount') is None or e['remaining'] >= p['amount'] - 0.005
+            same = (p.get('original') and p['original'] in (e.get('description') or '')) or \
+                (not p.get('original') and abs(-e['amount'] - (p.get('amount') or 0)) < 0.005)
+            if not fits:
+                continue
+            if same:
+                out['exact'].append(e)
+            out['near'].append(e)
+    return out
+
+
 def _saveback_fund(db, username: str) -> Optional[str]:
     """Saveback goes into a savings plan: the last plan's fund, if any."""
     with db.db_connection(commit=False) as conn:
@@ -269,6 +299,14 @@ def view(db, p: Dict[str, Any], notification: Dict[str, Any]) -> Dict[str, Any]:
         card = link(db, 'card', p['last4']) if p.get('last4') else None
         suggestion['account_id'] = ending or (card or cash or {}).get('account_id')
         suggestion['category'] = _category(db, p.get('payee'))
+    elif kind == 'refund':
+        suggestion['account_id'] = (cash or {}).get('account_id')
+        found = _refunded_expenses(db, p, day)
+        # One expense matching what was paid is sure enough for Accept (2.76.0);
+        # else the review shows the shop's recent expenses and Modify chooses.
+        if len(found['exact']) == 1:
+            suggestion['refund_of'] = found['exact'][0]
+        suggestion['candidates'] = found['near'][:5]
     elif kind == 'transfer_out':
         suggestion['account_id'] = (cash or {}).get('account_id')
         loan = link(db, 'loan_to', person)
@@ -299,7 +337,7 @@ def view(db, p: Dict[str, Any], notification: Dict[str, Any]) -> Dict[str, Any]:
     if kind == 'saveback':
         suggestion['account_id'] = (cash or {}).get('account_id')
 
-    direction = {'card': -1, 'wallet_card': -1, 'transfer_out': -1, 'transfer_in': 1}.get(kind)
+    direction = {'card': -1, 'wallet_card': -1, 'transfer_out': -1, 'transfer_in': 1, 'refund': 1}.get(kind)
     duplicate = (_already(db, suggestion.get('account_id'), p.get('amount'), day, direction)
                  if direction and p['status'] == 'new' else None)
 
