@@ -16,8 +16,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
-import { ChevronDown } from "lucide-react";
+import { addDays, format, parseISO } from "date-fns";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   categoriesAPI,
   debtsAPI,
@@ -169,6 +169,11 @@ export function TransactionDialogProvider({
   );
 }
 
+// What the shop filled in by itself, as "type|subtype" and an account id. A
+// value that still equals it is replaced when the shop changes; one changed by
+// hand no longer matches, and is left alone.
+const NOTHING_FILLED = { shop: "", category: "", account: "" };
+
 const emptyForm = (): TransactionFormData => ({
   account_id: "",
   date: format(new Date(), "yyyy-MM-dd"),
@@ -220,6 +225,7 @@ function TransactionDialog({
   const [autoCategorizerConfidence, setAutoCategorizerConfidence] = useState<
     number | null
   >(null);
+  const [filled, setFilled] = useState(NOTHING_FILLED);
 
   const {
     control,
@@ -229,6 +235,8 @@ function TransactionDialog({
     reset: resetForm,
     watch,
     setValue,
+    getValues,
+    setFocus,
     setError,
     clearErrors,
     trigger,
@@ -466,6 +474,10 @@ function TransactionDialog({
     setAlwaysRule(false);
     setRefundOf(null);
     setLoanPaymentType("monthly");
+    // The account is kept as if chosen: the next shop does not change it.
+    setFilled(NOTHING_FILLED);
+    // Ready for the next line, once the fields are drawn again.
+    setTimeout(() => setFocus("amount"), 0);
   };
 
   const resetFormCompletely = (preset: Partial<TransactionFormData> = {}) => {
@@ -478,6 +490,7 @@ function TransactionDialog({
     setRefundOf(null);
     setLoanPaymentType("monthly");
     setPaidFromGoal("");
+    setFilled(NOTHING_FILLED);
   };
 
   // Picking the expense being paid back. Whoever it was paid to is the starting
@@ -833,64 +846,175 @@ function TransactionDialog({
         trigger(["type_id", "subtype_id"]);
         // confidence is the percentage of past transactions that used this pair (0–1)
         setAutoCategorizerConfidence(data.confidence ?? null);
+        setRuleApplied(null);
+        setFilled((f) => ({
+          ...f,
+          shop: recipient,
+          category: `${data.type_id}|${data.subtype_id ?? ""}`,
+        }));
       }
     } catch (error: any) {
-      // 404 = no history for this recipient — expected, not an error worth logging
-      if (error?.response?.status !== 404) {
-        console.error("Auto-categorization failed:", error);
+      // 404 = no history for this recipient: said, so the button never seems dead
+      if (error?.response?.status === 404) {
+        toast.info(`Nothing filed for "${recipient}" yet: choose the category`);
+      } else {
+        toast.error(`Could not suggest a category: ${errorDetail(error)}`);
       }
     } finally {
       setAutoCategorizingDescription(false);
     }
   };
 
-  // A rule files a new line by itself: typed, or from a bank statement (which
-  // opens this window with the shop and description filled). It does not
-  // replace a category picked by hand; it follows the text while the
-  // category is empty or came from a rule.
+  // The shop fills a new line by itself, typed or from a bank statement (which
+  // opens this window with the shop and description filled): the category from
+  // a rule, else from what this shop's lines were nearly always filed under;
+  // and the account, while none is chosen, from its latest line. It never
+  // replaces what was picked by hand.
   const ruleRecipient = formData.recipient?.trim() || "";
   const ruleDescription = formData.description?.trim() || "";
-  useEffect(() => {
-    if (editingTransaction || mode) return;
-    if (formData.type_id && !ruleApplied) return;
-    if (!ruleRecipient && !ruleDescription) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const rule = (
-          await categoriesAPI.matchRule(ruleRecipient, ruleDescription)
-        ).data.rule;
-        if (cancelled || !rule) return;
-        setValue("type_id", String(rule.type_id), { shouldValidate: true });
-        setValue("subtype_id", String(rule.subtype_id), {
+  const categoryIsFilled =
+    !!filled.category &&
+    filled.category === `${formData.type_id}|${formData.subtype_id || ""}`;
+  const accountIsFilled =
+    !!filled.account && filled.account === formData.account_id;
+
+  const fillFromShop = (found: any) => {
+    const now = getValues();
+    const next = { ...filled, shop: ruleRecipient };
+
+    const pickedAccount = !!now.account_id && now.account_id !== filled.account;
+    if (!options.lockAccount && !pickedAccount) {
+      const last = accountsData?.find((a: any) => a.id === found?.account_id);
+      next.account = last ? String(last.id) : "";
+      if (next.account !== (now.account_id || ""))
+        setValue("account_id", next.account, { shouldValidate: !!last });
+    }
+
+    const pickedCategory =
+      !!now.type_id &&
+      filled.category !== `${now.type_id}|${now.subtype_id || ""}`;
+    if (!pickedCategory) {
+      const byRule = !!found && found.source !== "history";
+      const kind = categoriesData?.find(
+        (c: any) => c.id === found?.type_id,
+      )?.category;
+      // The history fills a category alone only when it is nearly sure, and
+      // when the bank line goes the same way as the category.
+      const sure =
+        found?.source === "history" &&
+        found.total_transactions >= 3 &&
+        found.confidence >= 0.8 &&
+        (kind === "expense" || kind === "income") &&
+        !((options.bankAmount ?? 0) > 0 && kind === "expense") &&
+        !((options.bankAmount ?? 0) < 0 && kind === "income");
+      if (byRule || sure) {
+        setValue("type_id", String(found.type_id), { shouldValidate: true });
+        setValue("subtype_id", String(found.subtype_id), {
           shouldValidate: true,
         });
-        setAutoCategorizerConfidence(null);
+        setAutoCategorizerConfidence(byRule ? null : found.confidence);
         setRuleApplied(
-          `${rule.match_text}|${rule.type_name} › ${rule.subtype_name}`,
+          byRule
+            ? `${found.rule_text ?? found.match_text}|${found.type_name} › ${found.subtype_name}`
+            : null,
         );
-        setAlwaysRule(false);
-      } catch {
-        // No rule: the category is chosen by hand, as before.
+        if (byRule) setAlwaysRule(false);
+        next.category = `${found.type_id}|${found.subtype_id}`;
+      } else if (now.type_id && filled.shop !== ruleRecipient) {
+        // Filled for another shop: this one says nothing.
+        setValue("type_id", "");
+        setValue("subtype_id", "");
+        setAutoCategorizerConfidence(null);
+        setRuleApplied(null);
+        next.category = "";
       }
+    }
+    setFilled(next);
+  };
+
+  const listsLoaded = !!categoriesData && !!accountsData;
+  useEffect(() => {
+    if (editingTransaction || mode || !listsLoaded) return;
+    if (!ruleRecipient && !ruleDescription && !filled.shop) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const known = recipientsData?.some(
+        (name: string) => name.toLowerCase() === ruleRecipient.toLowerCase(),
+      );
+      let found = null;
+      try {
+        if (known)
+          found = (
+            await transactionsAPI.autoCategorize(ruleRecipient, ruleDescription)
+          ).data;
+        else if (ruleRecipient || ruleDescription)
+          found = (await categoriesAPI.matchRule(ruleRecipient, ruleDescription))
+            .data.rule;
+      } catch (error: any) {
+        // 404: nothing filed for this shop yet. Anything else: left as it is.
+        if (error?.response?.status !== 404) return;
+      }
+      if (!cancelled) fillFromShop(found);
     }, 400);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ruleRecipient, ruleDescription, editingTransaction, mode]);
+  }, [
+    ruleRecipient,
+    ruleDescription,
+    editingTransaction,
+    mode,
+    recipientsData,
+    listsLoaded,
+  ]);
 
   const [ruleText, ruleTarget] = (ruleApplied || "|").split("|");
+  const filedByRule = !!ruleApplied && categoryIsFilled;
   // "Always file lines from … here": a new line with a shop and a category
-  // picked by hand.
+  // no rule gave.
   const canMakeRule =
     !editingTransaction &&
     !mode &&
-    !ruleApplied &&
+    !filedByRule &&
     ruleRecipient.length >= 2 &&
     !!formData.subtype_id &&
     !isTransfer;
+
+  // A line already there with this amount, on this account and day: typed
+  // twice, or added from the phone. Only said, never refused.
+  const { data: sameDayLines } = useQuery({
+    queryKey: ["transactions", "same-day", formData.account_id, formData.date],
+    queryFn: async () =>
+      (
+        await transactionsAPI.getAll({
+          account_id: formData.account_id,
+          start_date: formData.date,
+          end_date: formData.date,
+          limit: 100,
+        })
+      ).data.transactions as any[],
+    enabled:
+      open &&
+      !editingTransaction &&
+      !mode &&
+      !!formData.account_id &&
+      !!formData.date,
+    staleTime: 0,
+  });
+  const typedAmount = Math.abs(parseFloat(formData.amount || ""));
+  const sameLine =
+    !editingTransaction &&
+    !mode &&
+    (selectedType?.category === "expense" || selectedType?.category === "income")
+      ? sameDayLines?.find(
+          (line) =>
+            !line.refund_of &&
+            line.amount < 0 === (selectedType.category === "expense") &&
+            Math.abs(Math.abs(line.amount) - typedAmount) < 0.005,
+        )
+      : undefined;
 
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
@@ -1101,7 +1225,9 @@ function TransactionDialog({
             required
             error={errors.account_id?.message}
             helperText={
-              mode === "goal"
+              accountIsFilled
+                ? `Last used for ${filled.shop}`
+                : mode === "goal"
                 ? "The account the money is kept on"
                 : incomingTransfer
                   ? "The account the money arrived on"
@@ -1157,15 +1283,47 @@ function TransactionDialog({
       </Select>
     </FormField>
   );
+  const moveDate = (days: number) =>
+    setValue(
+      "date",
+      format(addDays(parseISO(formData.date), days), "yyyy-MM-dd"),
+      { shouldValidate: true },
+    );
   const dateBlock = (
     <>
           {/* Date Field */}
           <FormField label="Date" required error={errors.date?.message}>
-            <Input
-              type="date"
-              {...register("date")}
-              className={errors.date ? "border-error" : ""}
-            />
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label="One day earlier"
+                title="One day earlier"
+                disabled={!formData.date}
+                onClick={() => moveDate(-1)}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Input
+                type="date"
+                {...register("date")}
+                className={errors.date ? "border-error" : ""}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label="One day later"
+                title="One day later"
+                disabled={!formData.date}
+                onClick={() => moveDate(1)}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
           </FormField>
     </>
   );
@@ -1286,11 +1444,23 @@ function TransactionDialog({
           )}
 
           {/* Filed by a rule */}
-          {ruleApplied && (
+          {filedByRule && (
             <p className="sm:col-span-2 text-xs text-success">
               Filed by your rule: lines with "{ruleText}" go to {ruleTarget}
               . You can still change it.
             </p>
+          )}
+          {/* Auto-categorizer confidence feedback */}
+          {autoCategorizerConfidence !== null && categoryIsFilled && (
+            <p
+          className={`sm:col-span-2 text-xs ${
+            autoCategorizerConfidence < 0.4 ? "text-warning" : "text-foreground-muted"
+          }`}
+        >
+          Suggested from history: this shop's lines were filed there{" "}
+          {Math.round(autoCategorizerConfidence * 100)}% of the time
+          {autoCategorizerConfidence < 0.4 && ", so check it"}
+        </p>
           )}
           {canMakeRule && (
             <label className="sm:col-span-2 flex items-start gap-2 text-sm text-foreground cursor-pointer">
@@ -1309,19 +1479,6 @@ function TransactionDialog({
                 </span>
               </span>
             </label>
-          )}
-
-          {/* Auto-categorizer confidence feedback */}
-          {autoCategorizerConfidence !== null && (
-            <p
-          className={`sm:col-span-2 text-xs ${
-            autoCategorizerConfidence < 0.4 ? "text-warning" : "text-foreground-muted"
-          }`}
-        >
-          Suggested from history: this shop's lines were filed there{" "}
-          {Math.round(autoCategorizerConfidence * 100)}% of the time
-          {autoCategorizerConfidence < 0.4 && ", so check it"}
-        </p>
           )}
 
           {/* Neither income nor spending: which way the money went */}
@@ -1403,7 +1560,7 @@ function TransactionDialog({
                           helperText={
                             mode === "loan_received"
                               ? `The bank or person who lent you the money. Left empty, it is "${loan?.creditor}".`
-                              : "Pick one you used before, or type a new one"
+                              : "The latest ones come first. Pick one, or type a new one"
                           }
                         />
                       )}
@@ -1517,6 +1674,21 @@ function TransactionDialog({
                   {/* An ordinary line (2.53.0): what it cost, where, what
                       for; a rule on the shop fills the category below it. */}
                   <div className="sm:col-span-2">{amountField}</div>
+                  {sameLine && (
+                    <p
+                      role="status"
+                      className="sm:col-span-2 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-foreground"
+                    >
+                      Maybe already added:{" "}
+                      {formatCurrencyUtil(
+                        Math.abs(sameLine.amount),
+                        sameLine.account_currency || "EUR",
+                      )}{" "}
+                      {sameLine.destinataire ? `for ${sameLine.destinataire} ` : ""}
+                      is there on the same day and account. Add this one only if it
+                      is another payment.
+                    </p>
+                  )}
                   {recipientBlock}
                   <div className="sm:col-span-2">{categoryField}</div>
                   {modesBlock}

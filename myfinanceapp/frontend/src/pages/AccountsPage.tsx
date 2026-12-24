@@ -50,7 +50,7 @@ const OWNERS: NamesKind = {
   create: accountsAPI.createOwner,
   update: accountsAPI.updateOwner,
   remove: accountsAPI.deleteOwner,
-  placeholder: "e.g. Katja",
+  placeholder: "e.g. Alex",
   addHint: "Whose an account is.",
   icon: Users,
 };

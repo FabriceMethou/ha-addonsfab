@@ -647,6 +647,16 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   goes with its subcategory (ON DELETE CASCADE). UI: `CategoryRules` on the
   Categories page, "Always file lines from …" in `TransactionDialog`. The
   phone payment suggestions use the same `match_category_rule`.
+- **The shop fills a new line** (2.77.0, `fillFromShop` in
+  `TransactionDialog`): for a name in the recipient list the window asks
+  `/transactions/auto-categorize` (rule, else history), otherwise only the
+  rules. History fills a category alone from 3 lines and 80 % agreement, never
+  a transfer, nor against a bank line's direction. The answer's `account_id`
+  (`last_account_for_recipient`) fills an empty account. `filled` holds what
+  was filled: a value that no longer equals it was picked by hand and is never
+  replaced. "Maybe already added" compares account, day and amount, not the
+  shop (the phone names shops differently). `test_faster_adding.py`,
+  `e2e/faster-adding.spec.ts`.
 - **The "Debt" budget** (2.41.0): a budget on the household's own "Debt"
   category (an expense) also counts every loan payment, both its rows (Debt
   Interest and Debt Principal), once each, in `get_budget_vs_actual` — the

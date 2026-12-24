@@ -132,23 +132,46 @@ class RecipientsMixin:
         """Names offered by the recipient field of the transaction form.
 
         The catalogue, plus the account, holding and creditor names the app
-        writes itself, which the field has always offered.
+        writes itself, which the field has always offered. Those typed on a
+        line of the last 90 days come first, the latest on top; the rest
+        follows by name.
         """
         with self.db_connection(commit=True) as conn:
             cursor = conn.cursor()
             self._sync_recipients(cursor)
             rows = cursor.execute(f"""
-                SELECT name FROM recipients
-                UNION
-                SELECT TRIM(t.destinataire)
-                  FROM transactions t
-                 WHERE NOT {_PAYEE_ROW}
-                   AND TRIM(COALESCE(t.destinataire, '')) != ''
-                   AND LOWER(TRIM(t.destinataire)) NOT IN (SELECT LOWER(name) FROM recipients)
-                 ORDER BY 1 COLLATE NOCASE
+                WITH names AS (
+                    SELECT name FROM recipients
+                    UNION
+                    SELECT TRIM(t.destinataire)
+                      FROM transactions t
+                     WHERE NOT {_PAYEE_ROW}
+                       AND TRIM(COALESCE(t.destinataire, '')) != ''
+                       AND LOWER(TRIM(t.destinataire)) NOT IN (SELECT LOWER(name) FROM recipients)
+                ), recent AS (
+                    SELECT LOWER(TRIM(t.destinataire)) AS name,
+                           MAX(t.transaction_date) AS day, MAX(t.id) AS id
+                      FROM transactions t
+                     WHERE {_PAYEE_ROW}
+                       AND t.transaction_date >= date('now', '-90 days')
+                     GROUP BY 1
+                )
+                SELECT n.name FROM names n
+                  LEFT JOIN recent r ON r.name = LOWER(n.name)
+                 ORDER BY r.day IS NULL, r.day DESC, r.id DESC, n.name COLLATE NOCASE
                  LIMIT ?
             """, (limit,)).fetchall()
         return [row[0] for row in rows]
+
+    def last_account_for_recipient(self, name: str) -> Optional[int]:
+        """The account of the latest line typed for this recipient, if any."""
+        with self.db_connection(commit=False) as conn:
+            row = conn.execute(f"""
+                SELECT t.account_id FROM transactions t
+                 WHERE {_PAYEE_ROW} AND LOWER(TRIM(t.destinataire)) = LOWER(TRIM(?))
+                 ORDER BY t.transaction_date DESC, t.id DESC LIMIT 1
+            """, (name,)).fetchone()
+        return row[0] if row else None
 
     def add_recipient(self, name: str) -> Dict[str, Any]:
         """Create a recipient no transaction uses yet.

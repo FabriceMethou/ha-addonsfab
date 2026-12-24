@@ -753,6 +753,7 @@ def auto_categorize_transaction(
                 "source": "rule",
                 "rule_id": rule['id'],
                 "rule_text": rule['match_text'],
+                "account_id": db.last_account_for_recipient(recipient),
             }
 
         if not recipient:
@@ -781,6 +782,8 @@ def auto_categorize_transaction(
             "source":       "history",
             "total_transactions": sum(s['count'] for s in suggestions),
             "all_suggestions": suggestions,  # full breakdown for UI if needed
+            # Where this shop was last paid from: the add window's empty account.
+            "account_id":   db.last_account_for_recipient(recipient),
         }
 
     except HTTPException:

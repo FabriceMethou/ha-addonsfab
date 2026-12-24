@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.77.0
+
+**What changes for you**
+- **Adding a line is faster: the shop fills in the rest.** Pick or type a shop you already use and the category chooses itself, when at least 3 earlier lines were nearly always filed there. A small note says it was suggested from history. If you choose a category yourself, it stays
+- **The account fills in too**, with the last one used for that shop ("Last used for…"), but only while no account is chosen
+- **After you press Add transaction, the cursor goes back to Amount**, ready for the next line
+- **Two arrows beside the date** go one day back or forward
+- **The shops you used lately come first** in the Recipient list, the latest on top. The others follow by name
+- **"Maybe already added"** shows under the amount when a line with the same amount is already there on that day and account, for example from Phone payments. It is only a reminder: you can still add the line
+- **Suggest category** now says so when nothing has been filed for a shop yet, instead of doing nothing
+
 ## 2.76.1
 
 **What changes for you**
