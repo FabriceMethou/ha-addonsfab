@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.80.0
+
+**What changes for you**
+- **A new dashboard, about the month you are in.** The first thing you see is what is left in this month's budgets, and how much that makes a day until the end of the month, once the bills are paid
+- **What needs you, in colour beside it.** A budget that is over, one going too fast, phone payments to check, last month to close. Click one to go there. When nothing needs you, it says so
+- **On the 31st you will have about…** What is in your bank accounts and cash today, plus the salaries still to come, minus the bills still to come and your budgets. Savings and investments are not in it, and money you still plan to invest or move to savings is not taken off. Spending in a category without a monthly budget can't be guessed either, only its bills
+- **The month as a dial.** Each bill to come stands on its day, longer when it is bigger, and the salaries are in green. A bill or a salary that should be there by now is marked "not seen yet"
+- **Salaries are expected from your last three months.** If one has changed too much to guess, it is left out and the page says so. One-off money is never guessed
+- **"On track to save"** replaces "Saved" until the salaries are in
+- **Add it and Not a bill** are now behind "Open the bills list" under the dial
+- **Your dashboard layout starts again, once.** What you own, accounts, investments, savings goals, the forecast and the 6-month chart are hidden to begin with. Edit dashboard brings back the ones you want, in your order
+- Changing a budget, a loan or an account now updates the dashboard straight away, like adding a line does
+- Earlier months show their totals and budgets, without the dial. The dashboard no longer compares with the month before; Reports still does
+
 ## 2.79.0
 
 **What changes for you**

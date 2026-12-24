@@ -31,6 +31,25 @@ export function formatCurrency(
   }).format(amount);
 }
 
+/** The same without cents, for the dashboard's large figures: "€2,190". */
+export function formatWhole(amount: number, currency: string = "EUR"): string {
+  return new Intl.NumberFormat(USER_LOCALE, {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+    // Never "-€0".
+  }).format(Math.round(amount) || 0);
+}
+
+/** 1 → "1st", 22 → "22nd". */
+export function ordinal(day: number): string {
+  const suffix =
+    day % 100 >= 11 && day % 100 <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  return `${day}${suffix}`;
+}
+
 /** A date as the household reads it, the same on every page: "7 Dec 2026"
  *  (2.54.0). Takes "YYYY-MM-DD" or an ISO date-time; "" for nothing. */
 export function formatDate(value: string | null | undefined): string {

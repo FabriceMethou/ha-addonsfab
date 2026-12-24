@@ -1,58 +1,61 @@
 /**
- * The dashboard (new look 2.32.0, the only one since 2.52.0).
+ * The dashboard: the month in progress (2.80.0, mockup "The month").
  *
- * One answer first (what is left in this month's budgets), then what needs a
- * look, the month in numbers, net worth, where the money went and the
- * investments. Each block can be hidden or moved ("Edit dashboard"), per
- * person, on this browser. Blocks that need features not built yet (bills to
- * come, payments to check, the yearly return) are left out until they exist.
+ * The answer first (what is left in the budgets, and a day), beside what needs
+ * someone. Then the money on the month's last day with the bills and salaries
+ * to come, the month's totals, the budgets, and what was spent outside them.
+ * The other blocks are hidden until chosen: "Edit dashboard" shows, hides and
+ * moves each one, per person, on this browser.
  *
  * Its cache keys are shared with other pages: a key must hold the same data
  * shape everywhere (2.44.1).
  */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { addMonths, endOfMonth, format, isSameMonth, startOfMonth, subMonths } from "date-fns";
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
-import {
-  investmentsAPI, reportsAPI, settingsAPI, transactionsAPI,
-} from "../services/api";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
+import { investmentsAPI, settingsAPI, transactionsAPI } from "../services/api";
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
-import { useLastLineEntered } from "../hooks/useLastLineEntered";
-import UpcomingBills, { useUpcomingBills } from "../components/UpcomingBills";
-import MonthClose, { showsMonthClose, useMonthClose } from "../components/MonthClose";
-import SpendingForecast, { useSpendingForecast } from "../components/SpendingForecast";
-import { formatCurrency } from "../lib/utils";
+import MonthClose from "../components/MonthClose";
+import SpendingForecast from "../components/SpendingForecast";
+import { formatCurrency, formatWhole } from "../lib/utils";
 import { subtractMoney } from "../lib/money";
 import { useAuth } from "../contexts/AuthContext";
 import {
-  AccountsBlock, BudgetsBlock, GoalsBlock, IncomeBlock, InOutBlock, InvestmentsBlock, NetWorthBlock, OwnersBlock,
-  SpendingBlock, card, useBudgetsVsActual,
+  AccountsBlock, BudgetsBlock, GoalsBlock, IncomeBlock, InOutBlock, InvestmentsBlock, NetWorthBlock,
+  OutsideBudgetsBlock, SpendingBlock, card, useSpendingByCategory,
 } from "../components/dashboard/DashboardBlocks";
+import { BigFigure } from "../components/dashboard/BigFigure";
+import MonthAheadBlock from "../components/dashboard/MonthAhead";
+import { ActionTiles, BudgetHero } from "../components/dashboard/MonthTop";
+import { useMonthAhead } from "../components/dashboard/useMonthAhead";
 
-type BlockId = "attention" | "close" | "bills" | "month" | "owners" | "networth" | "accounts" | "spending" | "income"
-  | "trend" | "budgets" | "forecast" | "goals" | "investments";
-const BLOCKS: { id: BlockId; label: string }[] = [
-  { id: "attention", label: "Budgets nearly used or over" },
-  { id: "close", label: "Close last month" },
-  { id: "bills", label: "Bills coming up" },
-  { id: "month", label: "This month" },
-  { id: "owners", label: "Who spent what" },
-  { id: "networth", label: "What you own, minus debts" },
-  { id: "accounts", label: "Accounts" },
-  { id: "spending", label: "Where the money went" },
-  { id: "income", label: "Where the money came from" },
-  { id: "trend", label: "In and out, last 6 months" },
+type BlockId = "ahead" | "month" | "budgets" | "outside" | "networth" | "accounts" | "spending" | "income"
+  | "trend" | "forecast" | "goals" | "investments";
+const BLOCKS: { id: BlockId; label: string; hidden?: boolean }[] = [
+  { id: "ahead", label: "The end of the month and the bills to come" },
+  { id: "month", label: "Money in, spent, saved" },
   { id: "budgets", label: "Budgets" },
-  { id: "forecast", label: "Spending forecast" },
-  { id: "goals", label: "Savings goals" },
-  { id: "investments", label: "Investments" },
+  { id: "outside", label: "Outside the budgets, and who spent what" },
+  { id: "networth", label: "What you own, minus debts", hidden: true },
+  { id: "accounts", label: "Accounts", hidden: true },
+  { id: "spending", label: "Where the money went", hidden: true },
+  { id: "income", label: "Where the money came from", hidden: true },
+  { id: "trend", label: "In and out, last 6 months", hidden: true },
+  { id: "forecast", label: "Spending forecast", hidden: true },
+  { id: "goals", label: "Savings goals", hidden: true },
+  { id: "investments", label: "Investments", hidden: true },
 ];
+/** Side by side when there is room; every other block takes the whole width. */
+const WIDTH: Partial<Record<BlockId, string>> = { budgets: "flex-[7_1_460px]", outside: "flex-[5_1_330px]" };
 
 interface Layout { order: BlockId[]; hidden: BlockId[] }
-const DEFAULT_LAYOUT: Layout = { order: BLOCKS.map((b) => b.id), hidden: [] };
+const DEFAULT_LAYOUT: Layout = {
+  order: BLOCKS.map((b) => b.id),
+  hidden: BLOCKS.filter((b) => b.hidden).map((b) => b.id),
+};
 
 function readLayout(key: string): Layout {
   try {
@@ -70,10 +73,6 @@ function readLayout(key: string): Layout {
   return DEFAULT_LAYOUT;
 }
 
-
-// Spelled out so Tailwind keeps each class: 4 to 6 cards in "This month".
-const XL_COLUMNS: Record<number, string> = { 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
-
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -82,13 +81,12 @@ export default function DashboardPage() {
   const isCurrentMonth = isSameMonth(viewDate, today);
   const monthStart = format(startOfMonth(viewDate), "yyyy-MM-dd");
   const monthEnd = format(endOfMonth(viewDate), "yyyy-MM-dd");
-  const previous = subMonths(viewDate, 1);
-  const prevStart = format(startOfMonth(previous), "yyyy-MM-dd");
-  const prevEnd = format(endOfMonth(previous), "yyyy-MM-dd");
 
-  const layoutKey = `dashboard-layout:${user?.username ?? ""}`;
+  // A new key in 2.80.0: every block changed, so everyone starts from the new layout.
+  const layoutKey = `dashboard-month:${user?.username ?? ""}`;
   const [layout, setLayout] = useState<Layout>(() => readLayout(layoutKey));
   const [editing, setEditing] = useState(false);
+  const [closing, setClosing] = useState(false);
   const saveLayout = (next: Layout) => {
     setLayout(next);
     try { localStorage.setItem(layoutKey, JSON.stringify(next)); } catch { /* this visit only */ }
@@ -101,6 +99,7 @@ export default function DashboardPage() {
   });
   const currency = settings?.display_currency || "EUR";
   const money = (amount: number) => formatCurrency(amount, currency);
+  const whole = (amount: number) => formatWhole(amount, currency);
 
   const summary = useQuery({
     queryKey: ["transactions-summary", monthStart, monthEnd],
@@ -112,64 +111,24 @@ export default function DashboardPage() {
     queryFn: async () => (await transactionsAPI.getSummary({
       start_date: monthStart, end_date: monthEnd, occasion: "exceptional" })).data,
   });
-  const { data: prevSummary } = useQuery({
-    queryKey: ["transactions-summary-previous", prevStart, prevEnd],
-    queryFn: async () => (await transactionsAPI.getSummary({ start_date: prevStart, end_date: prevEnd })).data,
-  });
-  const netWorth = useQuery({
-    queryKey: ["net-worth"],
-    queryFn: async () => (await reportsAPI.getNetWorth()).data,
-  });
-  const { data: budgets } = useBudgetsVsActual(viewDate);
   const { data: invested } = useQuery({
     queryKey: ["monthly-investments", monthStart, monthEnd],
     queryFn: async () => (await investmentsAPI.getMonthly({ start_date: monthStart, end_date: monthEnd })).data,
   });
-  const { data: prevInvested } = useQuery({
-    queryKey: ["monthly-investments-previous", prevStart, prevEnd],
-    queryFn: async () => (await investmentsAPI.getMonthly({ start_date: prevStart, end_date: prevEnd })).data,
-  });
-
-  const { data: forecast } = useSpendingForecast(viewDate);
+  const { data: spending } = useSpendingByCategory(viewDate);
+  const { data: ahead } = useMonthAhead(isCurrentMonth);
 
   const showTransactions = (flow: string, occasion?: string) =>
     navigate("/transactions", { state: { presetFilters: { start_date: monthStart, end_date: monthEnd, flow, occasion } } });
 
   // ── Figures ───────────────────────────────────────────────────────────────
-  const monthly = useMemo(
-    () => (Array.isArray(budgets) ? budgets : []).filter((b: any) => b.period !== "yearly"),
-    [budgets],
-  );
-  const budgeted = monthly.reduce((sum: number, b: any) => sum + (b.budget || 0), 0);
-  const spentInBudgets = monthly.reduce((sum: number, b: any) => sum + Math.max(0, b.actual || 0), 0);
-  const leftInBudgets = subtractMoney(budgeted, spentInBudgets);
-  const spentPct = budgeted > 0 ? Math.min(100, (spentInBudgets / budgeted) * 100) : 0;
-
-  const { data: bills } = useUpcomingBills();
-  const { data: monthClose } = useMonthClose();
-  const lastLineEntered = useLastLineEntered();
-  const monthKey = format(today, "yyyy-MM");
-  const billsThisMonth = (bills?.soon || [])
-    .filter((b) => b.due_date.startsWith(monthKey))
-    .reduce((sum, b) => sum + b.amount, 0);
-
-  const nearlyUsed = (Array.isArray(budgets) ? budgets : [])
-    .filter((b: any) => (b.percentage ?? 0) >= 80)
-    .sort((a: any, b: any) => (b.percentage ?? 0) - (a.percentage ?? 0))
-    .slice(0, 4);
-
   const income = summary.data?.total_income ?? 0;
   const spent = summary.data?.total_expense ?? 0;
   const exceptional = exceptionalSummary?.total_expense ?? 0;
   const saved = subtractMoney(income, spent);
-  const prevIncome = prevSummary?.total_income ?? 0;
-  const prevSpent = prevSummary?.total_expense ?? 0;
   const investedNow = invested?.total_invested ?? 0;
-  const investedBefore = prevInvested?.total_invested ?? 0;
   // Paid back on loans (2.43.0): it left the accounts without being spent.
   const repaidNow = invested?.loan_capital_repaid ?? 0;
-  const repaidBefore = prevInvested?.loan_capital_repaid ?? 0;
-  const prevName = format(previous, "MMMM");
   // Investing is one use of what was saved; net of sales, so swapping funds is not new money.
   const netInvested = invested?.net_invested ?? investedNow;
   const takenOut = subtractMoney(investedNow, netInvested);
@@ -187,108 +146,81 @@ export default function DashboardPage() {
           : `Kept ${money(keptInCash)} in cash`)
     + (takenOut > 0.005 && netInvested >= 0 ? ` (after ${money(takenOut)} sold or taken out)` : "");
 
-  const compare = (now: number, before: number, moreIsGood: boolean) => {
-    // A month in progress against a whole month says nothing yet ("−100%" on
-    // the 2nd): show last month's figure as a reference instead.
-    if (isCurrentMonth) return { text: `All of ${prevName}: ${money(before)}`, tone: "muted" };
-    const diff = subtractMoney(now, before);
-    if (Math.abs(diff) < 0.005) return { text: `Same as ${prevName}`, tone: "muted" };
-    const more = diff > 0;
-    return {
-      text: `${money(Math.abs(diff))} ${more ? "more" : "less"} than ${prevName}`,
-      tone: more === moreIsGood ? "good" : "muted",
-    };
-  };
+  // Until the month's salaries are in, "saved" would read as a loss: say where it is heading.
+  const heading = isCurrentMonth && ahead && ahead.income.length > 0 ? ahead : undefined;
+  const largest = (spending ?? []).filter((c: any) => !c.with_loans && (c.total ?? 0) > 0)
+    .sort((a: any, b: any) => b.total - a.total)[0];
+  const result = heading
+    ? {
+        label: heading.on_track < 0 ? "On track to spend more than comes in" : "On track to save",
+        value: Math.abs(heading.on_track), good: heading.on_track >= 0,
+        note: !heading.has_budgets ? "Not counting the everyday spending still to come"
+          : heading.on_track < 0 ? "If every budget is used up" : "Even if every budget is used up",
+      }
+    : {
+        label: "Saved", value: saved, good: saved >= 0,
+        note: income <= 0 && spent <= 0 ? "Nothing came in yet"
+          : `${income > 0 ? `${Math.round((saved / income) * 100)}% of what came in` : "Nothing came in yet"}. ${savingsWent}`,
+      };
+  const apart = [
+    { label: "Exceptional", value: exceptional, flow: "expense", occasion: "exceptional", hint: "Holiday, friends & family: part of Spent" },
+    { label: "Invested", value: investedNow, flow: "invested", hint: "Not spending: it is still yours" },
+    { label: "Paid back on loans", value: repaidNow, flow: "loan_repaid", hint: "Not spending: what you owe went down" },
+  ].filter((k) => k.value > 0.005);
 
-
-  if (summary.isLoading || netWorth.isLoading) return <DashboardSkeleton />;
-  if (summary.isError || netWorth.isError) {
+  if (summary.isLoading) return <DashboardSkeleton />;
+  if (summary.isError) {
     return <QueryError message="The dashboard could not load. Please try again." onRetry={() => window.location.reload()} />;
   }
 
   // ── Blocks ────────────────────────────────────────────────────────────────
-  const tone = (t: string) => (t === "good" ? "text-success" : "text-foreground-muted");
-
   const blocks: Record<BlockId, JSX.Element | null> = {
-    owners: <OwnersBlock viewDate={viewDate} currency={currency} />,
-    accounts: <AccountsBlock currency={currency} />,
-    income: <IncomeBlock viewDate={viewDate} currency={currency} />,
-    trend: <InOutBlock currency={currency} />,
-    budgets: <BudgetsBlock viewDate={viewDate} currency={currency} />,
-    forecast: forecast?.prediction ? <SpendingForecast viewDate={viewDate} currency={currency} className={`${card} p-6`} /> : null,
-    goals: <GoalsBlock currency={currency} />,
-    attention: (
-      <section aria-labelledby="att-title" className={`${card} p-5 flex flex-col gap-4`}>
-        <h2 id="att-title" className="text-base font-semibold text-foreground">Budgets nearly used or over</h2>
-        {nearlyUsed.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm text-foreground-muted">
-            <CheckCircle2 className="w-5 h-5 text-success" />
-            All budgets are on track. Nothing to check.
-          </p>
-        ) : nearlyUsed.map((b: any) => {
-          const over = (b.difference ?? 0) < 0;
-          const pct = Math.min(100, b.percentage ?? 0);
-          return (
-            <div key={b.budget_id} className="flex flex-col gap-1.5">
-              <div className="flex justify-between gap-3 text-sm">
-                <span className="text-foreground">{b.type_name}{b.owner_name ? ` (${b.owner_name})` : ""}</span>
-                <span className="tabular-nums text-foreground-muted">{money(b.actual)} of {money(b.budget)}</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden">
-                <div className={`h-full rounded-full ${over ? "bg-error" : "bg-warning"}`}
-                     style={{ width: `${pct}%` }} />
-              </div>
-              <span className={`text-xs ${over ? "text-error" : "text-warning"}`}>
-                {over ? `${money(-b.difference)} over` : `${money(b.difference)} left`}
-                {b.period === "yearly" ? ` · ${b.period_key} so far` : ""}
-              </span>
-            </div>
-          );
-        })}
-        <Link to="/budgets" className="mt-auto text-sm text-primary hover:underline">All budgets →</Link>
-      </section>
-    ),
+    ahead: isCurrentMonth ? <MonthAheadBlock /> : null,
     month: (
       <section aria-labelledby="month-title" className="flex flex-col gap-3">
-        <h2 id="month-title" className="text-lg font-semibold text-foreground">This month</h2>
-        <div className={`grid gap-4 grid-cols-2 ${XL_COLUMNS[4 + Number(repaidNow > 0.005 || repaidBefore > 0.005) + Number(exceptional > 0.005)]}`}>
+        <h2 id="month-title" className="sr-only">{isCurrentMonth ? "This month" : format(viewDate, "MMMM")}</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
           {[
-            { label: "Money in", value: income, note: compare(income, prevIncome, true), flow: "income" },
-            { label: "Spent", value: spent, note: compare(spent, prevSpent, false), flow: "expense" },
-            ...(exceptional > 0.005
-              ? [{ label: "Exceptional", value: exceptional,
-                   note: { text: "Holiday, friends & family: part of Spent", tone: "muted" },
-                   flow: "expense", occasion: "exceptional" }]
-              : []),
-            { label: "Saved", value: saved,
-              note: { text: `${income > 0 ? `${Math.round((saved / income) * 100)}% of what came in` : "Nothing came in yet"}. ${savingsWent}`, tone: "muted" },
-              flow: "savings" },
-            { label: "Invested", value: investedNow, note: compare(investedNow, investedBefore, true), flow: "invested" },
-            ...(repaidNow > 0.005 || repaidBefore > 0.005
-              ? [{ label: "Paid back on loans", value: repaidNow,
-                   note: { text: "Not spending: what you owe went down", tone: "muted" }, flow: "loan_repaid" }]
-              : []),
+            { label: "Money in", value: income, flow: "income", tile: `${card} text-foreground hover:bg-card-hover`,
+              note: heading ? `And ${whole(heading.income_total)} still to come` : income > 0 ? "" : "Nothing came in yet" },
+            { label: "Spent", value: spent, flow: "expense", tile: `${card} text-foreground hover:bg-card-hover`,
+              note: largest ? `${whole(largest.total)} of it is ${largest.category}` : "" },
+            { ...result, flow: "savings",
+              tile: Math.abs(result.value) < 0.005 ? `${card} text-foreground hover:bg-card-hover`
+                : `rounded-2xl text-white hover:brightness-110 ${result.good ? "bg-tile-green" : "bg-tile-red"}` },
           ].map((k) => (
-            <button key={k.label} type="button" onClick={() => showTransactions(k.flow, "occasion" in k ? k.occasion : undefined)}
-                    className={`${card} p-5 text-left flex flex-col justify-start hover:bg-card-hover transition-colors [&:last-child:nth-child(odd)]:col-span-2 xl:[&:last-child:nth-child(odd)]:col-span-1`}
-                    aria-label={`${k.label}: ${money(k.value)}. Show the lines`}>
-              <div className="text-sm text-foreground-muted">{k.label}</div>
-              <div className="text-2xl font-semibold tabular-nums text-foreground mt-1.5 mb-1">{money(k.value)}</div>
-              <div className={`text-xs ${tone(k.note.tone)}`}>{k.note.text}</div>
+            <button key={k.flow} type="button" onClick={() => showTransactions(k.flow)}
+                    className={`${k.tile} p-6 sm:px-7 text-left flex flex-col justify-start gap-1 transition`}
+                    aria-label={`${k.label}: ${money(k.value)}. ${k.note ? `${k.note}. ` : ""}Show the lines`}>
+              <span className="text-lg font-medium">{k.label}</span>
+              <span className="w-full"><BigFigure text={whole(k.value)} max={56} /></span>
+              <span className="text-[15px]">{k.note}</span>
             </button>
           ))}
         </div>
+        {apart.length > 0 && (
+          <div className="flex flex-wrap gap-3">
+            {apart.map((k) => (
+              <button key={k.label} type="button" onClick={() => showTransactions(k.flow, k.occasion)} title={k.hint}
+                      aria-label={`${k.label}: ${money(k.value)}. ${k.hint}. Show the lines`}
+                      className={`${card} flex-1 basis-[240px] px-6 py-3 flex items-baseline justify-between gap-4 text-left hover:bg-card-hover transition-colors`}>
+                <span className="text-foreground-muted">{k.label}</span>
+                <span className="font-semibold tabular-nums text-foreground">{money(k.value)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
     ),
+    budgets: <BudgetsBlock viewDate={viewDate} currency={currency} />,
+    outside: <OutsideBudgetsBlock viewDate={viewDate} currency={currency} />,
     networth: <NetWorthBlock viewDate={viewDate} currency={currency} />,
+    accounts: <AccountsBlock currency={currency} />,
     spending: <SpendingBlock viewDate={viewDate} currency={currency} />,
-    // Nothing to close (switched off, or nothing to check): no block.
-    close: showsMonthClose(monthClose) ? <MonthClose compact className={`${card} p-5`} /> : null,
-    bills: (
-      <div className={`${card} p-5`}>
-        <UpcomingBills />
-      </div>
-    ),
+    income: <IncomeBlock viewDate={viewDate} currency={currency} />,
+    trend: <InOutBlock currency={currency} />,
+    forecast: <SpendingForecast viewDate={viewDate} currency={currency} className={`${card} p-6`} />,
+    goals: <GoalsBlock currency={currency} />,
     investments: <InvestmentsBlock currency={currency} />,
   };
 
@@ -304,9 +236,9 @@ export default function DashboardPage() {
     saveLayout({ ...layout, hidden: layout.hidden.includes(id) ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id] });
 
   return (
-    <div className="flex flex-col gap-6 max-w-[1400px]">
+    <div className="flex flex-col gap-3 max-w-[1400px]">
       {/* Month */}
-      <header className="flex flex-wrap items-center gap-3">
+      <header className="flex flex-wrap items-center gap-3 mb-2">
         <button type="button" onClick={() => setViewDate(subMonths(viewDate, 1))} aria-label="Previous month"
                 className="w-10 h-10 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-surface-hover">
           <ChevronLeft className="w-5 h-5" />
@@ -365,54 +297,25 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* The answer first */}
-      <section aria-labelledby="hero-title" className={`${card} p-7 flex flex-col gap-4`}>
-        {budgeted > 0 ? (
-          <>
-            <div>
-              <div id="hero-title" className="text-sm text-foreground-muted mb-1.5">
-                Left in {isCurrentMonth ? "this month's" : `${format(viewDate, "MMMM")}'s`} budgets
-              </div>
-              <div className={`text-4xl font-semibold tabular-nums tracking-tight ${leftInBudgets < 0 ? "text-error" : "text-foreground"}`}>
-                {leftInBudgets < 0 ? `${money(-leftInBudgets)} over` : money(leftInBudgets)}
-              </div>
-              {isCurrentMonth && (
-                <div className="text-sm text-foreground-muted mt-2">
-                  {(() => {
-                    const daysLeft = Math.max(0, endOfMonth(today).getDate() - today.getDate());
-                    const days = daysLeft === 0 ? "Last day of the month." : `${daysLeft} day${daysLeft === 1 ? "" : "s"} to go.`;
-                    return billsThisMonth > 0 ? `${days} Bills still to come this month: ${money(billsThisMonth)}.` : days;
-                  })()}
-                </div>
-              )}
-              {isCurrentMonth && lastLineEntered && (
-                <div className="text-sm text-foreground-muted mt-1">{lastLineEntered}</div>
-              )}
-            </div>
-            <div role="img" aria-label={`${money(spentInBudgets)} spent of ${money(budgeted)} budgeted`}
-                 className="h-2.5 rounded-full bg-surface-hover overflow-hidden">
-              <div className={`h-full rounded-full ${leftInBudgets < 0 ? "bg-error" : "bg-primary"}`} style={{ width: `${spentPct}%` }} />
-            </div>
-            <div className="flex flex-wrap gap-6 text-sm text-foreground-muted">
-              <span>Spent <strong className="font-semibold tabular-nums text-foreground">{money(spentInBudgets)}</strong></span>
-              <span>of <strong className="font-semibold tabular-nums text-foreground">{money(budgeted)}</strong> budgeted</span>
-            </div>
-          </>
-        ) : (
-          <div>
-            <div id="hero-title" className="text-sm text-foreground-muted mb-1.5">Spent so far in {format(viewDate, "MMMM")}</div>
-            <div className="text-4xl font-semibold tabular-nums tracking-tight text-foreground">{money(spent)}</div>
-            <p className="text-sm text-foreground-muted mt-2">
-              Set monthly budgets on the <Link to="/budgets" className="text-primary hover:underline">Budgets page</Link> to see here what is left to spend.
-            </p>
+      {/* The answer first, then what needs someone */}
+      <div className="flex flex-wrap gap-3">
+        <div className="flex-[8_1_480px] min-w-0 grid">
+          <BudgetHero viewDate={viewDate} currency={currency} spent={spent} />
+        </div>
+        {isCurrentMonth && (
+          <div className="flex-[4_1_300px] min-w-0 grid">
+            <ActionTiles currency={currency} closing={closing} onClosing={() => setClosing(!closing)} />
           </div>
         )}
-      </section>
+      </div>
+      {isCurrentMonth && closing && <MonthClose className={`${card} p-6`} />}
 
-      {layout.order.filter((id) => !layout.hidden.includes(id) && blocks[id]).map((id) => (
-        // A block with nothing to show renders nothing: no empty gap for it.
-        <div key={id} className="empty:hidden">{blocks[id]}</div>
-      ))}
+      <div className="flex flex-wrap gap-3">
+        {layout.order.filter((id) => !layout.hidden.includes(id) && blocks[id]).map((id) => (
+          // A block with nothing to show renders nothing: no empty gap for it.
+          <div key={id} className={`${WIDTH[id] ?? "basis-full"} min-w-0 empty:hidden`}>{blocks[id]}</div>
+        ))}
+      </div>
     </div>
   );
 }

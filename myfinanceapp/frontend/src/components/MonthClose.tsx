@@ -1,11 +1,11 @@
 /**
- * "Close the month" (2.48.0): last month's checklist, on both dashboards.
+ * "Close the month" (2.48.0): last month's checklist, opened
+ * from its tile on the dashboard (2.80.0).
  * Each account with a bank statement is stamped ("Mark as checked" on Import
  * bank statement) up to the month's last day, and each person ticks "I've
  * added all my lines". Once everything is ticked, the month's review is sent
  * on Signal (app/month_close.py). Colours by name, so it suits both looks.
  */
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
@@ -54,6 +54,16 @@ export function useMonthClose() {
   });
 }
 
+/** What is left to do, "2 accounts and 1 person"; "" when nothing is. */
+export function leftToClose(state: MonthCloseState): string {
+  const accounts = state.accounts.filter((a) => !a.checked).length;
+  const people = state.people.filter((p) => !p.done).length;
+  return [
+    accounts && `${accounts} account${accounts > 1 ? 's' : ''}`,
+    people && `${people} ${people > 1 ? 'people' : 'person'}`,
+  ].filter(Boolean).join(' and ');
+}
+
 /** Whether the dashboard shows the card at all. */
 export function showsMonthClose(state?: MonthCloseState) {
   return !!state && state.enabled && state.has_work;
@@ -64,17 +74,14 @@ const day = (iso: string) => format(new Date(`${iso.slice(0, 10)}T00:00:00`), 'd
 const moment = (stamp: string) => format(new Date(`${stamp.replace(' ', 'T')}Z`), 'd MMMM');
 const nameOf = (username: string) => username.charAt(0).toUpperCase() + username.slice(1);
 
-/** compact (the new-look dashboard): one line until opened, so a chore does not outshout the month. */
-export default function MonthClose({ className = '', compact = false }: { className?: string; compact?: boolean }) {
+/** Opened from its tile on the dashboard (2.80.0). */
+export default function MonthClose({ className = '' }: { className?: string }) {
   const { data } = useMonthClose();
-  // Folded on the compact dashboard once started; open while nothing is done.
-  const [openChoice, setOpen] = useState<boolean | null>(null);
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const checkAccount = useMutation({
     mutationFn: ({ id, done }: { id: number; done: boolean }) => monthCloseAPI.checkAccount(data!.month, id, done),
-    onMutate: () => setOpen(true),
     onSuccess: (response) => {
       queryClient.setQueryData(['month-close'], response.data);
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -86,7 +93,6 @@ export default function MonthClose({ className = '', compact = false }: { classN
 
   const tick = useMutation({
     mutationFn: (done: boolean) => monthCloseAPI.tick(data!.month, done),
-    onMutate: () => setOpen(true),
     onSuccess: (response) => {
       queryClient.setQueryData(['month-close'], response.data);
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -100,13 +106,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
   const state = data!;
   const steps = state.accounts.length + state.people.length;
   const doneSteps = state.accounts.filter((a) => a.checked).length + state.people.filter((p) => p.done).length;
-  const open = openChoice ?? (!compact || doneSteps === 0);
-  const accountsLeft = state.accounts.filter((a) => !a.checked).length;
-  const peopleLeft = state.people.filter((p) => !p.done).length;
-  const left = [
-    accountsLeft && `${accountsLeft} account${accountsLeft > 1 ? 's' : ''}`,
-    peopleLeft && `${peopleLeft} ${peopleLeft > 1 ? 'people' : 'person'}`,
-  ].filter(Boolean).join(' and ');
+  const left = leftToClose(state);
   const mine = state.people.find((p) => p.username === state.me);
   // Once its review went, the month is closed: the list is history.
   const closed = !!state.review_sent_at;
@@ -121,12 +121,6 @@ export default function MonthClose({ className = '', compact = false }: { classN
             {left ? `${left} left` : 'All done'}
           </span>
         )}
-        {!closed && compact && (
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="close-steps"
-                  className="h-10 px-4 rounded-lg border border-border text-sm text-foreground hover:bg-surface-hover transition-colors">
-            {open ? 'Hide' : doneSteps === 0 ? 'Start' : 'Continue'}
-          </button>
-        )}
       </div>
 
       {closed ? (
@@ -137,14 +131,14 @@ export default function MonthClose({ className = '', compact = false }: { classN
             <Link to="/reports" className="text-primary hover:underline">Open the review</Link>
           </span>
         </p>
-      ) : open && (
-        <p id="close-steps" className="text-sm text-foreground-muted">
+      ) : (
+        <p className="text-sm text-foreground-muted">
           Check that every line of {state.label} is in, and that each account below agrees with the bank.
           When everything here is ticked, the month's review is sent on Signal.
         </p>
       )}
 
-      {!closed && open && state.accounts.length > 0 && (
+      {!closed && state.accounts.length > 0 && (
         <div>
           <div className="text-xs font-semibold text-foreground-muted mb-1.5">Accounts checked up to {day(state.month_end)}</div>
           <ul className="flex flex-col gap-2">
@@ -187,7 +181,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
         </div>
       )}
 
-      {!closed && open && state.people.length > 0 && (
+      {!closed && state.people.length > 0 && (
         <div>
           <div className="text-xs font-semibold text-foreground-muted mb-1.5">All lines added</div>
           <ul className="flex flex-col gap-2">
@@ -208,7 +202,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
         </div>
       )}
 
-      {!closed && open && state.reminders !== 'on' && (
+      {!closed && state.reminders !== 'on' && (
         <p className="text-xs text-foreground-subtle">
           {state.reminders === 'paused' && state.paused_until
             ? `Reminders are paused until ${day(state.paused_until)}.`
@@ -217,7 +211,7 @@ export default function MonthClose({ className = '', compact = false }: { classN
         </p>
       )}
 
-      {!closed && open && mine && (
+      {!closed && mine && (
         <Button
           variant={mine.done ? 'outline' : 'default'}
           aria-pressed={mine.done}

@@ -9,19 +9,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { format, isSameMonth } from "date-fns";
 import { reportsAPI } from "../services/api";
-import { formatCurrency } from "../lib/utils";
+import { formatCurrency, ordinal } from "../lib/utils";
 
 /** "2026-10" → "October 2026". */
 const monthName = (month: string) => format(new Date(`${month}-01T00:00:00`), "MMMM yyyy");
-
-/** 1 → "1st", 22 → "22nd". */
-function ordinal(day: number): string {
-  const suffix =
-    day % 100 >= 11 && day % 100 <= 13
-      ? "th"
-      : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
-  return `${day}${suffix}`;
-}
 
 /** A past month asks for the review of its forecast; this month for the forecast. */
 export function useSpendingForecast(viewDate: Date) {

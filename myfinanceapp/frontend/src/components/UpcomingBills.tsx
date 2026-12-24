@@ -4,7 +4,7 @@
  * paid in past months (predictions.upcoming_bills). ✕ says a line is not a
  * bill (2.75.0); only that choice is saved. "Add it" (2.79.0) opens the add
  * window on what is due this month.
- * One component on both dashboards; colours by name, so it suits both looks.
+ * Opens under the month's dial on the dashboard (2.80.0, dashboard/MonthAhead).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';

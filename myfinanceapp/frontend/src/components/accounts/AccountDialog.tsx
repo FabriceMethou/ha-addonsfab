@@ -85,8 +85,7 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
   const createAccountMutation = useMutation({
     mutationFn: (data: any) => accountsAPI.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      queryClient.invalidateQueries();
       onClose();
       toast.success("Account created successfully!");
     },
@@ -100,8 +99,7 @@ export default function AccountDialog({ editingItem, onClose }: { editingItem: a
   const updateAccountMutation = useMutation({
     mutationFn: ({ id, data }: any) => accountsAPI.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      queryClient.invalidateQueries();
       onClose();
       toast.success("Account updated successfully!");
     },

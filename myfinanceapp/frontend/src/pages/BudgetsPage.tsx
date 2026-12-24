@@ -93,8 +93,7 @@ export default function BudgetsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => budgetsAPI.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["budgets"] });
-      queryClient.invalidateQueries({ queryKey: ["budget-vs-actual"] });
+      queryClient.invalidateQueries();
       setDeleteConfirm(null);
       toast.success("Budget deleted successfully!");
     },

@@ -64,8 +64,7 @@ export default function AccountsList({
   const recalculateBalancesMutation = useMutation({
     mutationFn: () => accountsAPI.recalculateBalances(),
     onSuccess: (response) => {
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      queryClient.invalidateQueries();
       const { accounts_updated, transactions_processed } = response.data;
       toast.success(
         `Recalculated ${accounts_updated} account balance${accounts_updated !== 1 ? "s" : ""} from ${transactions_processed} transaction${transactions_processed !== 1 ? "s" : ""}.`,

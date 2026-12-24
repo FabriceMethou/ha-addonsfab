@@ -73,8 +73,7 @@ export default function DebtDialog({ editingDebt, onClose }: { editingDebt: any 
   const createMutation = useMutation({
     mutationFn: (data: any) => debtsAPI.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debts"] });
-      queryClient.invalidateQueries({ queryKey: ["debts-summary"] });
+      queryClient.invalidateQueries();
       onClose();
       toast.success("Debt created successfully!");
     },
@@ -89,8 +88,7 @@ export default function DebtDialog({ editingDebt, onClose }: { editingDebt: any 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: any) => debtsAPI.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debts"] });
-      queryClient.invalidateQueries({ queryKey: ["debts-summary"] });
+      queryClient.invalidateQueries();
       onClose();
       toast.success("Debt updated successfully!");
     },

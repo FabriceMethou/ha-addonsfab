@@ -497,6 +497,123 @@ def loan_bills(db, display_currency: str, today=None, soon_days: int = 30) -> Li
     return bills
 
 
+def _bills_ahead(db, predictor: SpendingPredictor, display_currency: str, soon_days: int) -> Dict[str, Any]:
+    """The predictor's upcoming bills with the loans among them, each with what
+    "Add it" starts from."""
+    bills = predictor.upcoming_bills(soon_days=soon_days)
+    # Loans, from what each loan says (2.43.0); their interest lines, which
+    # the detection may have found as a bill, give way to the whole payment.
+    loans = loan_bills(db, display_currency, predictor.today, soon_days=soon_days)
+    names = {b['payee'].strip().lower() for b in loans}
+    debt_kinds = ('Debt Interest', 'Debt Principal', 'Debt')
+    for key in ('soon', 'later'):
+        bills[key] = [b for b in bills[key] if not (
+            b['category'] in debt_kinds and b['payee'].strip().lower() in names)]
+    this_month = predictor.today.strftime('%Y-%m')
+    for b in bills['soon']:
+        line_id = (db.last_line_of_bill(b['payee'], b['category'])
+                   if b['due_date'].startswith(this_month) else None)
+        b['add'] = {'line_id': line_id} if line_id else None
+    bills['soon'] = sorted(bills['soon'] + loans, key=lambda b: (b['due_date'], b['payee']))
+    bills['soon_total'] = round(sum(b['amount'] for b in bills['soon']), 2)
+    return bills
+
+
+#: A budget goes too fast when the share used is this far ahead of the month:
+#: without it, the first shopping of the month would be a warning.
+PACE_MARGIN = 0.15
+
+
+def month_ahead(db, today: Optional[date] = None) -> Dict[str, Any]:
+    """The rest of the month in progress (2.80.0): what is left to spend a day,
+    the money on the last day, and what the month is on track to save.
+
+    `rest` is what the monthly budgets still allow once the bills that belong
+    to them are paid. The last day holds the everyday accounts (bank accounts
+    and cash, never savings or investments), plus the income still to come,
+    minus every bill and `rest`. A loan payment leaves the accounts but is not
+    spending, so what is saved leaves it out. Nothing is written.
+    """
+    today = today or date.today()
+    display_currency = db.get_preference('display_currency', 'EUR')
+    rates = db.get_rate_book()
+    transactions = db.get_transactions_for_prediction(
+        months=36, display_currency=display_currency, confirmed_only=True)
+    predictor = SpendingPredictor(transactions=transactions, today=today, not_bills=db.get_not_bills())
+    month = today.strftime('%Y-%m')
+    month_end = today.replace(day=1) + relativedelta(months=1) - timedelta(days=1)
+
+    bills = [b for b in _bills_ahead(db, predictor, display_currency, 31)['soon']
+             if b['due_date'].startswith(month)]
+    # A budget can be one person's: whose bill it is, from its latest line.
+    owner_of: Dict[Any, Any] = {}
+    for t in transactions:
+        owner_of.setdefault(((t['destinataire'] or '').strip() or '(unspecified)', t['type_name']), t['owner_id'])
+
+    budgets = [b for b in db.get_budget_vs_actual(today.year, today.month)['categories']
+               if b['period'] == 'monthly']
+
+    def belongs(budget, category, owner):
+        # The Debt budget counts loan payments (2.41.0).
+        category = 'Debt' if category == 'Loan payment' else category
+        return budget['type_name'] == category and budget['owner_id'] in (None, owner)
+
+    def owner(bill):
+        return owner_of.get((bill['payee'], bill['category']))
+
+    in_budgets = sum(b['amount'] for b in bills
+                     if any(belongs(budget, b['category'], owner(b)) for budget in budgets))
+    left = sum(b['budget'] - b['actual'] for b in budgets)
+    rest = max(0.0, left - in_budgets)
+    days_left = (month_end - today).days
+
+    # Too fast: bills aside, more of the budget used than of the month.
+    paid = predictor.bills_paid_this_month()
+    too_fast = []
+    for budget in budgets:
+        if budget['type_name'] == 'Debt' or budget['difference'] < 0:
+            continue
+        bills_paid = sum(p['amount'] for p in paid if belongs(budget, p['category'], p['owner_id']))
+        free = budget['budget'] - bills_paid - sum(
+            b['amount'] for b in bills if belongs(budget, b['category'], owner(b)))
+        if free > 0 and (budget['actual'] - bills_paid) / free > today.day / month_end.day + PACE_MARGIN:
+            too_fast.append(budget['budget_id'])
+
+    everyday = [a for a in db.get_accounts() if a['account_type'] in ('checking', 'cash')]
+    balance = sum(rates.convert(a['balance'] or 0, a['currency'] or 'EUR', display_currency)
+                  for a in everyday)
+    names = {o['id']: o['name'] for o in db.get_owners()}
+    coming = predictor.income_to_come()
+    for entry in coming['income'] + coming['not_counted']:
+        entry['owner_name'] = names.get(entry['owner_id'])
+
+    bills_total = sum(b['amount'] for b in bills)
+    income_total = sum(i['amount'] for i in coming['income'])
+    came_in, spent = income_and_expense_totals(
+        db.get_transactions(filters={'start_date': f'{month}-01', 'end_date': month_end.isoformat()}),
+        lambda amount, currency, day: rates.convert(amount, currency, display_currency, day))
+    spending_bills = sum(b['amount'] for b in bills if b['category'] != 'Loan payment')
+    return {
+        'month_end': month_end.isoformat(),
+        'days_left': days_left,
+        'currency': display_currency,
+        'has_budgets': bool(budgets),
+        # On the last day, all of it is for today.
+        'per_day': round(rest / max(1, days_left), 2),
+        'rest': round(rest, 2),
+        # Bills the budgets cannot cover any more.
+        'short': round(max(0.0, in_budgets - left), 2) if left >= 0 else 0.0,
+        'too_fast': too_fast,
+        'bills': bills,
+        'bills_total': round(bills_total, 2),
+        **coming,
+        'income_total': round(income_total, 2),
+        'everyday_balance': round(balance, 2) if everyday else None,
+        'end_balance': round(balance + income_total - bills_total - rest, 2) if everyday else None,
+        'on_track': round(came_in + income_total - spent - spending_bills - rest, 2),
+    }
+
+
 @router.get("/upcoming-bills")
 def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user)):
     """Bills still to come: the next `days` days, then quarterly and yearly
@@ -507,29 +624,19 @@ def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user
         display_currency = db.get_preference('display_currency', 'EUR')
         transactions = db.get_transactions_for_prediction(
             months=36, display_currency=display_currency, confirmed_only=True)
-        soon_days = max(1, min(days, 92))
         not_bills = db.get_not_bills()
-        bills = SpendingPredictor(transactions=transactions,
-                                  not_bills=not_bills).upcoming_bills(soon_days=soon_days)
-        # Loans, from what each loan says (2.43.0); their interest lines, which
-        # the detection may have found as a bill, give way to the whole payment.
-        loans = loan_bills(db, display_currency, soon_days=soon_days)
-        names = {b['payee'].strip().lower() for b in loans}
-        debt_kinds = ('Debt Interest', 'Debt Principal', 'Debt')
-        for key in ('soon', 'later'):
-            bills[key] = [b for b in bills[key] if not (
-                b['category'] in debt_kinds and b['payee'].strip().lower() in names)]
-        this_month = datetime.now().strftime('%Y-%m')
-        for b in bills['soon']:
-            line_id = (db.last_line_of_bill(b['payee'], b['category'])
-                       if b['due_date'].startswith(this_month) else None)
-            b['add'] = {'line_id': line_id} if line_id else None
-        bills['soon'] = sorted(bills['soon'] + loans, key=lambda b: (b['due_date'], b['payee']))
-        bills['soon_total'] = round(sum(b['amount'] for b in bills['soon']), 2)
+        predictor = SpendingPredictor(transactions=transactions, not_bills=not_bills)
+        bills = _bills_ahead(db, predictor, display_currency, max(1, min(days, 92)))
         return {**bills, "currency": display_currency,
                 "hidden": [{"payee": p, "category": c} for p, c in sorted(not_bills)]}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Upcoming bills failed: {str(e)}")
+
+
+@router.get("/month-ahead")
+def month_ahead_route(current_user: User = Depends(get_current_user)):
+    """What the month in progress still holds, for the dashboard."""
+    return month_ahead(db)
 
 
 class NotBill(BaseModel):

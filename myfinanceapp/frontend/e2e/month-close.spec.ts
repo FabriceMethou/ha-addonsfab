@@ -1,20 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
-// 2.50.0: the close is one line on the dashboard once started; 2.68.0: it is
-// open while nothing is done, so what is left shows without a click.
-test("the close is open until started, then one line", async ({ page }) => {
+// 2.80.0: the close is a tile on the dashboard; it opens the list and closes it.
+test("the close opens from its tile, and says what is left", async ({ page }) => {
   const headers = await signIn(page, "/transactions");
   await page.getByText("Dashboard", { exact: true }).first().click();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
   const tick = card.getByRole("button", { name: `I've added all my lines for ${state.label}` });
-  await expect(card).toBeVisible();
+  const tile = page.getByRole("button", { name: `Close ${state.label}` });
+  await expect(tile).toContainText("1 account and 1 person left");
+  await expect(card).toHaveCount(0);
+  await tile.click();
   await expect(tick).toBeVisible();
-  await card.getByRole("button", { name: "Hide" }).click();
+  await tile.click();
   await expect(tick).toHaveCount(0);
-  await card.getByRole("button", { name: "Start" }).click();
-  await expect(tick).toBeVisible();
 });
 
 // 2.48.0: closing last month from the dashboard, then its review.
@@ -25,14 +25,10 @@ test("last month is closed from the dashboard, and its review arrives", async ({
   await toDashboard();
   const state = await (await page.request.get("/api/month-close/", { headers })).json();
   const card = page.locator("section", { has: page.getByRole("heading", { name: `Close ${state.label}` }) });
-  // Open while nothing is done (2.68.0); once started, folded again on each visit.
-  const open = async () => {
-    await expect(card.getByText(/ left$|^All done$/)).toBeVisible();
-    const start = card.getByRole("button", { name: /^(Start|Continue)$/ });
-    if (await start.count()) await start.click();
-  };
-  await expect(card).toBeVisible();
+  // Its tile opens it on each visit.
+  const open = () => page.getByRole("button", { name: `Close ${state.label}` }).click();
   await open();
+  await expect(card).toBeVisible();
 
   // The account still to check opens the statement page on it.
   await expect(card.getByText("E2E Checking")).toBeVisible();

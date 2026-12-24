@@ -64,8 +64,7 @@ export default function DebtsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => debtsAPI.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debts"] });
-      queryClient.invalidateQueries({ queryKey: ["debts-summary"] });
+      queryClient.invalidateQueries();
       setDeleteConfirm(null);
       toast.success("Debt deleted successfully!");
     },

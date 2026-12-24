@@ -6,7 +6,7 @@ import { pick, signIn } from "./helpers";
 test("Phone payments opens after the dashboard, and Modify adds the line", async ({ page }) => {
   await signIn(page, "/transactions");
   await page.getByText("Dashboard", { exact: true }).first().click();
-  await expect(page.getByRole("heading", { name: "This month" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This month", exact: true })).toBeVisible();
   await page.getByText("Phone payments", { exact: true }).first().click();
 
   await expect(page.getByText("Expense of €12.00 at E2E Market")).toBeVisible();

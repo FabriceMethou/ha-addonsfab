@@ -46,6 +46,18 @@ merged into the new look's in 2.62.0: one `tailwind.config.cjs`, one
   list of bars only the one that matters takes `bg-primary`, the rest
   `bg-foreground-subtle/50`. Labels and headings are sentence case, never
   uppercase with wide tracking.
+- **Solid tiles** (2.80.0, dashboard only): one full colour per message,
+  `bg-tile-blue / -green / -red / -ochre / -teal / -violet`, always with white
+  text (AA in both themes). Each colour has one meaning: blue the budgets, red
+  over, ochre going too fast, violet to check, teal to finish, green saved.
+  In share tiles (`ShareTiles`: width = share of the total) they only tell the
+  parts apart. No tile for something that needs nothing from anyone.
+- **Big figures** (2.80.0): the dashboard's headline amounts use `BigFigure` and
+  `formatWhole` (no cents); cents stay in lists and on the other pages.
+- **The month's dial** (2.80.0, `dashboard/MonthDial.tsx`): one mark per day,
+  longer when the bill is bigger, `chart-out` for bills and green for money to
+  come. Never spending per day: the couple found it added nothing. Below `sm`
+  the names move to a list under it.
 - **Charts** (2.55.0): take colours from `useChartColors()` (accent, money
   in, money out, compared, grid, in `lib/chartColors.ts`) and `axisProps`, with `ChartTooltip` for the
   hover panel; several series use `useSeriesColors()`, which has no red or

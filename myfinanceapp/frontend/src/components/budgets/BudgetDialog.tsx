@@ -92,8 +92,7 @@ export default function BudgetDialog({
   const { data: ownersData } = useOwners();
 
   const saved = (what: string) => () => {
-    queryClient.invalidateQueries({ queryKey: ["budgets"] });
-    queryClient.invalidateQueries({ queryKey: ["budget-vs-actual"] });
+    queryClient.invalidateQueries();
     toast.success(what);
     onClose();
   };

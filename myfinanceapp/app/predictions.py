@@ -184,6 +184,71 @@ class SpendingPredictor:
             'soon_total': round(sum(b['amount'] for b in soon), 2),
         })
 
+    def bills_paid_this_month(self) -> List[Dict]:
+        """What this month already went on bills, per category and owner."""
+        if self.expenses.empty:
+            return []
+        monthly, periodic = self._find_bills(
+            self.expenses[self.expenses['month'] < self.current_month], self.current_month)
+        keys = {(b['payee'], b['category']) for b in monthly + periodic}
+        now = self.expenses[self.expenses['month'] == self.current_month]
+        return convert_numpy_types([
+            {'category': category, 'owner_id': owner, 'amount': amount}
+            for payee, category, owner, amount in zip(
+                now['payee'], now['category'], now['owner'], now['spending'])
+            if (payee, category) in keys])
+
+    def income_to_come(self) -> Dict:
+        """The regular income this month still waits for (2.80.0).
+
+        Income of one person in one subcategory that came in nearly every
+        recent month, last month included, counts at its usual amount: the
+        median of the last three months, when two of them agree on it, so one
+        bonus hides nothing. Who paid is left out: a name typed another way
+        would count a salary twice. What already came in is taken off, and a
+        day that passed without it is `late`. A salary whose amounts agree on
+        nothing goes to `not_counted`, to be said rather than guessed.
+        """
+        result: Dict[str, List[Dict]] = {'income': [], 'not_counted': []}
+        if self.df.empty or 'category' not in self.df.columns:
+            return result
+        rows = self.df[(self.df['category'] == 'income')
+                       & (self.df['type_name'] != 'Investment Income')]
+        received: Dict[Tuple, Dict[pd.Period, List[Tuple[float, int]]]] = {}
+        for day, amount, category, subcategory, owner in zip(
+                rows['date'], rows['amount'], rows['type_name'], rows['subtype_name'], rows['owner_id']):
+            subcategory = subcategory or ''
+            if 'reimburs' in subcategory.lower():
+                continue
+            months = received.setdefault((owner, category, subcategory), {})
+            months.setdefault(day.to_period('M'), []).append((float(amount), day.day))
+
+        window = [self.current_month - k for k in range(self.RECURRING_WINDOW, 0, -1)]
+        for (owner, category, subcategory), months in received.items():
+            considered = [m for m in window if m >= min(months)]
+            present = [m for m in considered if m in months]
+            if (len(present) < self.RECURRING_MIN_MONTHS or len(present) < len(considered) - 1
+                    or present[-1] != window[-1]):
+                continue
+            recent = present[-3:]
+            totals = [sum(amount for amount, _ in months[m]) for m in recent]
+            usual = float(median(totals))
+            entry = {'category': category, 'subcategory': subcategory, 'owner_id': owner}
+            here = sum(amount for amount, _ in months.get(self.current_month, []))
+            if sum(self._steady([total], usual) for total in totals) < 2:
+                if category == 'Salary' and here <= 0:
+                    result['not_counted'].append(entry)
+                continue
+            if here >= (1 - self.AMOUNT_TOLERANCE) * usual:
+                continue
+            # The day of each month's largest payment.
+            day = int(round(median(max(months[m])[1] for m in recent)))
+            due = date(self.today.year, self.today.month, min(day, self.current_month.days_in_month))
+            result['income'].append({**entry, 'amount': round(usual - max(0.0, here), 2),
+                                     'due_date': due.isoformat(), 'late': due < self.today})
+        result['income'].sort(key=lambda i: i['due_date'])
+        return convert_numpy_types(result)
+
     def predict_category_spending(self, months_ahead: int = 1) -> List[Dict]:
         """Per-category forecast, split into bills and variable spending."""
         if self.expenses.empty:

@@ -11,7 +11,9 @@ import { Link } from "react-router-dom";
 import { endOfMonth, format, isSameMonth, startOfMonth, subMonths } from "date-fns";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { budgetsAPI, envelopesAPI, investmentsAPI, reportsAPI, transactionsAPI } from "../../services/api";
-import { formatCurrency } from "../../lib/utils";
+import { formatCurrency, formatWhole } from "../../lib/utils";
+import { sumMoney } from "../../lib/money";
+import { useMonthAhead } from "./useMonthAhead";
 import { useChartColors } from "../../lib/chartColors";
 import { useAccounts } from "../../hooks/useLists";
 
@@ -29,7 +31,7 @@ function monthRange(viewDate: Date) {
   };
 }
 
-/** The month's budgets against what was spent (also the hero's and the attention list's). */
+/** The month's budgets against what was spent (also the top's). */
 export function useBudgetsVsActual(viewDate: Date) {
   return useQuery({
     queryKey: ["budgets-vs-actual", viewDate.getFullYear(), viewDate.getMonth()],
@@ -42,29 +44,78 @@ export function useBudgetsVsActual(viewDate: Date) {
   });
 }
 
-/** Who spent what in the month. */
-export function OwnersBlock({ viewDate, currency }: BlockProps) {
-  const money = (amount: number) => formatCurrency(amount, currency);
+export function useSpendingByCategory(viewDate: Date) {
   const { monthStart, monthEnd } = monthRange(viewDate);
+  return useQuery({
+    queryKey: ["spending-by-category", monthStart, monthEnd],
+    queryFn: async () => (await reportsAPI.getSpendingByCategory({ start_date: monthStart, end_date: monthEnd })).data.categories || [],
+  });
+}
+
+const heading = "text-xl font-medium text-foreground";
+const TILES = ["bg-tile-blue", "bg-tile-ochre", "bg-tile-teal", "bg-tile-violet"];
+
+/** Amounts side by side, each as wide as its share. */
+function ShareTiles({ items, currency, first = 0 }: {
+  items: { key: string | number; name: string; amount: number; note?: string }[]; currency: string; first?: number;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {items.map((item, i) => (
+        <div key={item.key} title={formatCurrency(item.amount, currency)}
+             className={`${TILES[(first + i) % TILES.length]} min-w-0 basis-[120px] rounded-xl px-4 py-5 text-white`}
+             style={{ flexGrow: Math.max(1, item.amount) }}>
+          <div className="truncate text-[15px] font-medium">{item.name}</div>
+          <div className="text-[26px] leading-tight font-semibold tabular-nums tracking-tight">{formatWhole(item.amount, currency)}</div>
+          {item.note && <div className="text-sm">{item.note}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What was spent in categories without a monthly budget, and who spent what. */
+export function OutsideBudgetsBlock({ viewDate, currency }: BlockProps) {
+  const { monthStart, monthEnd } = monthRange(viewDate);
+  const { data: budgets } = useBudgetsVsActual(viewDate);
+  const { data: spending } = useSpendingByCategory(viewDate);
   const { data: byOwner } = useQuery({
     queryKey: ["summary-by-owner", monthStart, monthEnd],
     queryFn: async () => (await transactionsAPI.getSummaryByOwner({ start_date: monthStart, end_date: monthEnd })).data.by_owner || [],
   });
-  if (!(Array.isArray(byOwner) && byOwner.length > 0)) return null;
+  const budgeted = new Set((budgets ?? []).filter((b: any) => b.period !== "yearly").map((b: any) => b.type_name));
+  const outside = (spending ?? [])
+    .filter((c: any) => (c.total ?? 0) > 0.005 && !budgeted.has(c.category))
+    .sort((a: any, b: any) => b.total - a.total)
+    .map((c: any) => ({ key: c.category, name: c.with_loans ? "Debt (with loans paid back)" : c.category || "Other", amount: c.total }));
+  // Four at most: the small ones together.
+  const shown = outside.length <= 4 ? outside
+    : [...outside.slice(0, 3), { key: "rest", name: `${outside.length - 3} others`, amount: sumMoney(outside.slice(3), (c: any) => c.amount) }];
+  const people = (byOwner ?? []).filter((o: any) => Math.abs(o.expense) > 0.005 || Math.abs(o.income) > 0.005);
+  if (outside.length === 0 && people.length === 0) return null;
   return (
-    <section aria-labelledby="own-title" className={`${card} p-6 flex flex-col gap-2`}>
-      <h2 id="own-title" className={blockTitle}>Who spent what in {format(viewDate, "MMMM")}</h2>
-      <div className={rows}>
-        {byOwner.map((o: any) => (
-          <div key={o.owner_id} className={row}>
-            <span className="text-foreground">{o.owner_name}</span>
-            <span className="flex gap-6 tabular-nums">
-              <span className="text-success">{money(o.income)} in</span>
-              <span className="text-foreground w-32 text-right">{money(o.expense)} spent</span>
-            </span>
+    <section aria-labelledby="out-title" className={`${card} h-full p-6 sm:p-7 flex flex-col justify-between gap-6`}>
+      {outside.length > 0 && (
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 mb-3">
+            <h2 id="out-title" className={heading}>
+              {formatWhole(sumMoney(outside, (c: any) => c.amount), currency)} {budgeted.size > 0 ? "outside the budgets" : "spent, by category"}
+            </h2>
+            <Link to="/reports" className="text-sm text-primary hover:underline">Details →</Link>
           </div>
-        ))}
-      </div>
+          <ShareTiles items={shown} currency={currency} />
+        </div>
+      )}
+      {people.length > 0 && (
+        <div>
+          <h2 id={outside.length > 0 ? undefined : "out-title"} className={`${heading} mb-3`}>Who spent what in {format(viewDate, "MMMM")}</h2>
+          <ShareTiles currency={currency} first={2}
+                      items={people.map((o: any) => ({
+                        key: o.owner_id, name: o.owner_name, amount: o.expense,
+                        note: o.income > 0.005 ? `${formatWhole(o.income, currency)} came in` : undefined,
+                      }))} />
+        </div>
+      )}
     </section>
   );
 }
@@ -177,39 +228,51 @@ export function InOutBlock({ currency }: Pick<BlockProps, "currency">) {
   );
 }
 
-/** The month's budgets, spent against planned. */
+/** Each budget as a bar, with a line where the month is today. */
 export function BudgetsBlock({ viewDate, currency }: BlockProps) {
-  const money = (amount: number) => formatCurrency(amount, currency);
-  const isCurrentMonth = isSameMonth(viewDate, new Date());
+  const whole = (amount: number) => formatWhole(amount, currency);
+  const today = new Date();
+  const isCurrentMonth = isSameMonth(viewDate, today);
   const { data: budgets } = useBudgetsVsActual(viewDate);
-  const budgetRows = (Array.isArray(budgets) ? budgets : []).slice(0, 10);
-  const overCount = budgetRows.filter((b: any) => (b.difference ?? 0) < 0).length;
-  if (!(budgetRows.length > 0)) return null;
+  const { data: ahead } = useMonthAhead(isCurrentMonth);
+  const all = [...(budgets ?? [])].sort((a: any, b: any) => (b.percentage ?? 0) - (a.percentage ?? 0));
+  if (all.length === 0) return null;
+  const monthly = all.filter((b: any) => b.period !== "yearly");
+  const gone = (today.getDate() / endOfMonth(today).getDate()) * 100;
   return (
-    <section aria-labelledby="bud-title" className={`${card} p-6 flex flex-col gap-3`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="bud-title" className={blockTitle}>Budgets in {format(viewDate, "MMMM")}{isCurrentMonth ? " so far" : ""}</h2>
+    <section aria-labelledby="bud-title" className={`${card} h-full p-6 sm:p-7 flex flex-col gap-3`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="bud-title" className={heading}>
+          {whole(sumMoney(monthly, (b: any) => Math.max(0, b.actual || 0)))} spent in the budgets
+        </h2>
         <Link to="/budgets" className="text-sm text-primary hover:underline">All budgets →</Link>
       </div>
-      <p className={`text-sm ${overCount > 0 ? "text-error" : "text-success"}`}>
-        {overCount > 0 ? `${overCount} of ${budgetRows.length} over budget` : `All ${budgetRows.length} within budget`}
-      </p>
-      <div className="flex flex-col gap-3">
-        {budgetRows.map((b: any) => {
+      {isCurrentMonth && monthly.length > 0 && (
+        <p className="text-sm text-foreground-muted">The line is today. Ochre goes too fast, red is over.</p>
+      )}
+      {/* On a phone the bar takes its own line under the name; dense puts it back between name and amount. */}
+      <div className="grid grid-flow-row-dense items-center gap-x-4 sm:gap-y-2.5 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(84px,150px)_minmax(0,1fr)_auto]">
+        {all.slice(0, 10).map((b: any) => {
           const over = (b.difference ?? 0) < 0;
+          const fast = !!ahead?.too_fast.includes(b.budget_id);
           return (
-            <div key={b.budget_id} className="flex flex-col gap-1.5 text-sm">
-              <div className="flex justify-between gap-3">
-                <span className="truncate text-foreground">{b.type_name}{b.owner_name ? ` (${b.owner_name})` : ""}</span>
-                <span className={`tabular-nums ${over ? "text-error" : "text-foreground-muted"}`}>
-                  {money(b.actual)} of {money(b.budget)}
+            <div key={b.budget_id} className="contents">
+              <span className="truncate text-foreground">{b.type_name}{b.owner_name ? ` (${b.owner_name})` : ""}</span>
+              <span className={`sm:col-start-3 text-right tabular-nums ${over ? "text-error" : fast ? "text-warning" : "text-foreground"}`}>
+                {over ? `${whole(-b.difference)} over` : `${whole(b.difference)} left`}
+                {b.period === "yearly" && <span className="block text-xs text-foreground-muted">this year</span>}
+              </span>
+              <span role="img" aria-label={`${Math.round(b.percentage ?? 0)}% used${fast ? ", going too fast" : ""}`}
+                    title={`${formatCurrency(b.actual, currency)} of ${formatCurrency(b.budget, currency)}`}
+                    className="relative block h-9 col-span-2 sm:col-span-1 sm:col-start-2">
+                <span className="absolute inset-x-0 inset-y-1.5 rounded-md bg-surface-hover overflow-hidden">
+                  <span className={`block h-full rounded-md ${over ? "bg-tile-red" : fast ? "bg-tile-ochre" : "bg-tile-blue"}`}
+                        style={{ width: `${Math.min(100, b.percentage ?? 0)}%` }} />
                 </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-surface-hover overflow-hidden" role="img"
-                   aria-label={`${Math.round(b.percentage ?? 0)}% used`}>
-                <div className={`h-full rounded-full ${over ? "bg-error" : "bg-primary"}`}
-                     style={{ width: `${Math.min(100, b.percentage ?? 0)}%` }} />
-              </div>
+                {isCurrentMonth && b.period !== "yearly" && (
+                  <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${gone}%` }} />
+                )}
+              </span>
             </div>
           );
         })}
@@ -338,11 +401,7 @@ export function NetWorthBlock({ viewDate, currency }: BlockProps) {
 /** Where the money went in the month, top 8 categories. */
 export function SpendingBlock({ viewDate, currency }: BlockProps) {
   const money = (amount: number) => formatCurrency(amount, currency);
-  const { monthStart, monthEnd } = monthRange(viewDate);
-  const { data: spending } = useQuery({
-    queryKey: ["spending-by-category", monthStart, monthEnd],
-    queryFn: async () => (await reportsAPI.getSpendingByCategory({ start_date: monthStart, end_date: monthEnd })).data.categories || [],
-  });
+  const { data: spending } = useSpendingByCategory(viewDate);
   const categories = (Array.isArray(spending) ? spending : [])
     .filter((c: any) => (c.total ?? 0) > 0)
     .slice(0, 8);

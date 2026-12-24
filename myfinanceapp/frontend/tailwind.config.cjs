@@ -34,6 +34,13 @@ module.exports = {
         warning: { DEFAULT: v('warn'), light: va('warn', 'tint'), dark: v('warn-solid') },
         info: { DEFAULT: v('info'), light: va('info', 'tint'), dark: v('info') },
         destructive: v('bad'),
+        // lib/chartColors.ts' money-out colour, for a legend in HTML.
+        'chart-out': v('chart-out'),
+        // The dashboard's coloured tiles: white text is readable on each, in both themes.
+        tile: {
+          blue: v('primary-solid'), green: v('good-solid'), red: v('bad-solid'),
+          ochre: v('warn-solid'), teal: v('info-solid'), violet: v('violet-solid'),
+        },
         background: { DEFAULT: v('bg'), paper: v('paper'), elevated: v('elevated') },
         surface: { DEFAULT: va('surface'), hover: va('hover'), border: va('line') },
         card: { DEFAULT: va('card'), hover: va('card', 'card-hover') },

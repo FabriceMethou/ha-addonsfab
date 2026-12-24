@@ -36,6 +36,8 @@ async function openDashboard(page: Page) {
   await page.goto("/transactions");
   await page.getByText("Dashboard", { exact: true }).first().click();
 }
+/** The bills list opens under the month's dial (2.80.0). */
+const openBills = (page: Page) => page.getByRole("button", { name: /^Open the bills list/ }).click();
 
 test("Add it opens a bill filled in, a late one on its usual day", async ({ page }) => {
   const { get, soon, payBill, checking, food } = await setUp(page);
@@ -46,6 +48,7 @@ test("Add it opens a bill filled in, a late one on its usual day", async ({ page
     if (payee === "E2E Rent") expect(late).toBe(now.getDate() > 1);
     const date = late ? due_date : today;
     await openDashboard(page);
+    await openBills(page);
     await page.getByRole("button", { name: `Add it: ${payee}` }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(/Filled in from your payment of/)).toBeVisible();
@@ -73,12 +76,18 @@ test("Add it opens a bill filled in, a late one on its usual day", async ({ page
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.locator(".tx-row")).toHaveCount(3);
   await page.getByText("Dashboard", { exact: true }).first().click();
+  await openBills(page);
   const back = page.getByRole("button", { name: "Add it: E2E Internet" });
   await expect(back).toBeVisible();
   // On a narrow screen the button leaves room for the bill's name.
   await page.setViewportSize({ width: 390, height: 844 });
   const name = page.getByRole("listitem").filter({ has: back }).getByText("E2E Internet");
   await expect.poll(async () => (await name.boundingBox())?.width).toBeGreaterThan(70);
+  // Said not to be a bill, it leaves the dial at once too.
+  const dial = page.getByRole("img", { name: /^Bills to come: / });
+  await expect(dial).toHaveAccessibleName(/E2E Internet/);
+  await page.getByRole("listitem").filter({ has: back }).getByTitle("Not a bill: hide it").click();
+  await expect(dial).not.toHaveAccessibleName(/E2E Internet/);
 });
 
 test("Add it on a loan records its payment and lowers what is owed", async ({ page }) => {
@@ -86,6 +95,7 @@ test("Add it on a loan records its payment and lowers what is owed", async ({ pa
   const { debt_id } = await post("/api/debts/", { creditor: "E2E Family Loan", original_amount: 900, minimum_payment: 45,
     payment_day: now.getDate(), linked_account_id: checking.id, due_date: dayOf(1, 2) });
   await openDashboard(page);
+  await openBills(page);
   await page.getByRole("button", { name: "Add it: E2E Family Loan" }).click();
   const dialog = page.getByRole("dialog");
   await expect(selectOf(dialog, "Loan")).toContainText("E2E Family Loan");

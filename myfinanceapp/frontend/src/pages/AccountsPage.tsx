@@ -131,8 +131,7 @@ export default function AccountsPage() {
     },
     onSettled: () => {
       // Always refetch after error or success to ensure data consistency
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+      queryClient.invalidateQueries();
     },
   });
 
@@ -154,8 +153,7 @@ export default function AccountsPage() {
             console.log(
               `[DEBUG] Auto-recalculated ${accounts_updated} account balances`,
             );
-            queryClient.invalidateQueries({ queryKey: ["accounts"] });
-            queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
+            queryClient.invalidateQueries();
           }
         })
         .catch((error) => {

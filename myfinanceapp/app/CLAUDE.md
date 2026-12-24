@@ -172,10 +172,14 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   same once-a-day check.
 - `predictions.py` — next-month spending prediction (`SpendingPredictor`), and
   `upcoming_bills()` (2.34.0, `/api/reports/upcoming-bills`, the shared
-  `UpcomingBills` card on the dashboard): bills from the same detection,
+  `UpcomingBills` list under the dashboard's dial): bills from the same detection,
   read-only. ✕ "Not a bill" (2.75.0): preference `not_bills`, (recipient,
   category) pairs skipped in `_find_bills`; pass `not_bills=db.get_not_bills()`
   to every `SpendingPredictor`. Recurring transactions stay removed.
+  `income_to_come()` (2.80.0): income seen in each of the last months, grouped
+  by owner + category + subcategory (not payee), median of the last 3 with 2
+  agreeing within 20%; else `not_counted` (salaries only). Investment income
+  and refunds never.
 - `review.py` — Reports › Review (2.39.0, `/api/reports/review`, the
   first tab, `components/reports/ReviewReport.tsx`): a month or a year,
   compared with the month before and the same period last year (a running
@@ -342,7 +346,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   incoming transfer and a rent payment of the same amount, both to be entered.
 - **Month close** (2.48.0, schema 18, `month_close.py`, router
   `api/closing.py` at `/api/month-close`, card `components/MonthClose.tsx` on
-  the dashboard, settings `MonthCloseSettings` on the Notifications page,
+  the dashboard, opened from its "To finish" tile since 2.80.0, settings
+  `MonthCloseSettings` on the Notifications page,
   `test_release_2_48_0.py`, `e2e/month-close.spec.ts`). Always last month.
   Closed = each chosen account (`month_close_accounts`; unset = checking and
   savings, never one opened after the month) has a stamp with `is_match`
@@ -352,8 +357,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   credit card paid in one go the next
   month, checked by hand): a row in `month_close_account_checks` ("I've
   checked it", anyone), stamps ignored. Since 2.68.0 any listed account may
-  also be ticked by hand (the tick or a stamp counts); the card says what is
-  left and starts open while nothing is done. Reminders: from `start_day` (3),
+  also be ticked by hand (the tick or a stamp counts); the tile says what is
+  left. Reminders: from `start_day` (3),
   every `every_days` (3), key `remind-<month>-<first day of the window>`,
   none while `month_close_reminders` is off or up to `paused_until`
   (included); the card and the review go on regardless. A reminder of what is
@@ -666,6 +671,21 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   the add window with `options.copyOf`; not on trades, loan payments, refunds
   or app-owned subcategories. `test_search.py`,
   `e2e/search-and-repeat.spec.ts`.
+- **The dashboard is the month in progress** (2.80.0, the couple's choice):
+  `/reports/month-ahead` (`month_ahead` in `api/reports.py`, hook
+  `useMonthAhead`, this month only) gives the € a day left, the bills and
+  salaries to come and the balance on the last day. That balance = everyday
+  accounts (bank and cash, no savings or investments) + income to come − bills
+  to come − what is left in the monthly budgets after those bills; planned
+  investments, transfers and other spending outside those budgets are not
+  taken off, and the page says so. Bills come from
+  `_bills_ahead`, shared with `/upcoming-bills`. "Too fast" = used more than
+  the month gone + `PACE_MARGIN`. Decided, don't bring back unasked: a
+  comparison with last month, spending per day on the dial. Blocks other than
+  `ahead, month, budgets, outside` are hidden by default; the layout is kept
+  in localStorage `dashboard-month:<username>` (a new key, so it reset once).
+  A past month shows no dial, tiles or € a day. `test_month_ahead.py`,
+  `e2e/dashboard.spec.ts`.
 - **"Add it" on a bill** (2.79.0): each bill of `/reports/upcoming-bills` due
   this calendar month carries `add`: `{line_id}` (`last_line_of_bill`, copied
   through `copyOf`, with `preset.date`) or `{loan_id, amount, account_id}`

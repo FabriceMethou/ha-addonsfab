@@ -42,11 +42,7 @@ export default function PaymentDialog({ selectedDebt, onClose }: { selectedDebt:
   const addPaymentMutation = useMutation({
     mutationFn: (data: any) => debtsAPI.addPayment(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["debts"] });
-      queryClient.invalidateQueries({ queryKey: ["debts-summary"] });
-      queryClient.invalidateQueries({
-        queryKey: ["debt-payments", selectedDebt?.id],
-      });
+      queryClient.invalidateQueries();
       onClose();
       toast.success("Payment added successfully!");
     },

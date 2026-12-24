@@ -20,7 +20,14 @@ test("a budget is added, changed and deleted", async ({ page }) => {
   const changed = page.getByRole("row", { name: /456/ });
   await expect(changed).toBeVisible();
 
+  // The dashboard follows without loading the page again (2.80.0).
+  const go = (to: string) => page.getByText(to, { exact: true }).first().click();
+  await go("Dashboard");
+  await expect(page.getByRole("heading", { name: "Left in this month's budgets" })).toBeVisible();
+  await go("Budgets & Savings goals");
   await changed.getByRole("button", { name: "Delete budget" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(changed).toHaveCount(0);
+  await go("Dashboard");
+  await expect(page.getByRole("heading", { name: /^Spent so far in / })).toBeVisible();
 });
