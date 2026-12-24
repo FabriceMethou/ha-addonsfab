@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.78.0
+
+**What changes for you**
+- **Search on Transactions.** One box above the list finds a shop, a note or an amount while you type, and the totals follow. `12` finds everything from 12.00 to 12.99, `12.50` or `12,50` exactly that. Accents and capitals don't matter, and it works together with the filters
+- **Add again.** Open a line and press Add again: the add window opens with the same shop, category, account, owner, tags and amount, dated today. Change what is different, then add it. For spending, income and transfers
+- **Accept several phone payments at once.** Tick the ones you want on Phone payments, then press Accept at the bottom. A payment with something still to choose can't be ticked: use Modify. If one can't be added, you are told which and why
+- **Monthly investment goals**: the window could show an investment account and still ask you to choose one. It now shows what is really chosen
+
 ## 2.77.1
 
 **What changes for you**

@@ -57,7 +57,7 @@ const INVEST = ["savings_plan", "saveback", "dividend"];
 /** A list, whatever came back: the page never trusts a shape. */
 export const list = (value: any): any[] => (Array.isArray(value) ? value : []);
 
-function headline(p: Proposal) {
+export function headline(p: Proposal) {
   const money = p.amount != null ? formatCurrency(p.amount, "EUR") : "";
   switch (p.kind) {
     case "card":
@@ -82,6 +82,26 @@ function headline(p: Proposal) {
   }
 }
 
+/** What Accept sends: the payment exactly as its card shows it. */
+export function approval(p: Proposal): Record<string, unknown> {
+  const s = p.suggestion || {};
+  const body: Record<string, unknown> = { account_id: s.account_id ?? null };
+  if (CARD.includes(p.kind))
+    Object.assign(body, { type_id: s.category?.type_id, subtype_id: s.category?.subtype_id });
+  if (p.kind === "refund") body.refund_of_id = s.refund_of?.id;
+  if (p.kind === "transfer_out")
+    Object.assign(body, s.loan_id ? { loan_id: s.loan_id } : { to_account_id: s.to_account_id });
+  if (p.kind === "transfer_in") body.from_account_id = s.from_account_id;
+  if (INVEST.includes(p.kind))
+    Object.assign(body, {
+      holding_id: s.holding_id,
+      shares: p.kind === "dividend" ? s.shares_held || 0 : s.shares,
+    });
+  return body;
+}
+
+export const errorText = (e: any) => e?.response?.data?.detail || e?.message || "Unknown error";
+
 /** One payment the phone reported, with what the review proposes to add. */
 export default function ProposalCard({
   p,
@@ -89,12 +109,19 @@ export default function ProposalCard({
   categories,
   loans,
   holdings,
+  ticked,
+  onTick,
+  busy,
 }: {
   p: Proposal;
   accounts: any[];
   categories: any[];
   loans: any[];
   holdings: any[];
+  ticked: boolean;
+  onTick: (on: boolean) => void;
+  /** The ticked payments are being added. */
+  busy: boolean;
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -114,7 +141,6 @@ export default function ProposalCard({
     queryClient.invalidateQueries({ queryKey: ["phone-waiting"] });
     queryClient.invalidateQueries({ queryKey: ["phone-links"] });
   };
-  const errorText = (e: any) => e?.response?.data?.detail || e?.message || "Unknown error";
   const act = useMutation({
     mutationFn: ({ action, body }: { action: string; body?: any }) => phoneAPI.act(p.id, action, body),
     onSuccess: (_r, v) => {
@@ -182,20 +208,7 @@ export default function ProposalCard({
   }
   const complete = p.kind !== "unknown" && rows.every((r) => r.value !== TO_CHOOSE);
 
-  const accept = () => {
-    const body: Record<string, unknown> = { account_id: s.account_id ?? null };
-    if (CARD.includes(p.kind)) Object.assign(body, { type_id: category?.type_id, subtype_id: category?.subtype_id });
-    if (p.kind === "refund") body.refund_of_id = s.refund_of?.id;
-    if (p.kind === "transfer_out")
-      Object.assign(body, s.loan_id ? { loan_id: s.loan_id } : { to_account_id: s.to_account_id });
-    if (p.kind === "transfer_in") body.from_account_id = s.from_account_id;
-    if (INVEST.includes(p.kind))
-      Object.assign(body, {
-        holding_id: s.holding_id,
-        shares: p.kind === "dividend" ? s.shares_held || 0 : s.shares,
-      });
-    act.mutate({ action: "add", body });
-  };
+  const accept = () => act.mutate({ action: "add", body: approval(p) });
 
   // Modify: the Transactions page's window, filled in with all of it.
   const modify = () => {
@@ -263,13 +276,26 @@ export default function ProposalCard({
   return (
     <Card className="p-5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-base font-semibold text-foreground">{headline(p)}</p>
-          <p className="text-xs text-foreground-muted">
-            {p.app}
-            {p.card ? ` · ${p.card}` : ""}
-            {p.original ? ` · paid ${p.original}` : ""}
-          </p>
+        <div className="flex min-w-0 items-start gap-3">
+          {isNew && (
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4 flex-shrink-0 accent-primary"
+              aria-label={`Select: ${headline(p)}`}
+              checked={ticked}
+              disabled={busy || (!complete && !ticked)}
+              title={complete ? "Select, to accept several at once" : "Something is still to choose: use Modify"}
+              onChange={(e) => onTick(e.target.checked)}
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-base font-semibold text-foreground">{headline(p)}</p>
+            <p className="text-xs text-foreground-muted">
+              {p.app}
+              {p.card ? ` · ${p.card}` : ""}
+              {p.original ? ` · paid ${p.original}` : ""}
+            </p>
+          </div>
         </div>
         {!isNew && (
           <Badge variant="outline">
@@ -325,20 +351,20 @@ export default function ProposalCard({
             <Button
               size="sm"
               onClick={accept}
-              disabled={!complete || act.isPending}
+              disabled={!complete || busy || act.isPending}
               title={complete ? "Add it as shown" : "Something is still to choose: use Modify"}
             >
               <Check className="h-4 w-4 mr-1" /> Accept
             </Button>
-            <Button size="sm" variant="outline" onClick={modify} disabled={act.isPending}>
+            <Button size="sm" variant="outline" onClick={modify} disabled={busy || act.isPending}>
               <Pencil className="h-4 w-4 mr-1" /> Modify
             </Button>
             {p.possible_duplicate && (
-              <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "already" })}>
+              <Button size="sm" variant="outline" onClick={() => act.mutate({ action: "already" })} disabled={busy}>
                 Already entered
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => act.mutate({ action: "skip" })}>
+            <Button size="sm" variant="ghost" onClick={() => act.mutate({ action: "skip" })} disabled={busy}>
               <X className="h-4 w-4 mr-1" /> Skip
             </Button>
           </>

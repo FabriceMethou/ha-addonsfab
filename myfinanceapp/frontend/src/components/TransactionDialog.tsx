@@ -77,6 +77,8 @@ const REFUND_SUBTYPE = "refund";
 export interface AddTransactionOptions {
   /** Values to start from, such as a bank line on the Reconcile page. */
   preset?: Partial<TransactionFormData>;
+  /** Start as a new line like this one, dated today ("Add again"). */
+  copyOf?: any;
   /** The account cannot be changed (the account being reconciled). */
   lockAccount?: boolean;
   /** Close after saving, instead of staying open for the next one. */
@@ -296,6 +298,7 @@ function TransactionDialog({
     if (session.editing?.origin === "trade")
       resetFormCompletely({ type_id: INVESTMENT_CATEGORY });
     else if (session.editing) loadForEdit(session.editing);
+    else if (session.options.copyOf) loadCopy(session.options.copyOf);
     else {
       resetFormCompletely({
         ...session.options.preset,
@@ -307,7 +310,7 @@ function TransactionDialog({
     setMoneyIn(
       session.editing
         ? session.editing.amount > 0
-        : (session.options.bankAmount ?? -1) > 0,
+        : (session.options.copyOf?.amount ?? session.options.bankAmount ?? -1) > 0,
     );
     // Only when the window is opened again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -538,6 +541,22 @@ function TransactionDialog({
     setAutoCategorizerConfidence(null);
     // Trigger validation after reset to enable the Update button
     setTimeout(() => trigger(), 0);
+  };
+
+  // Not its note, due date or occasion: those were that line's own. Nor what
+  // a transfer gave in another currency, which follows the day's rate; its
+  // recipient is the other account, and the server names it.
+  const loadCopy = (line: any) => {
+    resetFormCompletely({
+      account_id: String(line.account_id),
+      amount: Math.abs(line.amount).toString(),
+      type_id: String(line.type_id),
+      subtype_id: String(line.subtype_id),
+      recipient: line.transfer_account_id ? "" : line.destinataire || "",
+      transfer_account_id: line.transfer_account_id ? String(line.transfer_account_id) : "",
+      tags: line.tags || "",
+    });
+    setSelectedFormOwner(line.owner_id ? String(line.owner_id) : "");
   };
 
   const selectedType = categoriesData?.find(

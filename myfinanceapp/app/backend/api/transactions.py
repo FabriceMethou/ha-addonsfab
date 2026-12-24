@@ -130,6 +130,7 @@ def get_transactions(
     type_id: Optional[int] = None,
     subtype_id: Optional[int] = None,
     recipient: Optional[str] = None,
+    search: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
     occasion: Optional[str] = None,
@@ -163,6 +164,8 @@ def get_transactions(
         filters['subtype_id'] = subtype_id
     if recipient:
         filters['destinataire'] = recipient
+    if search and search.strip():
+        filters['search'] = search.strip()
     if tags:
         filters['tags'] = tags
     if occasion:
@@ -576,6 +579,7 @@ def get_transaction_summary(
     type_id: Optional[int] = None,
     subtype_id: Optional[int] = None,
     recipient: Optional[str] = None,
+    search: Optional[str] = None,
     tags: Optional[str] = None,
     flow: Optional[str] = None,
     occasion: Optional[str] = None,
@@ -607,6 +611,8 @@ def get_transaction_summary(
         filters['subtype_id'] = subtype_id
     if recipient:
         filters['destinataire'] = recipient
+    if search and search.strip():
+        filters['search'] = search.strip()
     if tags:
         filters['tags'] = tags
     if occasion:

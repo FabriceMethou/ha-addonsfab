@@ -3,7 +3,7 @@ import { occasionLabel } from "../../lib/occasions";
 import { Link } from "react-router-dom";
 import { WorkCost } from "../WorkCost";
 import { Button, Badge } from "../shadcn";
-import { Edit2, Trash2, RotateCcw, Landmark } from "lucide-react";
+import { CopyPlus, Edit2, Trash2, RotateCcw, Landmark } from "lucide-react";
 import { expenseLabel } from "../Refunds";
 import { formatCurrency, formatTransactionDate } from "./format";
 
@@ -25,7 +25,7 @@ export const LINKED_ROWS: Record<
 /** A line opened in the list: every detail, and what can be done with it. */
 export default function LineDetails({
   transaction, amountColor, amountDisplay, amountSign, isIncome, isTransfer,
-  onEdit, onDelete, onTurnIntoRefund, onTurnIntoLoan, onRecordRefund,
+  onEdit, onAddAgain, onDelete, onTurnIntoRefund, onTurnIntoLoan, onRecordRefund,
 }: {
   transaction: any;
   amountColor: string;
@@ -34,6 +34,8 @@ export default function LineDetails({
   isIncome: boolean;
   isTransfer: boolean;
   onEdit: (t: any) => void;
+  /** Not given for a line that cannot be added again. */
+  onAddAgain?: (t: any) => void;
   onDelete: (t: any) => void;
   onTurnIntoRefund: (t: any) => void;
   onTurnIntoLoan: (t: any) => void;
@@ -222,6 +224,17 @@ export default function LineDetails({
                   ? "Edit trade"
                   : "Edit"}
             </Button>
+            {onAddAgain && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAddAgain(transaction)}
+                title="A new line like this one, dated today"
+              >
+                <CopyPlus className="w-4 h-4 mr-2" />
+                Add again
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"

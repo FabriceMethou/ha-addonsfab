@@ -3,7 +3,7 @@ from typing import Optional, List, Dict, Any
 import logging
 from datetime import datetime
 import json
-from utils import normalise_recipient
+from utils import cents_searched, fold, normalise_recipient
 from finance_db.base import DatabaseError
 from finance_db.sql import FLOW_CLAUSES, _BOND_COST_PRICE, _HOLDINGLESS_INVESTMENT_ACCOUNTS, _LATEST_BUY_PRICE, _LEDGER_BALANCE, _LOAN_PAYMENT_ROW_IDS, _LOCKED_ROW_COLUMNS, _TRADE_ROW_IDS, OCCASIONS
 
@@ -55,6 +55,16 @@ def _filter_sql(filters: Optional[Dict[str, Any]]):
         # "CARREFOUR" and "Carrefour" behaved as different payees.
         query += " AND LOWER(t.destinataire) LIKE LOWER(?)"
         params.append(f"%{filters['destinataire']}%")
+    if 'search' in filters:
+        # The search box: the shop, the note or the amount.
+        wanted = fold(filters['search'])
+        found = "INSTR(FOLD(t.destinataire), ?) OR INSTR(FOLD(t.description), ?)"
+        params += [wanted, wanted]
+        cents = cents_searched(filters['search'])
+        if cents:
+            found += " OR CAST(ROUND(ABS(t.amount) * 100) AS INTEGER) BETWEEN ? AND ?"
+            params += cents
+        query += f" AND ({found})"
     if 'tags' in filters:
         query += " AND t.tags LIKE ?"
         params.append(f"%{filters['tags']}%")

@@ -1,6 +1,8 @@
 """
 Utility functions for Finance Tracker
 """
+import re
+import unicodedata
 
 def normalise_recipient(value) -> str:
     """Tidy a payee name for storage.
@@ -19,6 +21,27 @@ def normalise_recipient(value) -> str:
     if not text:
         return ""
     return text[0].upper() + text[1:]
+
+
+def fold(text) -> str:
+    """Without accents or capitals: "epicerie" finds "Épicerie"."""
+    text = unicodedata.normalize('NFKD', str(text or ''))
+    return ''.join(c for c in text if not unicodedata.combining(c)).lower()
+
+
+def cents_searched(text: str):
+    """The amounts a search means, as (from, to) in cents, or None when it is
+    no amount. "12" is 12.00 to 12.99, "12,5" 12.50 to 12.59, "12.50" exactly
+    that; as shown in the app too ("-€1,480.00")."""
+    text = re.sub(r"[\s€$£+\-−]", "", text)
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", text):
+        text = text.replace(",", "")
+    found = re.fullmatch(r"(\d{1,9})(?:[.,](\d{1,2}))?", text)
+    if not found:
+        return None
+    units, decimals = found[1], found[2] or ""
+    low = int(units + decimals.ljust(2, "0"))
+    return low, low + 10 ** (2 - len(decimals)) - 1
 
 
 def short_number(number: str) -> str:

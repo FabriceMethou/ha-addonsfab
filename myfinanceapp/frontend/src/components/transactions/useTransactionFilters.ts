@@ -11,6 +11,8 @@ const EMPTY_FILTERS = {
   start_date: "",
   end_date: "",
   recipient: "",
+  // The search box: shop, note or amount.
+  search: "",
   tags: "",
   flow: "",
   // "usual", "exceptional", or one occasion's key (lib/occasions.ts).
@@ -31,6 +33,7 @@ export function filterParams(f: TransactionFilters) {
   if (f.category_id) params.type_id = f.category_id;
   if (f.subcategory_id) params.subtype_id = f.subcategory_id;
   if (f.recipient) params.recipient = f.recipient;
+  if (f.search) params.search = f.search;
   if (f.tags) params.tags = f.tags;
   if (f.flow) params.flow = f.flow;
   if (f.occasion) params.occasion = f.occasion;
@@ -43,6 +46,8 @@ export function useTransactionFilters(categories: any[] | undefined) {
   const location = useLocation();
   const [pending, setPending] = useState(EMPTY_FILTERS);
   const [applied, setApplied] = useState(EMPTY_FILTERS);
+  // What the search box holds; it becomes a filter once the typing pauses.
+  const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [fromReports, setFromReports] = useState(false);
   // The holding whose trades are shown, when opened from "See its trades".
@@ -51,6 +56,16 @@ export function useTransactionFilters(categories: any[] | undefined) {
     category: string;
     subcategory?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const wanted = search.trim();
+      const add = (f: TransactionFilters) => (f.search === wanted ? f : { ...f, search: wanted });
+      setPending(add);
+      setApplied(add);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   // A preset handed over by Reports, Recipients, a dashboard card, a budget or a holding.
   useEffect(() => {
@@ -103,6 +118,8 @@ export function useTransactionFilters(categories: any[] | undefined) {
     pending,
     setPending,
     applied,
+    search,
+    setSearch,
     showFilters,
     setShowFilters,
     fromReports,
@@ -110,6 +127,7 @@ export function useTransactionFilters(categories: any[] | undefined) {
     hasUnappliedChanges: JSON.stringify(pending) !== JSON.stringify(applied),
     apply: () => setApplied({ ...pending }),
     clear: () => {
+      setSearch("");
       setPending(EMPTY_FILTERS);
       setApplied(EMPTY_FILTERS);
       setFromReports(false);

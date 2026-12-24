@@ -27,6 +27,7 @@ from finance_db.debts import DebtsMixin
 from finance_db.budgets import BudgetsMixin
 from finance_db.reports import ReportsMixin
 from finance_db.investments import InvestmentsMixin
+from utils import fold
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -77,6 +78,8 @@ class FinanceDatabase(SchemaMixin, SettingsMixin, AccountsMixin, WorkProfilesMix
         # SQLite ignores every FOREIGN KEY and ON DELETE CASCADE in the schema
         # unless this is set, per connection, before any transaction starts.
         conn.execute("PRAGMA foreign_keys=ON")
+        # SQLite's own LOWER leaves É as it is.
+        conn.create_function("FOLD", 1, fold, deterministic=True)
         return conn
 
     @contextmanager

@@ -393,7 +393,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   also matches on the amount paid (`original`, "NOK 255.00": Google Wallet
   gives no euros abroad) and the kept card takes Google Wallet's card; a
   notification shown again (same notification key and wording, 10 min) is
-  merged into the first (`_repeat`).
+  merged into the first (`_repeat`). 2.78.0: ticked proposals are accepted
+  together, one `/add` after the other, each with what its card shows
+  (`approval` in `ProposalCard`); one that fails is named and stays ticked.
 - **Noise and refunds** (2.75.2, 2.76.0): `phone_reader.is_noise` keeps Trade
   Republic adverts ("Capital at risk" / "Investments involve risks"), its card
   set-up notices and Samsung Wallet's own messages out at `capture.collect`
@@ -657,6 +659,13 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   replaced. "Maybe already added" compares account, day and amount, not the
   shop (the phone names shops differently). `test_faster_adding.py`,
   `e2e/faster-adding.spec.ts`.
+- **Search and "Add again"** (2.78.0). The search box of the Transactions page
+  is the `search` filter of `_filter_sql`: shop or note without accents or
+  capitals (`FOLD`, a Python function given to every connection), or the
+  amount (`utils.cents_searched`: "12" = 12.00 to 12.99). "Add again" opens
+  the add window with `options.copyOf`; not on trades, loan payments, refunds
+  or app-owned subcategories. `test_search.py`,
+  `e2e/search-and-repeat.spec.ts`.
 - **The "Debt" budget** (2.41.0): a budget on the household's own "Debt"
   category (an expense) also counts every loan payment, both its rows (Debt
   Interest and Debt Principal), once each, in `get_budget_vs_actual` — the

@@ -58,7 +58,7 @@ export function InvestFields({
         helperText="Where the money is invested. Its purchases count towards the goal"
       >
         <Select
-          value={form.account_id || undefined}
+          value={form.account_id}
           onValueChange={(v) => setForm({ ...form, account_id: v })}
         >
           <SelectTrigger>

@@ -15,6 +15,7 @@ import {
   Card,
   Button,
   Badge,
+  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -86,22 +87,41 @@ export default function TransactionsPage() {
 
   // The receiving row of a transfer is edited through its sending row, where
   // the transfer was entered: editing it on its own turned the transfer round.
-  const editTransaction = async (transaction: any) => {
+  const asEntered = async (transaction: any, open: (t: any) => void) => {
     if (transaction.transfer_side !== "receiving") {
-      openEdit(transaction);
+      open(transaction);
       return;
     }
     try {
       const response = await transactionsAPI.getById(
         transaction.linked_transfer_id,
       );
-      openEdit(response.data);
+      open(response.data);
     } catch (error: any) {
       toast.error(
         `Could not open the transfer: ${error.response?.data?.detail || error.message}`,
       );
     }
   };
+
+  const editTransaction = (transaction: any) => asEntered(transaction, openEdit);
+
+  // A line on its own, or a transfer: a trade, loan payment or refund belongs
+  // to something else, as does what the app files by itself.
+  const canAddAgain = (t: any) =>
+    (!t.origin || t.origin === "transfer") &&
+    !!categoriesData &&
+    !categoriesData.some((c: any) =>
+      c.subtypes?.some((s: any) => s.app_owned && s.id === t.subtype_id),
+    );
+  const addAgain = (transaction: any) =>
+    asEntered(transaction, (line) =>
+      openAdd({
+        copyOf: line,
+        closeOnSave: true,
+        description: `Filled in from your line of ${formatTransactionDate(line.date || line.transaction_date)}. Change what is different, then add it.`,
+      }),
+    );
 
   // The shared window, already on this expense.
   const recordRefund = (expense: any) =>
@@ -138,6 +158,8 @@ export default function TransactionsPage() {
     pending: filters,
     setPending: setPendingFilters,
     applied: appliedFilters,
+    search,
+    setSearch,
     showFilters,
     setShowFilters,
     fromReports,
@@ -239,6 +261,8 @@ export default function TransactionsPage() {
   const hasActiveFilters =
     Object.values(appliedFilters).some((v) => v) ||
     Object.values(filters).some((v) => v);
+  // The search has its own box: not counted on the Filters button.
+  const filterCount = Object.entries(filters).filter(([key, v]) => v && key !== "search").length;
 
 
 
@@ -283,7 +307,9 @@ export default function TransactionsPage() {
           transactionsLoading
             ? undefined
             : `${totalTransactions.toLocaleString()} ${totalTransactions === 1 ? "line" : "lines"}${
-                Object.values(appliedFilters).some((v) => v) ? " matching your filters" : ", all time"
+                Object.values(appliedFilters).some((v) => v) 
+                  ? ` matching your ${appliedFilters.search ? "search" : "filters"}`
+                  : ", all time"
               }`
         }
         actions={
@@ -296,8 +322,7 @@ export default function TransactionsPage() {
             >
               <Filter className="w-4 h-4 mr-2" />
               Filters
-              {hasActiveFilters &&
-                ` (${Object.values(filters).filter((v) => v).length})`}
+              {filterCount > 0 && ` (${filterCount})`}
             </Button>
             <Button
               variant="outline"
@@ -310,6 +335,14 @@ export default function TransactionsPage() {
             </Button>
           </>
         }
+      />
+
+      <Input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search a shop, a note or an amount"
+        aria-label="Search a shop, a note or an amount"
       />
 
       {/* The money of the lines shown: all of them, or the filtered ones */}
@@ -514,6 +547,7 @@ export default function TransactionsPage() {
                   isIncome={isIncome}
                   isTransfer={isTransfer}
                   onEdit={editTransaction}
+                  onAddAgain={canAddAgain(transaction) ? addAgain : undefined}
                   onDelete={setDeleteConfirm}
                   onTurnIntoRefund={setTurningIntoRefund}
                   onTurnIntoLoan={setTurningIntoLoan}
@@ -533,10 +567,17 @@ export default function TransactionsPage() {
                 No lines found
               </h2>
               <p className="text-sm text-foreground-muted mb-6">
-                {hasActiveFilters
-                  ? "No line matches these filters. Change them, or clear them."
-                  : "Add your first line, or import a bank statement."}
+                {appliedFilters.search
+                  ? `No shop, note or amount matches "${appliedFilters.search}"${filterCount > 0 ? " with your filters" : ""}.`
+                  : hasActiveFilters
+                    ? "No line matches these filters. Change them, or clear them."
+                    : "Add your first line, or import a bank statement."}
               </p>
+              {appliedFilters.search && (
+                <Button variant="outline" onClick={clearFilters}>
+                  {filterCount > 0 ? "Clear the search and filters" : "Clear the search"}
+                </Button>
+              )}
               {!hasActiveFilters && (
                 <Button
                   onClick={() => openAdd()}
