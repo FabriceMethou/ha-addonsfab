@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.24
+
+- **Weather warnings arrive in time.** A warning announced many hours before
+  it starts was often never passed on. The family now hears about it within
+  the hour before it starts.
+- The same warning, sent again by the weather service every few hours, is told
+  only once. Cancelled warnings are no longer told.
+
 ## 1.2.23
 
 - Ships MyLife360 app 1.3.3: phones offer it on their next start.
