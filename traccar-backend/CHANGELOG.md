@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.21
+
+- **Fewer "has not been heard from" alerts.** A phone asleep on a table or in
+  flight mode no longer worries everyone. The person's page still says so
+  after an hour; the family is alerted after two hours, or after twelve when
+  the phone was last seen at an airport or in the air.
+- "Is back online" is only sent when the silence was announced.
+- The crash list in the add-on's page shows checks that ended by themselves
+  because the car drove on (needs the next version of the app).
+
 ## 1.2.20
 
 - Ships MyLife360 app 1.3.1: phones offer it on their next start.
