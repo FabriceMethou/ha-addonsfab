@@ -1,6 +1,7 @@
 // The payment-app notifications the phone app collected (Google and Samsung
-// Wallet, Trade Republic), shown as they came. Step 1: they are only kept,
-// so their real wording can be read before they become lines.
+// Wallet, Trade Republic), shown as they came. The payments among them are
+// reviewed on Phone payments before they become lines.
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,8 +52,9 @@ export default function CollectedNotifications() {
       </div>
       <p className="text-sm text-foreground-muted mb-4">
         The notifications of Google Wallet, Samsung Wallet and Trade Republic, as the phone app
-        received them. They are only collected for now, to learn their wording: no line is
-        added from them yet. Turn it on in the phone app's settings.
+        received them. The payments among them wait on{" "}
+        <Link to="/phone-payments" className="text-primary hover:underline">Phone payments</Link>:
+        none is added until you accept it. Turn it on in the phone app's settings.
       </p>
 
       {items.length === 0 ? (

@@ -38,7 +38,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-8 text-center">
         <h1 className="text-xl font-semibold">This page stopped working</h1>
-        <p className="max-w-md text-sm text-muted-foreground">
+        <p className="max-w-md text-sm text-foreground-muted">
           Your data is safe — nothing was saved or changed. Reloading usually
           clears it.
         </p>
@@ -47,7 +47,7 @@ export default class ErrorBoundary extends Component<Props, State> {
         </pre>
         <button
           onClick={this.handleReload}
-          className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+          className="rounded bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90"
         >
           Reload
         </button>

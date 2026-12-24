@@ -1636,7 +1636,7 @@ function TransactionDialog({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent size="2xl" className="max-h-[90vh] overflow-y-auto">
+      <DialogContent size="2xl" className="max-h-[90vh] overflow-y-auto scroll-pb-24">
         <DialogHeader>
           <DialogTitle>
             {editingTransaction ? "Edit transaction" : "Add transaction"}
@@ -1733,7 +1733,7 @@ function TransactionDialog({
                 </>
               )}
             </div>
-            <DialogFooter>
+            <DialogFooter sticky>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>

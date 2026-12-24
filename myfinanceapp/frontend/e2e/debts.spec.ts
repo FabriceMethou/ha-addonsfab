@@ -3,6 +3,8 @@ import { signIn } from "./helpers";
 
 test("a debt asks for its account, then is added from its own window", async ({ page }) => {
   await signIn(page, "/debts");
+  // Paid from: the account by its name (2.77.1).
+  await expect(page.getByRole("button", { name: "E2E Checking" })).toBeVisible();
   await page.getByRole("button", { name: "Add debt" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByPlaceholder("Car loan, mortgage, credit card").fill("E2E car loan");

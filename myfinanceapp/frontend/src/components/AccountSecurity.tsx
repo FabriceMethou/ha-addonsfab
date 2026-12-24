@@ -203,8 +203,10 @@ export function SessionsCard() {
         </div>
         <p className="text-sm text-foreground-muted mb-3">
           The phone app gets its own key when you sign in from it once. A key
-          can only read, never change anything, and stays valid until you
-          disconnect it here or from the phone.
+          can read your finances, send the payments the phone saw, and review
+          them on Phone payments: accept, skip or already entered. It can
+          change nothing else, and stays valid until you disconnect it here or
+          from the phone.
         </p>
         {keys.length === 0 ? (
           <p className="text-sm text-foreground-muted">No phone connected.</p>

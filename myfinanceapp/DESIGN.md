@@ -38,6 +38,8 @@ merged into the new look's in 2.62.0: one `tailwind.config.cjs`, one
   expenses, transactions) stay plain text, or a page becomes a wall of red.
 - **Type**: semi-bold at most (`font-bold` is drawn as 600 in the new look);
   amounts use `tabular-nums` and align right.
+- **Tall windows**: `DialogFooter sticky` keeps the buttons in view (2.77.1, the
+  add window).
 - **Surfaces**: `glass` (via `Card`) or `glass rounded-2xl border border-border`.
   No glow blobs, no grow-on-hover, no colour washes behind the page (2.50.0).
 - **Bars and accent** (2.50.0): progress bars are solid, never a gradient. In a

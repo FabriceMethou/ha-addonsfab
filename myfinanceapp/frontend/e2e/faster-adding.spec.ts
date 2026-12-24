@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { amountField, openAddWindow, pick, selectOf, signIn } from "./helpers";
 
 // 2.77.0: the shop fills the category and the account, and the window is ready
@@ -121,4 +121,40 @@ test("Enter keeps the shop typed, even when a longer name was used later", async
   await expect(dialog.locator("li")).toHaveCount(2);
   await shopField(dialog).press("Enter");
   await expect(shopField(dialog)).toHaveValue("Lind");
+});
+
+// 2.77.1: filled in, the window is taller than the screen.
+/** The buttons' bar ends where the window ends, wherever it is scrolled: no
+ * strip of the form shows below it. */
+async function expectFlush(button: Locator) {
+  for (const where of [0, 0.5, 1]) {
+    const gap = await button.evaluate((el, at) => {
+      const box = el.closest("[role=dialog]")!;
+      box.scrollTop = (box.scrollHeight - box.clientHeight) * at;
+      return box.getBoundingClientRect().bottom - el.parentElement!.getBoundingClientRect().bottom;
+    }, where);
+    expect(Math.abs(gap), `gap under the buttons, scrolled to ${where}`).toBeLessThanOrEqual(2);
+  }
+}
+
+test("the Add button stays in view on a filled line, and on a trade", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { dialog } = await setUp(page, "Tall Grocer", [0, 0, 0]);
+  await amountField(dialog).fill("8");
+  await shopField(dialog).fill("Tall Grocer");
+  await expect(dialog.getByText(/Suggested from history/)).toBeVisible();
+  const add = dialog.getByRole("button", { name: "Add transaction" });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  // The last field is not left behind the buttons.
+  const more = dialog.getByRole("button", { name: /^More/ });
+  await more.focus();
+  const [field, button] = [await more.boundingBox(), await add.boundingBox()];
+  expect(field!.y + field!.height).toBeLessThanOrEqual(button!.y);
+  await expectFlush(add);
+
+  await dialog.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: /^Investment: buy, sell/ }).click();
+  const record = dialog.getByRole("button", { name: "Record trade" });
+  await expect(record).toBeInViewport({ ratio: 1 });
+  await expectFlush(record);
 });

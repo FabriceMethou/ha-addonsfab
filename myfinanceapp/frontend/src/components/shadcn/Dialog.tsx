@@ -78,13 +78,19 @@ const DialogHeader = ({
 )
 DialogHeader.displayName = "DialogHeader"
 
+/** `sticky`: the buttons stay in view while a tall window scrolls. Its parent
+ * must hold the whole form, not be the window itself (a grid), and not space
+ * its children with `space-y-*`, which cancels the bar's bottom margin. */
 const DialogFooter = ({
   className,
+  sticky = false,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}: React.HTMLAttributes<HTMLDivElement> & { sticky?: boolean }) => (
   <div
     className={cn(
       "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      sticky &&
+        "sticky -bottom-4 z-10 -mx-4 -mb-4 px-4 py-4 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 border-t border-border bg-background-paper",
       className
     )}
     {...props}

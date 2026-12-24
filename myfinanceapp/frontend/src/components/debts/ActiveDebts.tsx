@@ -159,7 +159,8 @@ export default function ActiveDebts({
                             onClick={() => navigate("/accounts")}
                             className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
                           >
-                            {linkedAccount.bank_name} - {linkedAccount.account_type}
+                            {linkedAccount.name}
+                            {linkedAccount.bank_name && ` - ${linkedAccount.bank_name}`}
                             <ExternalLink className="h-3 w-3" aria-hidden />
                           </button>
                         </dd>

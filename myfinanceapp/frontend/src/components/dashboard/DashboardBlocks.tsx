@@ -4,6 +4,7 @@
  * a key must hold the same data shape everywhere) and renders nothing when it
  * has nothing to show.
  */
+import { shortMoney } from "../reports/ReviewCharts";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -164,8 +165,8 @@ export function InOutBlock({ currency }: Pick<BlockProps, "currency">) {
             <CartesianGrid stroke={chart.grid} vertical={false} />
             <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} stroke={chart.grid}
                    tick={{ fill: "currentColor" }} className="text-foreground-subtle" />
-            <YAxis tickLine={false} axisLine={false} fontSize={12} width={44} tick={{ fill: "currentColor" }}
-                   className="text-foreground-subtle" tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
+            <YAxis tickLine={false} axisLine={false} fontSize={12} width={56} tick={{ fill: "currentColor" }}
+                   className="text-foreground-subtle" tickFormatter={(v: number) => shortMoney(v, currency)} />
             <Tooltip separator=": " formatter={(value: number, name: string) => [money(value), name === "in" ? "Money in" : "Money out"]} />
             <Line type="monotone" dataKey="in" stroke={chart.good} strokeWidth={2} dot={false} isAnimationActive={false} />
             <Line type="monotone" dataKey="out" stroke={chart.bad} strokeWidth={2} dot={false} isAnimationActive={false} />

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.77.1
+
+**What changes for you**
+- **The buttons stay in view when you add or edit a line.** With everything filled in, the window is taller than the screen and you had to scroll down to press Add transaction. Investment purchases, sales, dividends and fees too
+- **Debts › Paid from** shows the account's name, then its bank. It used to show the bank and the kind of account
+- **In and out, last 6 months** on the dashboard shows real amounts beside the chart, even when they are small. It used to round everything under 1,000 to "0k" or "1k"
+- **Security › Phone access** now says what a phone key can do: read, send the payments the phone saw, and review them. It still said "only read"
+- **Notifications › Payments seen by the phones** now says the payments wait on Phone payments until you accept them
+- The button on the "No such page" and error screens is readable in the light theme
+
 ## 2.77.0
 
 **What changes for you**

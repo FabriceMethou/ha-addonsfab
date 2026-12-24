@@ -98,9 +98,9 @@ export default function InvestmentTradeEntry({
     );
   }
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <TradeFields inv={inv} />
-      <DialogFooter>
+      <DialogFooter sticky>
         <Button type="button" variant="outline" onClick={onClose}>
           Close
         </Button>
@@ -116,6 +116,6 @@ export default function InvestmentTradeEntry({
           {tradeId ? "Update trade" : isFee ? "Record fee" : "Record trade"}
         </Button>
       </DialogFooter>
-    </>
+    </div>
   );
 }
