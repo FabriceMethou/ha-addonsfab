@@ -23,9 +23,9 @@ to understand and use; a feature she cannot work out on her own is not done.
   (refunds, loan payments, investment trades), not only from its own page.
 - In a plan, say what she will see; in the changelog, write so she understands it.
 
-## Planned work (agreed with the user, not started)
+## Planned work (agreed with the user)
 
-Come back to these once the current clean-up is finished; ask before starting.
+Part of this is built; ask before starting the rest.
 
 - **Budgets that follow themselves**, what is left of it. Budget alerts are in
   the app since 2.27.0 (`budget_alerts.py`, the bell; the user chose in-app
@@ -58,12 +58,16 @@ Come back to these once the current clean-up is finished; ask before starting.
 - **This is the live copy.** `~/Documents/Development/myfinanceapp/` is an
   older, separate lineage (v2.12). Never fix anything there.
 - **Web only by default.** Features target this backend and the website. The
-  read-only Flutter app (`myfinance-mobile/`, branch `feature/mobile-app`, in
+  Flutter app (`myfinance-mobile/`, branch `feature/mobile-app`, in
   the worktree `ha-addonsfab-mobile` beside this repository; never check that
   branch out here) changes only when the user asks for "the mobile". Keep the
   API fields it reads working. No narrow-screen tweaks to web pages unless asked.
 - **No bytecode in the tree:** run Python with `PYTHONDONTWRITEBYTECODE=1`, and
   pytest with `-p no:cacheprovider`.
+- **graphify is a map, not proof.** `graphify-out/` (local, may be stale) is
+  handy for frontend imports (`graphify importers FILE`). It misses calls made
+  through `db.`, so find the callers of a backend method with a text search
+  before changing or removing it.
 - **Commit messages in English** (from 2.19.0 on; older ones are in French),
   ending with the `Co-Authored-By: Claude …` line.
 
@@ -118,7 +122,7 @@ frontend calls the same origin (`VITE_API_URL` is empty).
 image: Alpine 3.24, Python 3.14, amd64 and aarch64 only (Home Assistant no
 longer publishes armv7/armhf bases). pandas, numpy, scikit-learn and joblib
 come from Alpine's packages, the rest from pip; a new requirement must have a
-musllinux wheel for Python 3.14 on both, since nothing compiles there.
+musllinux wheel for Python 3.14 on both, so that nothing has to be compiled.
 The image copies `app/*.py`, `app/backend`, `app/scripts` and
 `app/finance_db` one by one: a new folder under `app/` needs its own `COPY`.
 `../run.sh` prepares `/data/myfinanceapp` and a JWT secret; supervisord runs
@@ -136,7 +140,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `categories`, `recipients`, `reconciliation` (bank statement import: CSV with saved
   column profiles, or the PDF of Trade Republic or Caisse d'Épargne), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
   `backups`, `settings` (also the Data check), `currencies`, `work_profiles`,
-  `alerts`, `auth`.
+  `alerts`, `auth`, `notifications`, `capture` (notifications sent by the
+  phone), `phone` (their review), `phone_app` (app updates), `closing` (month
+  close).
 - **Routes are `def`, not `async def`:** everything they call blocks, so they
   must run in FastAPI's threadpool.
 - `database.py` — `FinanceDatabase`, nearly all business logic. Since 2.60.0
@@ -166,7 +172,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   same once-a-day check.
 - `predictions.py` — next-month spending prediction (`SpendingPredictor`), and
   `upcoming_bills()` (2.34.0, `/api/reports/upcoming-bills`, the shared
-  `UpcomingBills` card on both dashboards): bills from the same detection,
+  `UpcomingBills` card on the dashboard): bills from the same detection,
   read-only. ✕ "Not a bill" (2.75.0): preference `not_bills`, (recipient,
   category) pairs skipped in `_find_bills`; pass `not_bills=db.get_not_bills()`
   to every `SpendingPredictor`. Recurring transactions stay removed.
@@ -203,7 +209,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `reports._debt_view`; totals never do, and each response gives
   `loans_listed` for `LoansListedNote` (2.75.1). In net worth over time a loan is
   owed from the earliest of `created_at`, `start_date` and its first payment
-  (2.75.1); Overview's cash flow and the new
+  (2.75.1); Overview's cash flow and the
   dashboard show loans paid back apart. `test_release_2_43_0.py`.
 - `savings_goals.py` — savings goals (2.42.0; "envelopes" in the code and
   tables, "Savings goals" on screen). A goal earmarks money that stays on an
@@ -276,8 +282,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (`/complete`, "Mark as checked") stores the app's balance **on its date**;
   a missing `start_date` starts the day after the last
   validation with `is_match`, never before the statement's first day; the
-  end is clamped to the statement's last day. First run on the real file:
-  882 lines, 834 matched, 48 missing, 4 extra, explained to the cent.
+  end is clamped to the statement's last day.
 - **Caisse d'Épargne statement** (2.47.0, `test_release_2_47_0.py`, second
   test of `e2e/statement.spec.ts`). `read_caisse_epargne`: the monthly
   "Relevé de comptes" covers every account. The summary ("Solde au", sign
@@ -306,10 +311,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   **Dates from the file**: POST /reconciliation/preview (the same
   `_read_upload` + `_resolve_period` as /upload) gives the bank, the first
   and last day and the days compared, shown as soon as the file is chosen.
-  The From/To fields stay hidden behind "Change the dates". Real statement
-  (Nov 2026): 8 lines, 7 matched; the 8th is the Suravenir payment, whose
-  November purchases were not entered yet. Livret A and LEL agree, and PEA
-  Numéraire is 8 € short.
+  The From/To fields stay hidden behind "Change the dates".
 - **Revolut statement** (2.49.0, `test_release_2_49_0.py`, third test of
   `e2e/statement.spec.ts`). Revolut's CSV holds every product and currency.
   `statement_readers.read_revolut` makes it a statement of several accounts,
@@ -338,12 +340,9 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
 
   `cancels_out` now needs the same name key on both lines: the real case was
   +1220 from the user's other account and −1220 rent, both to be entered.
-  Real file (Jan–6 Dec 2026): EUR went from 17 missing + 2 extra to the 8
-  real ones (six direct debits of 1 Dec, the rent and its transfer); NOK
-  and DKK agree.
 - **Month close** (2.48.0, schema 18, `month_close.py`, router
   `api/closing.py` at `/api/month-close`, card `components/MonthClose.tsx` on
-  both dashboards, settings `MonthCloseSettings` on the Notifications page,
+  the dashboard, settings `MonthCloseSettings` on the Notifications page,
   `test_release_2_48_0.py`, `e2e/month-close.spec.ts`). Always last month.
   Closed = each chosen account (`month_close_accounts`; unset = checking and
   savings, never one opened after the month) has a stamp with `is_match`
@@ -383,7 +382,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   complete and read-only; Accept, or Modify = `TransactionDialog` prefilled
   (trades through `options.trade` with type, shares, price, date), whose
   `onSaved(saved)` passes transaction_id / payment_id to `/done`, which
-  learns from it. The page uses its own query keys (`phone-*`): the new-look
+  learns from it. The page uses its own query keys (`phone-*`): the
   dashboard caches `investment-holdings` as the whole response, which
   crashed it (`e2e/phone.spec.ts`). 2.67.0: the page shows only To review
   and Skipped (`TABS`; `STATUSES` names every status); `POST
@@ -531,12 +530,12 @@ are enforced (`PRAGMA foreign_keys=ON`).
   Dashboard blocks that read only their own data are in
   `dashboard/DashboardBlocks.tsx`, and render nothing when empty.
 - **Menu** (`NAV_GROUPS` in `Layout.tsx`), by how often it is used: Daily
-  (Dashboard, Transactions, Import bank statement = `/reconcile`), Wealth
-  (Accounts, Holdings, Debts), Planning (Budgets & Envelopes = `PlanningPage`,
-  one tab each, `/budgets` and `/envelopes`; Work Hours), Analysis (Reports),
-  Organise (Categories, Recipients), System (Settings, Security, Backup,
-  Notifications). Settings no longer repeats the password or backups; its
-  Debug card is for administrators only.
+  (Dashboard, Transactions, Import bank statement = `/reconcile`, Phone
+  payments), Wealth (Accounts, Holdings, Debts), Planning (Budgets & Savings
+  goals = `PlanningPage`, one tab each, `/budgets` and `/envelopes`; Work
+  Hours), Analysis (Reports), Organise (Categories, Recipients), System
+  (Settings, Security, Backup, Notifications). Settings holds neither the
+  password nor the backups; its Debug card is for administrators only.
 - Pages in `src/pages/` are self-contained. `ReconcilePage` matches a bank
   statement (CSV, or the PDF of Trade Republic or Caisse d'Épargne) against the ledger.
 
@@ -647,7 +646,7 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   Never a rule into an app-managed category or app-owned subcategory; a rule
   goes with its subcategory (ON DELETE CASCADE). UI: `CategoryRules` on the
   Categories page, "Always file lines from …" in `TransactionDialog`. The
-  Wallet capture (planned) must use the same `match_category_rule`.
+  phone payment suggestions use the same `match_category_rule`.
 - **The "Debt" budget** (2.41.0): a budget on the household's own "Debt"
   category (an expense) also counts every loan payment, both its rows (Debt
   Interest and Debt Principal), once each, in `get_budget_vs_actual` — the
