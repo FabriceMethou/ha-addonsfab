@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.23
+
+- Ships MyLife360 app 1.3.3: phones offer it on their next start.
+
 ## 1.2.22
 
 - Ships MyLife360 app 1.3.2: phones offer it on their next start.
