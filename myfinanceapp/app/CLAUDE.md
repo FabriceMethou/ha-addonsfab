@@ -253,7 +253,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   (saved layouts or the built-in Trade Republic / Revolut ones) or a PDF:
   `statement_readers.py` reads Trade Republic's "Relevé de compte" (and since
   2.74.0 the German "Kontoauszug": `_GERMAN` maps its titles to the French
-  ones, German months and types added; Katja's statements) from word
+  ones, German months and types added) from word
   positions (pypdf, pure Python): columns from the title row of each page, a
   line starts at a day number in the date column; it refuses a file whose
   lines do not add up to their running balance or to the summary. Lines carry
@@ -263,7 +263,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `DATE_TOLERANCE_DAYS` = 5 (TR books cards up to 5 days late); then loan /
   trade groups; then an IPO subscription (`kind` 'ipo') + its later refund
   ('ipo_refund', ≤ 31 days) = one app row, the trade's cash row with its tax,
-  near the refund's date (real: −501.00 + 348.68 = 151.32 shares + 1.00 tax);
+  near the refund's date;
   then one app row = 2–3 bank lines of the same shop (`combined`). Incoming transfers count once: only legacy single-row
   transfers get a "virtual" receiving side (before, every two-row transfer
   was counted twice). `explain_unmatched`: cancels_out / ipo (with `net`) /
@@ -306,8 +306,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   the group pass, a bank line matches the trade cash rows of one investment
   account, of one type, on one day (2+ rows, `trades_of_rows` sets
   `investment_account_id` on them), when the total is within
-  `PURCHASE_ROUNDING_EUROS` (1 €) and 1 % of the line. The real case is the
-  Suravenir life insurance: 210 €/month, 8 funds, 209.92–210.04 in the app.
+  `PURCHASE_ROUNDING_EUROS` (1 €) and 1 % of the line. The real case is a
+  life insurance: one monthly payment for several funds, a few cents apart.
   **Dates from the file**: POST /reconciliation/preview (the same
   `_read_upload` + `_resolve_period` as /upload) gives the bank, the first
   and last day and the days compared, shown as soon as the file is chosen.
@@ -329,8 +329,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   profile matches; /inspect returns `builtin: 'Revolut'` so the page skips
   the column dialog. `_guess_account` for an entry with a `currency`: the one
   current (not savings or investment) account of that currency at the
-  compared account's bank, whoever's it is. The user's Revolut NOK is kept
-  under Katja as cash: it is the user's own account, kept for Katja's use. The fallback section
+  compared account's bank, whoever's it is. An account can be
+  of type cash and listed under another owner than its holder. The fallback section
   must be in the account's currency. Matching:
   - pot lines sort after others in the single-pair pass;
   - a line with a fee matches two app rows, the amount without the fee and
@@ -338,8 +338,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   - all unmatched pot lines together match one app row of their total (the
     pot's interest, `savings_pot`), else the hint 'savings_pot' with `net`.
 
-  `cancels_out` now needs the same name key on both lines: the real case was
-  +1220 from the user's other account and −1220 rent, both to be entered.
+  `cancels_out` now needs the same name key on both lines: the real case was an
+  incoming transfer and a rent payment of the same amount, both to be entered.
 - **Month close** (2.48.0, schema 18, `month_close.py`, router
   `api/closing.py` at `/api/month-close`, card `components/MonthClose.tsx` on
   the dashboard, settings `MonthCloseSettings` on the Notifications page,
@@ -348,8 +348,8 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   savings, never one opened after the month) has a stamp with `is_match`
   dated ≥ the month's last day, AND each person (`month_close_people`; unset
   = every active user in `users`) has a row in `month_close_ticks`. An
-  account in `month_close_manual_accounts` is checked by hand instead (the
-  user's Caisse d'Épargne credit card: paid in one go on the 4th of the next
+  account in `month_close_manual_accounts` is checked by hand instead (a
+  credit card paid in one go the next
   month, checked by hand): a row in `month_close_account_checks` ("I've
   checked it", anyone), stamps ignored. Since 2.68.0 any listed account may
   also be ticked by hand (the tick or a stamp counts); the card says what is
