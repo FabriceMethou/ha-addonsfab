@@ -105,3 +105,20 @@ test("the shops used lately come first", async ({ page }) => {
   expect(names.indexOf("Zebra Shop")).toBeGreaterThanOrEqual(0);
   expect(names.indexOf("Zebra Shop")).toBeLessThan(names.indexOf("Aardvark Never Used"));
 });
+
+test("Enter keeps the shop typed, even when a longer name was used later", async ({ page }) => {
+  await setUp(page, "Lind", [0, 0]);
+  const { headers, food } = await setUp(page, "Lind Pay", []);
+  const account = (await (await page.request.get("/api/accounts/", { headers })).json()).accounts.find((a: any) => a.name === "E2E Checking");
+  const made = await page.request.post("/api/transactions/", {
+    headers,
+    data: { account_id: account.id, date: day(0), amount: 2, destinataire: "Lind Pay", type_id: food.id, subtype_id: food.subtypes[0].id },
+  });
+  expect(made.ok()).toBeTruthy();
+  await page.reload();
+  const dialog = await openAddWindow(page);
+  await shopField(dialog).fill("lind");
+  await expect(dialog.locator("li")).toHaveCount(2);
+  await shopField(dialog).press("Enter");
+  await expect(shopField(dialog)).toHaveValue("Lind");
+});

@@ -42,9 +42,11 @@ export default function Autocomplete({
 
   const filteredOptions = React.useMemo(() => {
     if (!inputValue.trim()) return options
-    return options.filter(opt =>
-      opt.toLowerCase().includes(inputValue.toLowerCase())
-    )
+    const typed = inputValue.trim().toLowerCase()
+    const found = options.filter(opt => opt.toLowerCase().includes(typed))
+    // Enter takes the first one: the name typed in full, not a longer one.
+    const exact = found.filter(opt => opt.toLowerCase() === typed)
+    return [...exact, ...found.filter(opt => !exact.includes(opt))]
   }, [options, inputValue])
 
   React.useEffect(() => {
