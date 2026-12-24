@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.25
+
+- Ships MyLife360 app 1.4.0: phones offer it on their next start.
+
 ## 1.2.24
 
 - **Weather warnings arrive in time.** A warning announced many hours before
