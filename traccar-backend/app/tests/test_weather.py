@@ -108,3 +108,89 @@ async def test_a_failing_source_raises_nothing():
     await _member(1, *FX["inside"])
     respx.get(url__startswith=GATE).mock(return_value=httpx.Response(503))
     assert await weather.check(DURING) == []
+
+
+def _versions(*versions: dict) -> tuple[dict, dict]:
+    """The real warning, sent once per version: (list page, texts by address)."""
+    features, texts = [], {}
+    for n, v in enumerate(versions):
+        warning = json.loads(json.dumps(FX["warning"]))
+        alert = warning.get("alert", warning)
+        alert.update({"identifier": f"v{n}", "msgType": v.get("type", "Update"),
+                      "references": f"x@y,v{n - 1},2026-12-07T01:00:00+01:00" if n else ""})
+        for info in alert["info"]:
+            info.update({"onset": v["onset"], "expires": v["expires"]})
+        feature = json.loads(json.dumps(FX["page"]["features"][0]))
+        feature["properties"].update({"OBJECTID": f"o{n}", "alertId": f"a{n}"})
+        for link in feature["links"]:
+            if link["type"] == "application/json":
+                link["href"] = f"https://store.test/v{n}.json"
+        features.append(feature)
+        texts[f"https://store.test/v{n}.json"] = warning
+    return {**FX["page"], "features": features}, texts
+
+
+def _mock_versions(pages: list[dict | int], texts: dict) -> None:
+    """[pages]: what the source lists at each round; a number is an error."""
+    rounds = iter(pages)
+
+    def page(request):
+        if not request.url.path.endswith("/DE") or not request.url.params["awareness_level"].startswith("3"):
+            return httpx.Response(204)
+        answer = next(rounds)
+        return httpx.Response(answer) if isinstance(answer, int) else httpx.Response(200, json=answer)
+    respx.get(url__startswith=GATE).mock(side_effect=page)
+    respx.get("https://store.test/shape.json").mock(return_value=httpx.Response(200, json=FX["shape"]))
+    for url, text in texts.items():
+        respx.get(url).mock(return_value=httpx.Response(200, json=text))
+
+
+async def _rounds(*times: datetime) -> list[int]:
+    out = []
+    for now in times:
+        weather._last_run = None
+        out.append(len(await weather.check(now)))
+    return out
+
+
+NOON, EVENING = "2026-12-07T12:00:00+01:00", "2026-12-07T20:00:00+01:00"
+EMPTY = {"features": []}
+
+
+@respx.mock
+async def test_a_warning_sent_hours_ahead_is_told_before_it_starts():
+    await _member(1, *FX["inside"], seen=DURING)
+    page, texts = _versions({"onset": NOON, "expires": EVENING})
+    # Listed at 07:00 only; the source cannot be reached at 11:05, when it must be told.
+    _mock_versions([page, EMPTY, 503, EMPTY], texts)
+    seven = DURING - timedelta(hours=4)
+    assert await _rounds(seven, seven + timedelta(hours=2), DURING + timedelta(minutes=5),
+                         DURING + timedelta(minutes=20)) == [0, 0, 1, 0]
+
+
+@respx.mock
+async def test_the_same_warning_sent_again_is_told_once():
+    await _member(1, *FX["inside"])
+    page, texts = _versions(*[{"onset": NOON, "expires": EVENING}] * 3)
+    first = {**page, "features": page["features"][:2]}
+    _mock_versions([first, page], texts)
+    assert await _rounds(DURING + timedelta(minutes=5), DURING + timedelta(minutes=20)) == [1, 0]
+
+
+@respx.mock
+async def test_a_cancelled_warning_is_not_told():
+    await _member(1, *FX["inside"])
+    page, texts = _versions({"onset": NOON, "expires": EVENING}, {"onset": NOON, "expires": EVENING, "type": "Cancel"})
+    _mock_versions([page], texts)
+    assert await _rounds(DURING + timedelta(minutes=5)) == [0]
+
+
+@respx.mock
+async def test_the_next_days_warning_is_told_again():
+    await _member(1, *FX["inside"])
+    page, texts = _versions({"onset": NOON, "expires": EVENING},
+                            {"onset": "2026-12-08T06:00:00+01:00", "expires": "2026-12-08T20:00:00+01:00"})
+    _mock_versions([{**page, "features": page["features"][:1]}, page], texts)
+    assert await _rounds(DURING + timedelta(minutes=5)) == [1]
+    await _member(1, *FX["inside"], seen=DURING + timedelta(hours=20))
+    assert await _rounds(DURING + timedelta(hours=20)) == [1]

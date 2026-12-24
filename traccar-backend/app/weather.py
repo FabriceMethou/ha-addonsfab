@@ -9,7 +9,10 @@ Every 15 minutes, for each country a member is in (a rough box per country,
 generous at borders), the orange and red warnings are read. Each warning
 area comes with its bounding box; for a box holding someone, its exact
 outline and the warning's text are fetched once and kept. The family hears
-once per person and warning: "Orange warning for ice where Alice is".
+once per person and danger: "Orange warning for ice where Alice is", even
+when the weather service sends the same warning again every few hours.
+The source lists warnings by when they were sent, often many hours before
+they start, so they are remembered here until then.
 Yellow warnings ("be aware") are not told: too many, too often.
 """
 import logging
@@ -28,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 CHECK_EVERY = timedelta(minutes=15)
 FRESH_POSITION = timedelta(hours=6)
+FIRST_LOOK_BACK = timedelta(hours=24)
+OVERLAP = timedelta(hours=1)          # a warning can reach the source a while after it was sent
+REMEMBER = timedelta(days=3)
 MAX_PAGES = 10
 LEVELS = {"3; orange; Severe": "Orange", "4; red; Extreme": "Red"}
 HEADERS = {"User-Agent": "MyLife360 family server"}
@@ -44,6 +50,8 @@ COUNTRY_BOXES = {
 
 _shapes: dict[str, list] = {}   # feature id -> rings [(lat, lon), ...]
 _texts: dict[str, dict] = {}    # alert id -> {"event", "headline", "expires", "onset"}
+_seen: dict[str, dict[str, tuple[datetime, dict]]] = {}  # country -> feature id -> (first seen, feature)
+_read_until: dict[str, datetime] = {}                    # country -> end of the last window read
 _last_run: datetime | None = None
 
 
@@ -85,6 +93,9 @@ def warning_text(cap: dict) -> dict | None:
     hazard = (params.get("awareness_type") or "").split(";")[-1].strip().replace("-", " and ").lower()
     return {"level": level, "hazard": hazard or (info.get("event") or "weather").lower(),
             "headline": info.get("headline") or info.get("event") or "",
+            "id": alert.get("identifier"), "cancelled": alert.get("msgType") == "Cancel",
+            # "sender,identifier,sent" for each earlier message this one replaces.
+            "replaces": [r.split(",")[1] for r in (alert.get("references") or "").split() if r.count(",") >= 2],
             "onset": info.get("onset"), "expires": info.get("expires")}
 
 
@@ -116,18 +127,27 @@ async def _get_json(client: httpx.AsyncClient, url: str):
 
 
 async def country_warnings(client: httpx.AsyncClient, country: str, now: datetime) -> list[dict]:
-    window = f"{(now - timedelta(hours=1)):%Y-%m-%dT%H:%M:%SZ}/{now:%Y-%m-%dT%H:%M:%SZ}"
-    features = []
+    """Every orange or red warning known for a country, already started or not.
+
+    shortcut: a warning later lowered to yellow is still told, as yellow ones
+    are not read (13,000 a day in Germany); read them if that ever misleads.
+    """
+    since = max(_read_until.get(country, now - FIRST_LOOK_BACK) - OVERLAP, now - FIRST_LOOK_BACK)
+    window = f"{since:%Y-%m-%dT%H:%M:%SZ}/{now:%Y-%m-%dT%H:%M:%SZ}"
+    seen = {k: v for k, v in _seen.get(country, {}).items() if now - v[0] < REMEMBER}
     for level in LEVELS:
         for page in range(1, MAX_PAGES + 1):
             data = await _get_json(client, f"{settings.meteogate_url}/{country}?datetime={window}"
                                            f"&awareness_level={quote(level)}&page={page}")
             if not data:
                 break
-            features += data.get("features") or []
+            for feature in data.get("features") or []:
+                key = (feature.get("properties") or {}).get("OBJECTID") or ""
+                seen.setdefault(key, (now, feature))
             if page >= (data.get("metadata") or {}).get("total_pages", 1):
                 break
-    return features
+    _seen[country], _read_until[country] = seen, now  # only once every page was read
+    return [feature for _, feature in seen.values()]
 
 
 def _link(feature: dict, kind: str) -> str | None:
@@ -151,16 +171,17 @@ async def _text(client, feature: dict) -> dict | None:
     return _texts[key]
 
 
-async def _told(device_id: int, alert_id: str) -> bool:
+async def _told(device_id: int, danger: str, start: datetime) -> bool:
+    """Whether this person was told of this danger ("Orange ice") for a time that includes [start]."""
     async with _connect() as db:
-        async with db.execute("SELECT 1 FROM weather_told WHERE device_id = ? AND alert_id = ?",
-                              (device_id, alert_id)) as cur:
+        async with db.execute("SELECT 1 FROM weather_told WHERE device_id = ? AND alert_id = ? AND expires > ?",
+                              (device_id, danger, iso(start))) as cur:
             return await cur.fetchone() is not None
 
 
-async def _mark_told(device_id: int, alert_id: str, expires: str, now: datetime) -> None:
+async def _mark_told(device_id: int, danger: str, expires: str, now: datetime) -> None:
     async with _connect() as db:
-        await db.execute("INSERT OR IGNORE INTO weather_told VALUES (?, ?, ?)", (device_id, alert_id, expires))
+        await db.execute("INSERT OR REPLACE INTO weather_told VALUES (?, ?, ?)", (device_id, danger, expires))
         await db.execute("DELETE FROM weather_told WHERE expires < ?", (iso(now - timedelta(days=2)),))
         await db.commit()
 
@@ -190,30 +211,36 @@ async def check(now: datetime | None = None, client: httpx.AsyncClient | None = 
                 features = await country_warnings(client, country, now)
             except (httpx.HTTPError, ValueError) as exc:
                 logger.info("Weather warnings for %s unavailable: %r", country, exc)
-                continue
+                features = [feature for _, feature in _seen.get(country, {}).values()]
             for device_id, lat, lon in members:
                 if country not in countries_at(lat, lon):
                     continue
+                here = {}
                 for feature in features:
                     if not inside(lat, lon, rings_of(feature.get("geometry"))):
                         continue  # not even in its box
                     alert_id = (feature.get("properties") or {}).get("alertId")
-                    if not alert_id or await _told(device_id, alert_id):
+                    if not alert_id or alert_id in here:
                         continue
                     try:
-                        if not inside(lat, lon, await _shape(client, feature)):
-                            continue
-                        text = await _text(client, feature)
+                        if inside(lat, lon, await _shape(client, feature)):
+                            here[alert_id] = await _text(client, feature)
                     except (httpx.HTTPError, ValueError) as exc:
                         logger.info("Weather warning %s unreadable: %r", alert_id, exc)
+                texts = {k: t for k, t in here.items() if t}
+                replaced = {old for t in texts.values() for old in t["replaces"]}
+                for alert_id, text in texts.items():
+                    expires, onset = _parse(text["expires"]), _parse(text["onset"])
+                    if (text["cancelled"] or text["id"] in replaced or (expires and expires <= now)
+                            or (onset and onset > now + timedelta(hours=1))):
                         continue
-                    expires, onset = _parse((text or {}).get("expires")), _parse((text or {}).get("onset"))
-                    if text is None or (expires and expires <= now) or (onset and onset > now + timedelta(hours=1)):
+                    danger = f"{text['level']} {text['hazard']}"
+                    if await _told(device_id, danger, max(now, onset or now)):
                         continue
                     title, body = alert_title(await display_name(device_id), text)
                     await alerts_mod.raise_alert("weather", SEVERITY_WARNING, device_id, title, body,
                                                  latitude=lat, longitude=lon)
-                    await _mark_told(device_id, alert_id, iso(expires or now + timedelta(days=1)), now)
+                    await _mark_told(device_id, danger, iso(expires or now + timedelta(days=1)), now)
                     told.append((device_id, alert_id))
     finally:
         if own_client:
@@ -225,4 +252,6 @@ def clear() -> None:
     global _last_run
     _shapes.clear()
     _texts.clear()
+    _seen.clear()
+    _read_until.clear()
     _last_run = None
