@@ -66,11 +66,16 @@ async def test_clear_tokens_from_an_older_version_are_hashed_on_start(tmp_path, 
 
 # --- L-05: phones that go silent --------------------------------------------
 
+async def _silent_for(hours: float, **state) -> None:
+    await save_device_state({
+        **engine._default_state(1), **state,
+        "last_seen_at": database.iso(utcnow() - timedelta(hours=hours)),
+    })
+
+
 async def test_a_silent_phone_is_flagged_once_and_welcomed_back(client):
     await _family()
-    state = engine._default_state(1)
-    state["last_seen_at"] = database.iso(utcnow() - timedelta(minutes=90))
-    await save_device_state(state)
+    await _silent_for(2.5)
     bob = await bus.subscribe(device_id=2, visible={1, 2})
 
     assert await engine.check_silent_devices() == [1]
@@ -79,7 +84,60 @@ async def test_a_silent_phone_is_flagged_once_and_welcomed_back(client):
 
     await engine.process_status(1, {"tracking": "active"})
     titles = [m["title"] for m in _drain(bob) if m["type"] == "alert"]
-    assert titles == ["Alice has not been heard from for an hour", "Alice is back online"]
+    assert titles == ["Alice has not been heard from for 2 hours", "Alice is back online"]
+
+
+@pytest.mark.parametrize("comes_back", ["status", "position"])
+async def test_a_short_silence_shows_on_the_page_but_alerts_nobody(client, monkeypatch, comes_back):
+    async def no_places(unique_id):
+        return []
+    monkeypatch.setattr(engine, "places_for_device", no_places)
+    await _family()
+    await _silent_for(1.2)
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    assert await engine.check_silent_devices() == [1]
+    if comes_back == "status":
+        await engine.process_status(1, {"tracking": "active"})
+    else:
+        await engine.process(1, {"fix_time": utcnow(), "latitude": 48.0, "longitude": 2.0,
+                                 "speed_kmh": 0.0, "accuracy": 10.0})
+    messages = _drain(bob)
+    assert [m["sharing"] for m in messages if m["type"] == "member_status"] == ["no_signal", "active"]
+    assert [m for m in messages if m["type"] == "alert"] == []
+
+
+async def test_a_silence_that_goes_on_alerts_later(client):
+    await _family()
+    await _silent_for(1.2)
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    assert await engine.check_silent_devices() == [1]
+    assert await engine.check_silent_devices(utcnow() + timedelta(hours=1)) == []
+    await engine.check_silent_devices(utcnow() + timedelta(hours=2))
+    assert len([m for m in _drain(bob) if m["type"] == "alert"]) == 1
+
+
+# Oslo airport, then the same silence in the air, then neither.
+@pytest.mark.parametrize("last_seen, hours, alerts", [
+    ({"last_latitude": 60.1939, "last_longitude": 11.1004}, 5, 0),
+    ({"last_latitude": 60.1939, "last_longitude": 11.1004}, 12.5, 1),
+    ({"last_latitude": 58.0, "last_longitude": 9.0, "flight_state": "air"}, 5, 0),
+    ({"last_latitude": 48.0, "last_longitude": 2.0}, 5, 1),
+])
+async def test_a_phone_in_flight_mode_does_not_worry_the_family(client, last_seen, hours, alerts):
+    await _family()
+    await _silent_for(hours, **last_seen)
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    assert await engine.check_silent_devices() == [1]
+    assert len([m for m in _drain(bob) if m["type"] == "alert"]) == alerts
+
+
+async def test_living_beside_an_airport_is_not_flying(client):
+    await _family()
+    await _silent_for(3, last_latitude=60.1939, last_longitude=11.1004)
+    await database.set_presence(1, 7, True, database.iso(utcnow()))
+    bob = await bus.subscribe(device_id=2, visible={1, 2})
+    await engine.check_silent_devices()
+    assert len([m for m in _drain(bob) if m["type"] == "alert"]) == 1
 
 
 async def test_a_paused_phone_is_not_reported_as_silent(client):
@@ -284,6 +342,8 @@ async def test_crash_check_events_are_kept_for_tuning(client):
     assert (await client.post("/crash-events", json={"kind": "near_miss"})).status_code == 401
     assert (await client.post("/crash-events", headers=auth(alice),
                               json={"kind": "whatever"})).status_code == 422
+    assert (await client.post("/crash-events", headers=auth(alice),
+                              json={"kind": "drove_on"})).status_code == 204
     async with _ingress() as ha:
         page = (await ha.get("/")).text
     assert "Hard knock" in page and "5.2 g" in page and "72 km/h" in page

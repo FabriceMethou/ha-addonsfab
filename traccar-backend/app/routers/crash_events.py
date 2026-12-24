@@ -20,7 +20,7 @@ crash_events_limiter = DeviceRateLimiter(max_calls=30, window=3600)
 
 class CrashEventIn(BaseModel):
     kind: Literal["near_miss", "check_started", "answered_ok", "no_answer",
-                  "answered_crash_ok", "answered_help"]
+                  "answered_crash_ok", "answered_help", "drove_on"]
     peak_g: float | None = Field(None, ge=0, le=100)
     speed_kmh: float | None = Field(None, ge=0, le=1000)
 

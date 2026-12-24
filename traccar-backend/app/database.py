@@ -375,6 +375,9 @@ async def init_db() -> None:
             await db.execute("ALTER TABLE device_state ADD COLUMN last_mock INTEGER NOT NULL DEFAULT 0")
         if "last_seen_at" not in await _columns(db, "device_state"):
             await db.execute("ALTER TABLE device_state ADD COLUMN last_seen_at TEXT")
+        # Whether the family was told about the present silence.
+        if "silence_alerted" not in await _columns(db, "device_state"):
+            await db.execute("ALTER TABLE device_state ADD COLUMN silence_alerted INTEGER NOT NULL DEFAULT 0")
         # The phone's own id for an SOS, so a retry never raises it twice (S2).
         if "request_id" not in await _columns(db, "alerts"):
             await db.execute("ALTER TABLE alerts ADD COLUMN request_id TEXT")

@@ -151,6 +151,7 @@ def _default_state(device_id: int) -> dict:
         "status_at": None,
         "last_mock": 0,
         "last_seen_at": None,
+        "silence_alerted": 0,
         "drive_started_at": None,
         "drive_distance_m": None,
         "drive_max_kmh": None,
@@ -218,11 +219,12 @@ async def process(device_id: int, pos: dict, *, skip_alarm: bool = False,
             "last_mock": int(bool(pos.get("mock"))),
             "last_seen_at": iso(utcnow()),
         })
+        family_was_told = bool(state.get("silence_alerted"))
         if back_from_silence:
-            state["sharing"] = "active"
+            state.update(sharing="active", silence_alerted=0)
         await save_device_state(state)
     if back_from_silence:
-        await _announce_sharing(device_id, "active", state, previous="no_signal")
+        await _announce_sharing(device_id, "active", state, previous="no_signal", alert=family_was_told)
     return True
 
 
@@ -651,7 +653,6 @@ def device_issues(status: dict) -> list[str]:
 
 
 _SHARING_ALERTS = {
-    "no_signal": ("has not been heard from for an hour", SEVERITY_WARNING),
     "paused": ("paused location sharing", SEVERITY_WARNING),
     "location_off": ("turned location off", SEVERITY_WARNING),
     "no_permission": ("stopped sharing location (permission removed)", SEVERITY_WARNING),
@@ -668,10 +669,13 @@ async def process_status(device_id: int, status: dict) -> str:
         state["status_json"] = dump_status({**load_status(state["status_json"]), **status})
         state["status_at"] = iso(utcnow())
         state["last_seen_at"] = state["status_at"]
-        state["sharing"] = after
+        # Back after a silence nobody was told about: nothing to announce.
+        quiet = before == "no_signal" and after == "active" and not state.get("silence_alerted")
+        state.update(sharing=after, silence_alerted=0)
         await save_device_state(state)
     if after != before:
-        await _announce_sharing(device_id, after, state, status.get("app_version"), previous=before)
+        await _announce_sharing(device_id, after, state, status.get("app_version"), previous=before,
+                                alert=not quiet)
     else:
         await bus.publish_update(_member_status(device_id, after, state, status.get("app_version"),
                                                 await _bubble_until(device_id)), device_id)
@@ -698,9 +702,12 @@ async def _bubble_until(device_id: int) -> str | None:
 
 
 async def _announce_sharing(device_id: int, sharing: str, state: dict,
-                            app_version: str | None = None, previous: str | None = None) -> None:
+                            app_version: str | None = None, previous: str | None = None,
+                            alert: bool = True) -> None:
     await bus.publish_update(_member_status(device_id, sharing, state, app_version,
                                             await _bubble_until(device_id)), device_id)
+    if not alert:
+        return
     name = await display_name(device_id)
     text, severity = _SHARING_ALERTS[sharing]
     if sharing == "active" and previous == "no_signal":
@@ -713,27 +720,67 @@ async def _announce_sharing(device_id: int, sharing: str, state: dict,
 
 # A phone that stops reporting while supposedly sharing: switched off,
 # out of battery, killed, or out of coverage (finding L-05). Phones report
-# at least every few minutes and send their status every half hour.
+# at least every few minutes and send their status every half hour, but an
+# idle phone can sleep for over an hour. So the person's page says it after
+# an hour, and the family is alerted only after two.
 NO_SIGNAL_AFTER = timedelta(minutes=60)
+SILENCE_ALERT_AFTER = timedelta(hours=2)
+# Last seen at an airport or in the air, the phone is most likely in flight
+# mode. Of 33 such alerts in Nov-Dec 2026, 18 were flights, all last seen
+# within 5 km of an airport; the longest silence was under four hours.
+FLIGHT_SILENCE_ALERT_AFTER = timedelta(hours=12)
+AT_AIRPORT_KM = 5.0
+
+
+async def _silence_alert_after(device_id: int, state: dict) -> timedelta:
+    """How long this phone may be silent before the family is alerted."""
+    if state["flight_state"] == "air":
+        return FLIGHT_SILENCE_ALERT_AFTER
+    lat, lon = state.get("last_latitude"), state.get("last_longitude")
+    if lat is None or lon is None or airports.nearest(lat, lon, AT_AIRPORT_KM) is None:
+        return SILENCE_ALERT_AFTER
+    # Someone who lives or works beside an airport is at a place, not flying.
+    if any(row["inside"] for row in (await get_presence(device_id)).values()):
+        return SILENCE_ALERT_AFTER
+    return FLIGHT_SILENCE_ALERT_AFTER
 
 
 async def check_silent_devices(now: datetime | None = None) -> list[int]:
-    """Mark phones not heard from for an hour; returns their device ids."""
+    """Mark phones not heard from for an hour, alert the family later on.
+
+    Returns the ids of the devices newly marked.
+    """
     now = now or utcnow()
     flagged: list[int] = []
-    for device_id, state in (await list_device_states()).items():
-        if state["sharing"] != "active":
-            continue
-        seen = parse_time(state.get("last_seen_at") or state.get("status_at") or state.get("last_fix_time"))
-        if seen is None or now - seen < NO_SIGNAL_AFTER:
-            continue
+    for device_id in await list_device_states():
         if await get_session_by_device_id(device_id) is None:
             continue
         async with _lock:
+            state = await get_device_state(device_id)
+            if state is None or state["sharing"] not in ("active", "no_signal"):
+                continue
+            seen = parse_time(state.get("last_seen_at") or state.get("status_at") or state.get("last_fix_time"))
+            if seen is None or now - seen < NO_SIGNAL_AFTER:
+                continue
+            newly = state["sharing"] == "active"
+            limit = await _silence_alert_after(device_id, state)
+            alert = not state["silence_alerted"] and now - seen >= limit
+            if not newly and not alert:
+                continue
             state["sharing"] = "no_signal"
+            if alert:
+                state["silence_alerted"] = 1
             await save_device_state(state)
-        await _announce_sharing(device_id, "no_signal", state)
-        flagged.append(device_id)
+        if newly:
+            flagged.append(device_id)
+            await _announce_sharing(device_id, "no_signal", state, alert=False)
+        if alert:
+            hours = int(limit.total_seconds() // 3600)
+            await alerts_mod.raise_alert(
+                "sharing_no_signal", SEVERITY_WARNING, device_id,
+                f"{await display_name(device_id)} has not been heard from for {hours} hours", "",
+                latitude=state.get("last_latitude"), longitude=state.get("last_longitude"),
+            )
     return flagged
 
 
