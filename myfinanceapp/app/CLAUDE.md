@@ -666,6 +666,14 @@ NOT NULL). Totals classify by the kind, through `income_and_expense`.
   the add window with `options.copyOf`; not on trades, loan payments, refunds
   or app-owned subcategories. `test_search.py`,
   `e2e/search-and-repeat.spec.ts`.
+- **"Add it" on a bill** (2.79.0): each bill of `/reports/upcoming-bills` due
+  this calendar month carries `add`: `{line_id}` (`last_line_of_bill`, copied
+  through `copyOf`, with `preset.date`) or `{loan_id, amount, account_id}`
+  (`loan_bills`). Never on a later one: detection looks for the payment in the
+  month it is due. "Last line entered" (`useLastLineEntered`,
+  `/transactions/last-entered`) reads `created_at` (UTC) without trade rows,
+  which a correction writes again; a corrected loan payment does count.
+  `test_add_a_bill.py`, `e2e/upcoming-bills.spec.ts`.
 - **The "Debt" budget** (2.41.0): a budget on the household's own "Debt"
   category (an expense) also counts every loan payment, both its rows (Debt
   Interest and Debt Principal), once each, in `get_budget_vs_actual` — the

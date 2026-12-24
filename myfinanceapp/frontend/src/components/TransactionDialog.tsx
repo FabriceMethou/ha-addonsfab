@@ -77,7 +77,8 @@ const REFUND_SUBTYPE = "refund";
 export interface AddTransactionOptions {
   /** Values to start from, such as a bank line on the Reconcile page. */
   preset?: Partial<TransactionFormData>;
-  /** Start as a new line like this one, dated today ("Add again"). */
+  /** Start as a new line like this one ("Add again"), dated today unless
+   * `preset` gives a date ("Add it" on a bill). */
   copyOf?: any;
   /** The account cannot be changed (the account being reconciled). */
   lockAccount?: boolean;
@@ -298,7 +299,7 @@ function TransactionDialog({
     if (session.editing?.origin === "trade")
       resetFormCompletely({ type_id: INVESTMENT_CATEGORY });
     else if (session.editing) loadForEdit(session.editing);
-    else if (session.options.copyOf) loadCopy(session.options.copyOf);
+    else if (session.options.copyOf) loadCopy(session.options.copyOf, session.options.preset);
     else {
       resetFormCompletely({
         ...session.options.preset,
@@ -546,7 +547,7 @@ function TransactionDialog({
   // Not its note, due date or occasion: those were that line's own. Nor what
   // a transfer gave in another currency, which follows the day's rate; its
   // recipient is the other account, and the server names it.
-  const loadCopy = (line: any) => {
+  const loadCopy = (line: any, preset?: Partial<TransactionFormData>) => {
     resetFormCompletely({
       account_id: String(line.account_id),
       amount: Math.abs(line.amount).toString(),
@@ -555,6 +556,7 @@ function TransactionDialog({
       recipient: line.transfer_account_id ? "" : line.destinataire || "",
       transfer_account_id: line.transfer_account_id ? String(line.transfer_account_id) : "",
       tags: line.tags || "",
+      ...preset,
     });
     setSelectedFormOwner(line.owner_id ? String(line.owner_id) : "");
   };

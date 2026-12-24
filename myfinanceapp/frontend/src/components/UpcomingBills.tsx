@@ -2,16 +2,19 @@
  * "Bills coming up" (2.34.0): the bills still to come in the next 30 days,
  * then the quarterly and yearly ones later in the year. Found from what was
  * paid in past months (predictions.upcoming_bills). ✕ says a line is not a
- * bill (2.75.0); only that choice is saved.
+ * bill (2.75.0); only that choice is saved. "Add it" (2.79.0) opens the add
+ * window on what is due this month.
  * One component on both dashboards; colours by name, so it suits both looks.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { CalendarClock, X } from 'lucide-react';
-import { reportsAPI } from '../services/api';
-import { formatCurrency } from '../lib/utils';
+import { CalendarClock, Plus, X } from 'lucide-react';
+import { reportsAPI, transactionsAPI } from '../services/api';
+import { formatCurrency, formatDate } from '../lib/utils';
 import { Button } from './shadcn';
 import { useToast } from '../contexts/ToastContext';
+import { LOAN_CATEGORY } from './Refunds';
+import { useTransactionDialog } from './TransactionDialog';
 
 interface Bill {
   payee: string;
@@ -20,6 +23,8 @@ interface Bill {
   kind: 'monthly' | 'quarterly' | 'yearly';
   due_date: string;
   late: boolean;
+  /** What "Add it" starts from: its latest payment, or its loan. */
+  add?: { line_id: number } | { loan_id: number; amount: number; account_id: number | null } | null;
 }
 
 const KIND = { monthly: 'every month', quarterly: 'every 3 months', yearly: 'every year' };
@@ -56,6 +61,35 @@ export default function UpcomingBills({ className = '' }: { className?: string }
     onError: (error: any) =>
       toast.error(`Could not save: ${error.response?.data?.detail || error.message}`),
   });
+  const { openAdd } = useTransactionDialog();
+  const addIt = async (bill: Bill) => {
+    if (!bill.add) return;
+    // A late one was most likely paid on its usual day, and not entered.
+    const date = bill.late ? bill.due_date : format(new Date(), 'yyyy-MM-dd');
+    if ('loan_id' in bill.add) {
+      const { loan_id, amount, account_id } = bill.add;
+      openAdd({
+        preset: {
+          type_id: LOAN_CATEGORY, subtype_id: String(loan_id), amount: String(amount), date,
+          account_id: account_id ? String(account_id) : '',
+        },
+        closeOnSave: true,
+        description: "Filled in with this loan's monthly payment. Check the amount and the date, then add it.",
+      });
+      return;
+    }
+    try {
+      const line = (await transactionsAPI.getById(bill.add.line_id)).data;
+      openAdd({
+        copyOf: line,
+        preset: { date },
+        closeOnSave: true,
+        description: `Filled in from your payment of ${formatDate(line.date)}. Check the amount and the date, then add it.`,
+      });
+    } catch (error: any) {
+      toast.error(`Could not open the bill: ${error.response?.data?.detail || error.message}`);
+    }
+  };
   // A loan's line comes from the loan itself, so it keeps an empty slot.
   const notABill = (bill: Bill) => bill.category === 'Loan payment' ? <span className="w-10 flex-shrink-0" /> : (
     <Button
@@ -103,7 +137,13 @@ export default function UpcomingBills({ className = '' }: { className?: string }
                     {bill.late ? 'Usually paid by now, not seen yet' : `${bill.category} · ${KIND[bill.kind]}`}
                   </div>
                 </div>
-                <span className="tabular-nums font-semibold text-foreground">{money(bill.amount)}</span>
+                {bill.add && (
+                  <Button variant="outline" onClick={() => addIt(bill)} aria-label={`Add it: ${bill.payee}`} className="flex-shrink-0 px-3">
+                    <Plus className="w-4 h-4 sm:mr-1" />
+                    <span className="hidden sm:inline">Add it</span>
+                  </Button>
+                )}
+                <span className="sm:w-24 flex-shrink-0 text-right tabular-nums font-semibold text-foreground">{money(bill.amount)}</span>
                 {notABill(bill)}
               </li>
             ))}
@@ -123,7 +163,7 @@ export default function UpcomingBills({ className = '' }: { className?: string }
               </ul>
             </div>
           )}
-          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months, and from your loans. Press ✕ if a line is not a bill.</p>
+          <p className="text-xs text-foreground-subtle mt-auto">Found from what you paid in past months, and from your loans. Once a bill is paid, press + Add it. Press ✕ if a line is not a bill.</p>
         </>
       )}
 

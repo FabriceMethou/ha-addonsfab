@@ -292,6 +292,7 @@ export const transactionsAPI = {
   getAll: (params?: Record<string, unknown>) =>
     api.get("/api/transactions/", { params }),
   getById: (id: number) => api.get(`/api/transactions/${id}`),
+  getLastEntered: () => api.get("/api/transactions/last-entered"),
   create: (data: Record<string, unknown>) =>
     api.post("/api/transactions/", data),
   update: (id: number, data: Record<string, unknown>) =>

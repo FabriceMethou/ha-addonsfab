@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.79.0
+
+**What changes for you**
+- **Add it, on Bills coming up.** Each bill due this month has an Add it button on the dashboard. It opens the add window filled in from the last time you paid that bill: account, amount, category, owner and tags. Check it, then add it, and the bill leaves this month's list. The date is today, or the bill's usual day when that day has passed. On a loan it opens the monthly payment, so what you owe goes down too. A bill due next month gets its button when that month starts
+- **Last line entered.** Under "Left in this month's budgets" on the dashboard, and under "Left this month" on Budgets, you see when a line was last typed in: "Last line entered 3 days ago, on 21 December". It is the day you entered it, not the day of the purchase, so you know whether the figure is up to date. Lines from both of you and accepted phone payments count; investment trades don't
+- Deleting a line now updates the dashboard and the budgets straight away. They could show the old figures for a few minutes
+
 ## 2.78.0
 
 **What changes for you**

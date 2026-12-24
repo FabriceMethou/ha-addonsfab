@@ -28,6 +28,7 @@ import { format } from "date-fns";
 import { formatCurrency as formatCurrencyUtil, formatDate } from "../lib/utils";
 import { sumMoney, sumMoneyArray, absMoney, subtractMoney } from "../lib/money";
 import { useIsMobile } from "../hooks/useBreakpoint";
+import { useLastLineEntered } from "../hooks/useLastLineEntered";
 import PageHeader from "../components/PageHeader";
 import KPICard from "../components/KPICard";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -37,6 +38,7 @@ import { OCCASIONS } from "../lib/occasions";
 export default function BudgetsPage() {
   const toast = useToast();
   const isMobile = useIsMobile();
+  const lastLineEntered = useLastLineEntered();
   // The add/edit window: undefined while closed, null to add a budget.
   const [dialogBudget, setDialogBudget] = useState<any>(undefined);
   const [deleteConfirm, setDeleteConfirm] = useState<any>(null);
@@ -161,6 +163,7 @@ export default function BudgetsPage() {
         <KPICard title="Budgeted per month" value={formatCurrency(totalMonthlyBudget)} />
         <KPICard
           title="Left this month"
+          subtitle={lastLineEntered}
           value={
             leftThisMonth < 0
               ? `${formatCurrency(absMoney(leftThisMonth))} over`
@@ -171,6 +174,7 @@ export default function BudgetsPage() {
         <div className="col-span-2 sm:col-span-1">
           <KPICard
             title="On track"
+            className="h-full"
             value={totalTrackedBudgets ? `${budgetsOnTrack} of ${totalTrackedBudgets}` : "-"}
           />
         </div>

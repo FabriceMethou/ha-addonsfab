@@ -216,6 +216,14 @@ def list_refund_recipients(current_user: User = Depends(get_current_user)):
     return {"recipients": db.get_refund_recipients()}
 
 
+@router.get("/last-entered")
+def get_last_entered(current_user: User = Depends(get_current_user)):
+    """When a line was last entered, for "Last line entered" beside the budgets."""
+    entered = db.last_line_entered()
+    # SQLite's CURRENT_TIMESTAMP is UTC: say so, the browser shows its own day.
+    return {"entered_at": entered.replace(' ', 'T') + 'Z' if entered else None}
+
+
 @router.get("/{transaction_id}")
 def get_transaction(
     transaction_id: int,

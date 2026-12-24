@@ -20,6 +20,7 @@ import {
 } from "../services/api";
 import { DashboardSkeleton } from "../components/shadcn";
 import QueryError from "../components/QueryError";
+import { useLastLineEntered } from "../hooks/useLastLineEntered";
 import UpcomingBills, { useUpcomingBills } from "../components/UpcomingBills";
 import MonthClose, { showsMonthClose, useMonthClose } from "../components/MonthClose";
 import SpendingForecast, { useSpendingForecast } from "../components/SpendingForecast";
@@ -146,6 +147,7 @@ export default function DashboardPage() {
 
   const { data: bills } = useUpcomingBills();
   const { data: monthClose } = useMonthClose();
+  const lastLineEntered = useLastLineEntered();
   const monthKey = format(today, "yyyy-MM");
   const billsThisMonth = (bills?.soon || [])
     .filter((b) => b.due_date.startsWith(monthKey))
@@ -382,6 +384,9 @@ export default function DashboardPage() {
                     return billsThisMonth > 0 ? `${days} Bills still to come this month: ${money(billsThisMonth)}.` : days;
                   })()}
                 </div>
+              )}
+              {isCurrentMonth && lastLineEntered && (
+                <div className="text-sm text-foreground-muted mt-1">{lastLineEntered}</div>
               )}
             </div>
             <div role="img" aria-label={`${money(spentInBudgets)} spent of ${money(budgeted)} budgeted`}

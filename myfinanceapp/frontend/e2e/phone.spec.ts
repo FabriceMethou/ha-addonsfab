@@ -59,8 +59,8 @@ test("ticked payments are accepted together, and one that fails says so", async 
   const gone = (await get("/api/phone/proposals?status=new")).proposals.find((p: any) => p.amount === 5.04);
   await post(`/api/phone/proposals/${gone.id}/skip`, {});
   await page.getByRole("button", { name: "Accept 2 payments" }).click();
-  await expect(page.getByText("1 payment added")).toBeVisible();
-  await expect(page.getByText(/Not added: Expense of €5\.04 at Batch Shop\. This one was already reviewed/)).toBeVisible();
+  await expect(page.getByText("1 payment added", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Not added: Expense of €5\.04 at Batch Shop\. This one was already reviewed/)).toBeVisible();
   await expect(tick("5.02")).toHaveCount(0);
   await expect(tick("5.04")).toHaveCount(0);
   await expect(tick("5.03")).toBeVisible();

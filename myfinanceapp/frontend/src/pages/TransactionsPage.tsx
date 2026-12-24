@@ -246,15 +246,8 @@ export default function TransactionsPage() {
       toast.success("Transaction deleted successfully!");
     },
     onSettled: () => {
-      // Always refetch after error or success to ensure data consistency
-      queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts-summary"] });
-      queryClient.invalidateQueries({ queryKey: ["transactions-summary"] });
-      queryClient.invalidateQueries({ queryKey: ["spending-prediction"] });
-      // A trade also moves the holding, its account and net worth.
-      queryClient.invalidateQueries({ queryKey: ["investments-holdings"] });
-      queryClient.invalidateQueries({ queryKey: ["investments-summary"] });
-      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      // As after a save: it moves balances, budgets, bills and the dashboard.
+      queryClient.invalidateQueries();
     },
   });
 

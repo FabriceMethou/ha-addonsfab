@@ -5,7 +5,7 @@ from datetime import datetime
 import json
 from utils import cents_searched, fold, normalise_recipient
 from finance_db.base import DatabaseError
-from finance_db.sql import FLOW_CLAUSES, _BOND_COST_PRICE, _HOLDINGLESS_INVESTMENT_ACCOUNTS, _LATEST_BUY_PRICE, _LEDGER_BALANCE, _LOAN_PAYMENT_ROW_IDS, _LOCKED_ROW_COLUMNS, _TRADE_ROW_IDS, OCCASIONS
+from finance_db.sql import FLOW_CLAUSES, _APP_OWNED_SUBTYPE_IDS, _BOND_COST_PRICE, _HOLDINGLESS_INVESTMENT_ACCOUNTS, _LATEST_BUY_PRICE, _LEDGER_BALANCE, _LOAN_PAYMENT_ROW_IDS, _LOCKED_ROW_COLUMNS, _TRADE_ROW_IDS, OCCASIONS
 
 logger = logging.getLogger(__name__)
 
@@ -693,6 +693,30 @@ class TransactionsMixin:
             row = cursor.fetchone()
 
             return dict(row) if row else None
+
+    def last_line_of_bill(self, payee: str, category: str) -> Optional[int]:
+        """The latest payment of a bill, which "Add it" copies (2.79.0). None when
+        the app wrote its lines itself: a copy would have no trade or loan behind it."""
+        with self.db_connection(commit=False) as conn:
+            row = conn.execute(f"""
+                SELECT t.id FROM transactions t
+                  JOIN transaction_types tt ON tt.id = t.type_id
+                 WHERE TRIM(t.destinataire) = ? AND tt.name = ?
+                   AND t.amount < 0 AND t.confirmed = 1 AND t.refund_of_id IS NULL
+                   AND t.subtype_id NOT IN ({_APP_OWNED_SUBTYPE_IDS})
+                   AND t.id NOT IN ({_LOAN_PAYMENT_ROW_IDS})
+                   AND t.id NOT IN ({_TRADE_ROW_IDS})
+                 ORDER BY t.transaction_date DESC, t.id DESC LIMIT 1
+            """, (payee, category)).fetchone()
+            return row['id'] if row else None
+
+    def last_line_entered(self) -> Optional[str]:
+        """When a line was last typed in (UTC), whatever its own date. Trades are
+        left out: correcting an old one writes its lines again."""
+        with self.db_connection(commit=False) as conn:
+            return conn.execute(f"""
+                SELECT MAX(created_at) FROM transactions WHERE id NOT IN ({_TRADE_ROW_IDS})
+            """).fetchone()[0]
 
     def _linked_row_lock(self, cursor, transaction_id: int) -> Optional[Dict[str, str]]:
         """What a ledger row belongs to, when a loan payment or trade wrote it.

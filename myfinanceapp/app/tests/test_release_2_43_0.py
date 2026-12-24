@@ -44,7 +44,8 @@ def loan(api):
 def test_a_loan_is_a_bill_on_its_day(api, loan):
     bills = reports.loan_bills(api.db, "EUR", today=date(2026, 3, 10))
     assert bills == [{"payee": "Family loan", "category": "Loan payment", "amount": 300,
-                      "kind": "monthly", "due_date": "2026-03-28", "late": False}]
+                      "kind": "monthly", "due_date": "2026-03-28", "late": False,
+                      "add": {"loan_id": loan["debt"], "amount": 300, "account_id": loan["account"]}}]
 
 
 def test_once_paid_it_is_due_next_month(api, loan):

@@ -488,6 +488,11 @@ def loan_bills(db, display_currency: str, today=None, soon_days: int = 30) -> Li
             'kind': 'monthly',
             'due_date': due.isoformat(),
             'late': due < today,
+            # What "Add it" records (2.79.0), in the loan's currency. Only for a
+            # payment due this month: one made earlier would not settle it.
+            'add': {'loan_id': debt['id'], 'amount': round(amount, 2),
+                    'account_id': debt.get('linked_account_id')}
+            if (due.year, due.month) == (today.year, today.month) else None,
         })
     return bills
 
@@ -496,7 +501,8 @@ def loan_bills(db, display_currency: str, today=None, soon_days: int = 30) -> Li
 def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user)):
     """Bills still to come: the next `days` days, then quarterly and yearly
     ones later in the year (predictions.upcoming_bills). Read-only: found from
-    what was paid in past months, nothing is written."""
+    what was paid in past months, nothing is written. `add` is what "Add it"
+    starts from (a line to copy, or a loan), for what is due this month."""
     try:
         display_currency = db.get_preference('display_currency', 'EUR')
         transactions = db.get_transactions_for_prediction(
@@ -513,6 +519,11 @@ def upcoming_bills(days: int = 30, current_user: User = Depends(get_current_user
         for key in ('soon', 'later'):
             bills[key] = [b for b in bills[key] if not (
                 b['category'] in debt_kinds and b['payee'].strip().lower() in names)]
+        this_month = datetime.now().strftime('%Y-%m')
+        for b in bills['soon']:
+            line_id = (db.last_line_of_bill(b['payee'], b['category'])
+                       if b['due_date'].startswith(this_month) else None)
+            b['add'] = {'line_id': line_id} if line_id else None
         bills['soon'] = sorted(bills['soon'] + loans, key=lambda b: (b['due_date'], b['payee']))
         bills['soon_total'] = round(sum(b['amount'] for b in bills['soon']), 2)
         return {**bills, "currency": display_currency,
