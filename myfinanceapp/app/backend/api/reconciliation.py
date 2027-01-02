@@ -1435,34 +1435,10 @@ def accounts_check(account: Dict, statement: Optional[Dict]) -> List[Dict[str, A
     return out
 
 
-@router.post("/upload")
-def upload_csv(
-    account_id: int,
-    # Both optional: from the day after the last good check (else the
-    # statement's first day) to the statement's last day.
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
-    file: UploadFile = File(...),
-    # Optional: force a saved layout. Omitted, the matching profile is looked up
-    # from the file's own headers, then the two built-in layouts are tried.
-    profile_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user)
-):
-    """
-    Read a bank statement (CSV, or the PDF of Trade Republic or Caisse
-    d'Épargne) and compare it with the account's lines over a period.
-    """
-    account = db.get_account(account_id)
-    if not account:
-        raise HTTPException(status_code=404, detail="Account not found")
-
-    all_transactions, parse_errors, statement = _read_upload(
-        file.file.read(), file.filename, account, profile_id)
-
-    all_transactions = _lines_for_account(account, statement, all_transactions)
-    start_date, end_date = _resolve_period(account_id, statement, all_transactions,
-                                           start_date, end_date)
-
+def _compare(account: Dict, all_transactions: List[Dict], start_date: str, end_date: str) -> tuple:
+    """The statement's lines against the account's over some days: the bank's
+    lines, the app's, what matched and why the others did not."""
+    account_id = account['id']
     csv_transactions = [tx for tx in all_transactions if start_date <= tx['date'] <= end_date]
     for tx in csv_transactions:
         other = _transfer_account(tx)
@@ -1517,10 +1493,124 @@ def upload_csv(
     hints = explain_unmatched(csv_transactions, system_transactions, match_result)
     hints['bank'].update(_on_other_accounts(account, csv_transactions, match_result['missing_from_system'],
                                             hints['bank'], start_date, end_date))
+    return csv_transactions, system_transactions, match_result, hints
+
+
+def _before_the_start(account: Dict, all_transactions: List[Dict], statement: Optional[Dict],
+                      start_date: str, end_date: str) -> Optional[Dict[str, Any]]:
+    """What made the balances differ before the days compared (2.81.0).
+
+    The comparison starts after the last check that agreed, so a line added
+    later with an older date was never looked at: a transfer entered twice,
+    eight months back, only showed as "check the opening balance". The rest of
+    the statement is compared too, and the lines left over there are named.
+    None when the balances agreed at the start, or nothing comes before it.
+    """
+    dates = [t['date'] for t in all_transactions]
+    first_day = (statement or {}).get('period_start') or min(dates)
+    # Lines before the opening date count for nothing in the balance.
+    first_day = max(first_day, account.get('opening_date') or first_day)
+    day_before = (datetime.strptime(start_date, '%Y-%m-%d') - timedelta(days=1)).date().isoformat()
+    if first_day > day_before:
+        return None
+    check = balance_check(account['id'], all_transactions, first_day, day_before)
+    if check is None or check['agrees']:
+        return None
+
+    # Compared up to the end of the statement, so that a line entered just
+    # before the start and booked by the bank just after it still matches.
+    bank, app, result, hints = _compare(account, all_transactions, first_day, end_date)
+    missing = set(result['missing_from_system'])
+    extra = set(result['not_in_csv'])
+    counted = [t for t in app if t.get('confirmed', 1) and _system_date(t) <= day_before]
+    # What matched lines still add: booked on the other side of the start, or
+    # a few cents apart. No line is to blame for it.
+    matched_gap = (sum(t['amount'] for t in counted if t['id'] not in extra)
+                   - sum(t['amount'] for i, t in enumerate(bank)
+                         if i not in missing and t['date'] <= day_before))
+    already = check['start']['difference']
+    to_explain = round(check['difference'] - matched_gap, 2)
+    if abs(to_explain) < AMOUNT_TOLERANCE:
+        return None
+
+    lines = []
+    for row in counted:
+        if row['id'] not in extra:
+            continue
+        # Another line of the same amount around that day, which the bank did
+        # show: one of the two is probably the same money entered twice.
+        twin = next((t for t in app if t['id'] != row['id'] and t['id'] not in extra
+                     and abs(t['amount'] - row['amount']) < AMOUNT_TOLERANCE
+                     and _within(_system_date(t), _system_date(row))), None)
+        lines.append({'side': 'app', 'date': _system_date(row), 'amount': row['amount'],
+                      'effect': row['amount'], 'name': row.get('destinataire') or row.get('description'),
+                      'transaction': row, 'twin': twin})
+    for idx in sorted(missing):
+        line = bank[idx]
+        # Money sent and sent back needs nothing in the app.
+        if line['date'] > day_before or hints['bank'].get(idx, {}).get('kind') == 'cancels_out':
+            continue
+        lines.append({'side': 'bank', 'date': line['date'], 'amount': line['amount'],
+                      'effect': -line['amount'], 'name': line.get('description'),
+                      'transaction': None, 'twin': None})
+
+    left = round(to_explain - already, 2)
+    # One line that comes to exactly the difference is the one to look at;
+    # the others, which cancel out between them, would only hide it.
+    exact = [l for l in lines if abs(l['effect'] - left) < AMOUNT_TOLERANCE]
+    if abs(left) < AMOUNT_TOLERANCE:
+        lines = []
+    elif len(exact) == 1:
+        lines = exact
+    lines.sort(key=lambda l: l['date'])
+    return {
+        'start': first_day,
+        'end': day_before,
+        'difference': to_explain,
+        # Already there before the statement's first day.
+        'already': already,
+        'lines': lines,
+        'unexplained': round(left - sum(l['effect'] for l in lines), 2),
+    }
+
+
+@router.post("/upload")
+def upload_csv(
+    account_id: int,
+    # Both optional: from the day after the last good check (else the
+    # statement's first day) to the statement's last day.
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    file: UploadFile = File(...),
+    # Optional: force a saved layout. Omitted, the matching profile is looked up
+    # from the file's own headers, then the two built-in layouts are tried.
+    profile_id: Optional[int] = None,
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Read a bank statement (CSV, or the PDF of Trade Republic or Caisse
+    d'Épargne) and compare it with the account's lines over a period.
+    """
+    account = db.get_account(account_id)
+    if not account:
+        raise HTTPException(status_code=404, detail="Account not found")
+
+    all_transactions, parse_errors, statement = _read_upload(
+        file.file.read(), file.filename, account, profile_id)
+
+    all_transactions = _lines_for_account(account, statement, all_transactions)
+    start_date, end_date = _resolve_period(account_id, statement, all_transactions,
+                                           start_date, end_date)
+
+    csv_transactions, system_transactions, match_result, hints = _compare(
+        account, all_transactions, start_date, end_date)
     shares = shares_check(account_id, csv_transactions)
     # An investment account is worth its holdings, not its lines.
     balance = (None if account.get('account_type') == 'investment'
                else balance_check(account_id, csv_transactions, start_date, end_date))
+
+    earlier = (_before_the_start(account, all_transactions, statement, start_date, end_date)
+               if balance and not balance['agrees'] else None)
 
     csv_ending_balance = balance['statement'] if balance else None
     summary_accounts = accounts_check(account, statement)
@@ -1563,6 +1653,7 @@ def upload_csv(
             'app': {str(k): v for k, v in hints['app'].items()},
         },
         'balance_check': balance,
+        'before_start': earlier,
         'shares_check': shares,
         'accounts_check': summary_accounts,
         'csv_ending_balance': csv_ending_balance,

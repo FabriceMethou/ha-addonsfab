@@ -62,6 +62,23 @@ interface BalanceCheck {
   last_agreed: string | null;
 }
 
+/** The difference that was there before the days compared, and its lines. */
+export interface BeforeStart {
+  start: string;
+  end: string;
+  difference: number;
+  already: number;
+  unexplained: number;
+  lines: {
+    side: 'app' | 'bank';
+    date: string;
+    amount: number;
+    name: string | null;
+    transaction: SystemTransaction | null;
+    twin: SystemTransaction | null;
+  }[];
+}
+
 interface SharesLine {
   isin: string;
   name: string;
@@ -153,6 +170,7 @@ export interface ReconciliationData {
   period?: { start: string; end: string };
   hints?: { bank: Record<string, BankHint>; app: Record<string, AppHint> };
   balance_check?: BalanceCheck | null;
+  before_start?: BeforeStart | null;
   shares_check?: SharesLine[];
   accounts_check?: StatementAccount[];
   parse_errors: string[];

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.81.0
+
+**What changes for you**
+- **Import bank statement now says where an older difference comes from.** It compares from the day after your last good check, so a line added later with an older date was never looked at: every line was found, the balance was wrong, and the page only said to check the opening balance. It now looks back through the rest of the statement and names the line, with a button to open or delete it. When the same amount is there twice, it shows both, so you can keep the right one
+- **Compare from…** under it compares the whole statement again, from its first day
+- If the difference is older than the statement, or part of it can't be explained, the page says how much
+- **A warning when you add a line to a period already checked.** If the account agreed with the bank on a later day, the add window says so: the line may already be there under another name. For a transfer, both accounts are looked at. It is only a reminder: you can still add the line
+
 ## 2.80.0
 
 **What changes for you**

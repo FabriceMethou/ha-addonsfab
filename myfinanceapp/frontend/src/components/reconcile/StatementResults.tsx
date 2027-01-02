@@ -2,6 +2,7 @@ import { TransactionNote } from '../NoteEditor';
 import { AccountOptions } from "../AccountOptions";
 import { Card, Button, Badge, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../shadcn";
 import { formatDate } from "../../lib/utils";
+import BeforeStartCard from "./BeforeStartCard";
 import type { Action, AppHint, BankHint, MatchDetail, ReconciliationData, StatementAccount, SystemTransaction } from "./shared";
 import { CheckCircle, XCircle, AlertTriangle, Plus, Flag, EyeOff, ArrowRight, Check, X, ChevronDown, ChevronUp, Link2, Trash2, Pencil } from "lucide-react";
 
@@ -22,6 +23,7 @@ interface Props {
   formatCurrency: (amount: number) => string;
   formatDay: (day: string) => string;
   compare: () => void;
+  compareFrom: (day: string) => void;
   compareOther: (accountId: number) => void;
   handleAddTransaction: (csvIndex: number) => void;
   handleIgnoreCsv: (csvIndex: number) => void;
@@ -41,7 +43,7 @@ interface Props {
 
 /** Step two: what the comparison found, line by line, with what to do. */
 export default function StatementResults(props: Props) {
-  const { accountsData, appHint, bankHint, compare, compareOther, expandedMatch, flagMutation, formatCurrency, formatDay, handleAddTransaction, handleIgnoreCsv, handleIgnoreSystem, handleUnlink, isMobile, linkedPairs, missingFromSystem, notInCsv, openEdit, openLinkDialog, openLinkFromApp, purchasesNote, reconciliationData, selectedAccount, selectedAccountId, setCompleteDialog, setDeleteCandidate, setExpandedMatch, statementAccountMutation, summaryCheckMutation, tradeCostMutation, uploadMutation } = props;
+  const { accountsData, appHint, bankHint, compare, compareFrom, compareOther, expandedMatch, flagMutation, formatCurrency, formatDay, handleAddTransaction, handleIgnoreCsv, handleIgnoreSystem, handleUnlink, isMobile, linkedPairs, missingFromSystem, notInCsv, openEdit, openLinkDialog, openLinkFromApp, purchasesNote, reconciliationData, selectedAccount, selectedAccountId, setCompleteDialog, setDeleteCandidate, setExpandedMatch, statementAccountMutation, summaryCheckMutation, tradeCostMutation, uploadMutation } = props;
   return (
     <>
       {reconciliationData && (
@@ -114,7 +116,7 @@ export default function StatementResults(props: Props) {
                     </div>
                   </div>
                 </div>
-                {!reconciliationData.balance_check.agrees && (
+                {!reconciliationData.balance_check.agrees && !reconciliationData.before_start && (
                   <p className="text-sm text-foreground-muted">
                     {reconciliationData.balance_check.last_agreed
                       ? `The balances last agreed at the end of ${formatDay(reconciliationData.balance_check.last_agreed)}: the lines below, from that day on, explain the difference.`
@@ -136,6 +138,18 @@ export default function StatementResults(props: Props) {
                   </div>
                 </div>
               </div>
+            )}
+
+            {reconciliationData.before_start && (
+              <BeforeStartCard
+                before={reconciliationData.before_start}
+                comparing={uploadMutation.isPending}
+                compareFrom={compareFrom}
+                formatCurrency={formatCurrency}
+                formatDay={formatDay}
+                openEdit={openEdit}
+                setDeleteCandidate={setDeleteCandidate}
+              />
             )}
 
             {reconciliationData.balance_check && (

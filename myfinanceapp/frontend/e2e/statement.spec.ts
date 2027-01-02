@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { makePdf, pick, signIn } from "./helpers";
+import { makePdf, openAddWindow, pick, signIn } from "./helpers";
 
 // 2.46.0: a Trade Republic PDF statement (invented, laid out as the real one)
 // on the Import bank statement page: what is missing, the shares check, and
@@ -127,4 +127,59 @@ test("A Revolut statement is compared without choosing columns", async ({ page }
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Found in the app")).toBeVisible();
   await expect(page.getByTestId("statement-accounts")).toContainText("Revolut NOK");
+});
+
+// 2.81.0: a line added twice with an old date, after the account was checked:
+// the add window says so, and the next statement names it.
+test("An old line entered twice is warned about, then named by the statement", async ({ page }) => {
+  const iso = (ago: number) => daysAgo(ago).toISOString().slice(0, 10);
+  const headers = await signIn(page, "/transactions");
+  const get = async (url: string) => (await page.request.get(url, { headers })).json();
+  const post = async (url: string, data: any) => {
+    const made = await page.request.post(url, { headers, data });
+    expect(made.ok()).toBeTruthy();
+    return made.json();
+  };
+  const owner = (await get("/api/accounts/")).accounts[0].owner_id;
+  await post("/api/accounts/banks/", { name: "E2E Checked Bank" });
+  const bank = (await get("/api/accounts/banks/all")).banks.find((b: any) => b.name === "E2E Checked Bank").id;
+  await post("/api/accounts/", { name: "E2E Checked", bank_id: bank, owner_id: owner, account_type: "checking",
+    balance: 1000, opening_balance: 1000, currency: "EUR", opening_date: iso(90) });
+  const id = (await get("/api/accounts/")).accounts.find((a: any) => a.name === "E2E Checked").id;
+  const food = (await get("/api/categories/hierarchy")).categories.find((c: any) => c.name === "Food");
+  const spend = (ago: number, amount: number, shop: string) => post("/api/transactions/", { account_id: id,
+    date: iso(ago), amount, destinataire: shop, type_id: food.id, subtype_id: food.subtypes[0].id });
+  await spend(50, 300, "Checked Caterer");
+  await post("/api/reconciliation/complete", { account_id: id, validation_date: iso(20), actual_balance: 700,
+    matched_count: 1, added_count: 0, flagged_count: 0 });
+  await spend(5, 20, "Checked Bakery");
+  await page.reload();
+
+  const dialog = await openAddWindow(page);
+  await pick(dialog, "Account", "E2E Checked");
+  await expect(dialog.getByText(/agreed with the bank on/)).toHaveCount(0);
+  await dialog.locator('input[type="date"]').first().fill(iso(50));
+  await expect(dialog.getByText(/E2E Checked.* agreed with the bank on/)).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/add.png` });
+  await page.keyboard.press("Escape");
+  await spend(50, 300, "Checked Party");
+
+  await page.goto("/reconcile");
+  await pick(page.locator("body"), "Account", "E2E Checked");
+  const line = (ago: number, name: string, amount: number, balance: number) =>
+    `Card Payment,Current,${iso(ago)} 10:00:00,${iso(ago)} 10:00:00,${name},${amount},0,EUR,COMPLETED,${balance}\n`;
+  const csv = "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n" +
+    line(50, "Checked Caterer", -300, 700) + line(5, "Checked Bakery", -20, 680);
+  await page.locator("#csv-file").setInputFiles({ name: `account-statement_${iso(60)}_${iso(2)}_en-us_e2e.csv`,
+    mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Upload and compare" }).click();
+
+  const before = page.getByTestId("before-start");
+  await expect(before).toContainText("Maybe entered twice");
+  await before.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/before.png` });
+  await before.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByText(/The app agrees with the statement on/)).toBeVisible();
+  await expect(before).toHaveCount(0);
 });

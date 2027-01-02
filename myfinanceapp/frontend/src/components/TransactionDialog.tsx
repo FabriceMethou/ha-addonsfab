@@ -1037,6 +1037,39 @@ function TransactionDialog({
         )
       : undefined;
 
+  // A line dated on or before a day its account agreed with the bank (2.81.0):
+  // that balance stops agreeing, and the next statement starts after it. Both
+  // sides of a transfer count. Only said, never refused. The opening balance
+  // is a check too, but of nothing: lines before it do not count.
+  const alreadyChecked = editingTransaction
+    ? []
+    : [sourceAccount, isTransfer ? destinationAccount : undefined].filter(
+        (a: any) =>
+          a?.last_verified &&
+          a.account_type !== "investment" &&
+          a.last_verified > (a.opening_date || "") &&
+          formData.date >= (a.opening_date || "") &&
+          formData.date <= a.last_verified,
+      );
+  const checkedNote = alreadyChecked.length > 0 && (
+    <div
+      role="status"
+      className="sm:col-span-2 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-foreground space-y-1"
+    >
+      {alreadyChecked.map((a: any) => (
+        <p key={a.id}>
+          {a.name}
+          {a.bank_name ? ` (${a.bank_name})` : ""} agreed with the bank on{" "}
+          {format(parseISO(a.last_verified), "d MMM yyyy")}.
+        </p>
+      ))}
+      <p>
+        A line dated on or before that day may already be in the app, perhaps
+        under another name. Adding it changes a balance that was right.
+      </p>
+    </div>
+  );
+
   const onSubmit = (formValues: TransactionFormData) => {
     if (mode === "loan") return submitLoanPayment(formValues);
     if (mode === "loan_received") return submitLoanReceived(formValues);
@@ -1716,6 +1749,7 @@ function TransactionDialog({
                   {afterCategoryBlock}
                   {accountBlock}
                   {dateBlock}
+                  {checkedNote}
                   {occasionBlock}
                   {moreShown ? (
                     <>
@@ -1744,6 +1778,7 @@ function TransactionDialog({
                   {ownerBlock}
                   {accountBlock}
                   {dateBlock}
+                  {checkedNote}
                   {dueBlock}
                   {categoryField}
                   {modesBlock}

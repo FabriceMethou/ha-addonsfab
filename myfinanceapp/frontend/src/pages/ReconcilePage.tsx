@@ -117,7 +117,7 @@ export default function ReconcilePage() {
       setInspection(data);
       if (data.matched_profile || data.builtin) {
         // Layout already known — nothing to ask, go straight to comparing.
-        uploadMutation.mutate(undefined);
+        uploadMutation.mutate({});
       } else {
         setMappingOpen(true);
       }
@@ -134,7 +134,7 @@ export default function ReconcilePage() {
     onSuccess: () => {
       setMappingOpen(false);
       toast.success('Layout saved — future imports from this bank skip this step');
-      uploadMutation.mutate(undefined);
+      uploadMutation.mutate({});
     },
     onError: (error: any) => {
       const detail = error.response?.data?.detail || error.message;
@@ -145,13 +145,14 @@ export default function ReconcilePage() {
   // Upload mutation
   const uploadMutation = useMutation({
     // Another account of the same statement, chosen from its summary.
-    mutationFn: (otherAccountId?: number) => {
+    // `from`: an earlier first day, to see the lines before the last check.
+    mutationFn: ({ otherAccountId, from }: { otherAccountId?: number; from?: string } = {}) => {
       if (!selectedFile || !(otherAccountId || selectedAccountId)) {
         throw new Error('Missing file or account');
       }
       return reconciliationAPI.upload(
         otherAccountId || parseInt(selectedAccountId),
-        otherAccountId ? '' : startDate,
+        otherAccountId ? '' : from || startDate,
         otherAccountId ? '' : endDate,
         selectedFile
       );
@@ -359,6 +360,8 @@ export default function ReconcilePage() {
       setDeleteCandidate(null);
       toast.success('Line deleted');
       queryClient.invalidateQueries();
+      // An older line, from before the days compared: see what is left.
+      if (reconciliationData?.before_start?.lines.some((l) => l.transaction?.id === id)) compare();
     },
     onError: (error: any) => {
       toast.error(`Could not delete: ${error.response?.data?.detail || error.message}`);
@@ -415,7 +418,14 @@ export default function ReconcilePage() {
     setSelectedAccountId(String(accountId));
     setStartDate('');
     setEndDate('');
-    uploadMutation.mutate(accountId);
+    uploadMutation.mutate({ otherAccountId: accountId });
+  };
+
+  // The same statement again, from an earlier day.
+  const compareFrom = (day: string) => {
+    setStartDate(day);
+    setShowDates(true);
+    uploadMutation.mutate({ from: day });
   };
 
   const isPdf = (file: File | null) => !!file && file.name.toLowerCase().endsWith('.pdf');
@@ -423,7 +433,7 @@ export default function ReconcilePage() {
   // A PDF is read as it is; a CSV first shows its columns when its layout is new.
   const compare = () => {
     if (!selectedFile) return;
-    if (isPdf(selectedFile)) uploadMutation.mutate(undefined);
+    if (isPdf(selectedFile)) uploadMutation.mutate({});
     else inspectMutation.mutate(selectedFile);
   };
 
@@ -532,6 +542,7 @@ export default function ReconcilePage() {
         appHint={appHint}
         bankHint={bankHint}
         compare={compare}
+        compareFrom={compareFrom}
         compareOther={compareOther}
         expandedMatch={expandedMatch}
         flagMutation={flagMutation}

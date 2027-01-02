@@ -287,6 +287,15 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   a missing `start_date` starts the day after the last
   validation with `is_match`, never before the statement's first day; the
   end is clamped to the statement's last day.
+- **Before the days compared** (2.81.0, `_before_the_start`,
+  `test_release_2_81_0.py`). When the balances already differ at the start, the
+  statement's earlier lines are compared too and `before_start` names what is
+  left over (`lines`, each with a `twin` of the same amount when there is one),
+  what is older than the statement (`already`) and what stays `unexplained`.
+  It compares up to the statement's end, so a line booked across the start is
+  not blamed. The add window warns (`alreadyChecked` in `TransactionDialog`)
+  when a new line, or either side of a transfer, is dated on or before the
+  account's `last_verified`; the opening checkpoint does not count as a check.
 - **Caisse d'Épargne statement** (2.47.0, `test_release_2_47_0.py`, second
   test of `e2e/statement.spec.ts`). `read_caisse_epargne`: the monthly
   "Relevé de comptes" covers every account. The summary ("Solde au", sign
