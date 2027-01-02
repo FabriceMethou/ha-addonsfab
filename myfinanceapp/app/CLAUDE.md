@@ -138,7 +138,7 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `AuthManager`. Routers use `db = lazy_db`; never construct another.
 - `backend/api/*.py` — one router per area: `accounts`, `transactions`,
   `categories`, `recipients`, `reconciliation` (bank statement import: CSV with saved
-  column profiles, or the PDF of Trade Republic or Caisse d'Épargne), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
+  column profiles, Revolut's or Caisse d'Épargne's, or the PDF of Trade Republic or Caisse d'Épargne), `envelopes`, `debts`, `investments`, `budgets`, `reports`,
   `backups`, `settings` (also the Data check), `currencies`, `work_profiles`,
   `alerts`, `auth`, `notifications`, `capture` (notifications sent by the
   phone), `phone` (their review), `phone_app` (app updates), `closing` (month
@@ -325,6 +325,15 @@ nginx on 8501 (`../nginx.conf`: static files, `/api` → uvicorn on
   `_read_upload` + `_resolve_period` as /upload) gives the bank, the first
   and last day and the days compared, shown as soon as the file is chosen.
   The From/To fields stay hidden behind "Change the dates".
+- **Caisse d'Épargne CSV** (2.82.0, `test_release_2_82_0.py`, last test of
+  `e2e/statement.spec.ts`). `read_caisse_epargne_csv`: one account, `;`,
+  Debit/Credit columns, period and account number from the file name
+  (`operations_<number>_<ddmmyyyy>_<ddmmyyyy>.csv`). Recognised before the
+  saved layouts. `date` is the day of the operation, except when that is
+  before the file's first day (then the booking day). **No balance in it**:
+  `balance_check` is None and "Mark as checked" asks for the balance; never
+  send a made-up 0. A deferred card's total (`kind` 'card_total') is not
+  matched with the purchases entered one by one.
 - **Revolut statement** (2.49.0, `test_release_2_49_0.py`, third test of
   `e2e/statement.spec.ts`). Revolut's CSV holds every product and currency.
   `statement_readers.read_revolut` makes it a statement of several accounts,

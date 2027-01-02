@@ -1137,6 +1137,15 @@ def _read_upload(raw: bytes, filename: str, account: Dict, profile_id: Optional[
     if len(file_content.strip().split('\n')) < 2:
         raise HTTPException(status_code=400, detail="CSV file appears to be empty")
 
+    # Separated by semicolons, in two amount columns: no saved layout can
+    # describe it, so it is recognised before they are looked up.
+    if not profile_id and statement_readers.is_caisse_epargne_csv(file_content):
+        try:
+            statement = statement_readers.read_caisse_epargne_csv(file_content, filename)
+        except statement_readers.StatementError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return statement.pop('lines'), [], statement
+
     profile = None
     if profile_id:
         profile = db.get_import_profile(profile_id)
@@ -1872,7 +1881,8 @@ def inspect_csv(
 
     return {
         # A layout the app reads by itself, without a saved profile.
-        "builtin": ("Revolut" if not profile and statement_readers.is_revolut(headers)
+        "builtin": ("Caisse d'Épargne" if statement_readers.is_caisse_epargne_csv(content)
+                    else "Revolut" if not profile and statement_readers.is_revolut(headers)
                     else None),
         "headers": headers,
         "sample_rows": samples,

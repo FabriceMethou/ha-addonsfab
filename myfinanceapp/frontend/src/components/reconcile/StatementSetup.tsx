@@ -66,7 +66,7 @@ export default function StatementSetup({ accountsData, compare, endDate, formatD
               {!selectedFile && <span className="text-sm text-foreground-muted">No file chosen</span>}
             </div>
             <p className="text-xs text-foreground-muted">
-              Your bank's CSV file (Revolut's included), or the PDF statement of Trade Republic or Caisse d'Épargne
+              Your bank's CSV file (Revolut's and Caisse d'Épargne's included), or the PDF statement of Trade Republic or Caisse d'Épargne
             </p>
           </div>
         </div>

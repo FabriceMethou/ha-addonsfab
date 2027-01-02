@@ -71,6 +71,8 @@ export default function ReconcilePage() {
 
   // Complete dialog state
   const [completeDialog, setCompleteDialog] = useState(false);
+  // The bank's balance, typed when the file does not give one.
+  const [typedBalance, setTypedBalance] = useState('');
 
   // Queries
   const { data: accountsData } = useAccounts();
@@ -200,6 +202,14 @@ export default function ReconcilePage() {
       if (!reconciliationData || !selectedAccountId) {
         throw new Error('Missing data');
       }
+      const balance =
+        reconciliationData.balance_check?.statement ??
+        reconciliationData.csv_ending_balance ??
+        (typedBalance.trim() ? Number(typedBalance) : NaN);
+      // Never a made-up 0: it was saved as a difference of the whole balance.
+      if (!Number.isFinite(balance)) {
+        throw new Error("type the balance your bank shows");
+      }
       return reconciliationAPI.complete({
         account_id: parseInt(selectedAccountId),
         // The statement's last compared day, with its balance there.
@@ -207,10 +217,7 @@ export default function ReconcilePage() {
           reconciliationData.balance_check?.date ||
           reconciliationData.period?.end ||
           format(new Date(), 'yyyy-MM-dd'),
-        actual_balance:
-          reconciliationData.balance_check?.statement ??
-          reconciliationData.csv_ending_balance ??
-          0,
+        actual_balance: balance,
         matched_count: reconciliationData.summary.matched + linkedPairs.size,
         added_count: addedCsvIndices.size,
         flagged_count: flaggedSystemIds.size,
@@ -218,6 +225,7 @@ export default function ReconcilePage() {
     },
     onSuccess: (response) => {
       setCompleteDialog(false);
+      setTypedBalance('');
       // Next time, this statement's account is known to be this one.
       const number = reconciliationData?.statement?.account_number;
       if (number && selectedAccountId) {
@@ -226,7 +234,7 @@ export default function ReconcilePage() {
       toast.success(
         response.data?.is_match
           ? 'Checked: the next import starts the day after this statement.'
-          : 'Saved as "not matching": the next import starts after your last good check.'
+          : `Saved as "not matching", ${formatCurrency(Math.abs(response.data?.difference ?? 0))} apart: the next import starts after your last good check.`
       );
       // Reset state
       setReconciliationData(null);
@@ -599,6 +607,8 @@ export default function ReconcilePage() {
       <CompleteDialog
         addedCsvIndices={addedCsvIndices}
         completeDialog={completeDialog}
+        typedBalance={typedBalance}
+        setTypedBalance={setTypedBalance}
         completeMutation={completeMutation}
         flaggedSystemIds={flaggedSystemIds}
         formatCurrency={formatCurrency}

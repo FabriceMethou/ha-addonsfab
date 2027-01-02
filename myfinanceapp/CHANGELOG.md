@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.82.0
+
+**What changes for you**
+- **Caisse d'Épargne's CSV file can be imported.** On Import bank statement, choose the file you download from the bank's website ("operations_…csv"): it is recognised, with no columns to choose. Before, it was refused with "No dated lines in this statement". The monthly PDF still works too, and also gives the balances
+- **Mark as checked asks for the balance when the file doesn't give it**, as with this one. Type what your bank shows that day, and the app says whether it agrees. Before, it was saved as 0, which looked like a huge difference
+- The bank shows a deferred card as one line for all its purchases, called "Total of the card payments". If you already entered the purchases one by one, ignore that line instead of adding it
+
 ## 2.81.0
 
 **What changes for you**

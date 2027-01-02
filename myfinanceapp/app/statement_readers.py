@@ -404,7 +404,7 @@ def read_caisse_epargne(pages) -> Dict[str, Any]:
                         'balance': balance,
                     })
                 continue
-            # A section's heading: "COMPTE DE DEPOT - N° 04199849618"
+            # A section's heading: "COMPTE DE DEPOT - N° 01234567890"
             found = _CE_ACCOUNT_NUMBER.search(text)
             if found and row[-1][0] < _CE_AMOUNT_X:
                 number = found.group(1)
@@ -620,6 +620,127 @@ def read_revolut(text: str, filename: str = '') -> Dict[str, Any]:
                      for s in ordered if s['product'].lower() == 'current'
                      and s['closing_balance'] is not None],
         'lines': ordered[0]['lines'],
+    }
+
+
+# ── Caisse d'Épargne, CSV ─────────────────────────────────────────────────────
+# "Télécharger mes opérations": one account, newest line first, separated by
+# semicolons, money out and in in two columns ("-12,30" / "+500,00"), and no
+# balance anywhere. The file's name says the account and the days asked for:
+# operations_01234567890_01012026_02012027.csv
+
+CE_CSV_COLUMNS = {'date de comptabilisation', 'libelle operation', 'type operation',
+                  'debit', 'credit', 'date operation'}
+
+
+def _ce_csv_reader(text: str):
+    """The rows with their titles in lower case without accents: the bank has
+    written them both ways ("Libellé" / "Libelle")."""
+    import csv as _csv
+    import unicodedata
+    reader = _csv.DictReader(io.StringIO(text), delimiter=';')
+    reader.fieldnames = [
+        ''.join(c for c in unicodedata.normalize('NFD', h or '') if not unicodedata.combining(c))
+        .strip().lower() for h in (reader.fieldnames or [])]
+    return reader
+
+
+def is_caisse_epargne_csv(text: str) -> bool:
+    return CE_CSV_COLUMNS <= set(_ce_csv_reader(text[:2000]).fieldnames)
+
+
+def _ce_csv_describe(name: str, typ: str, simple: str, info: str, reference: str) -> Dict[str, Any]:
+    # "X-X": the bank writes the message twice.
+    half = len(info) // 2
+    if len(info) % 2 and info[half] == '-' and info[:half] == info[half + 1:]:
+        info = info[:half]
+    if info == name or (reference and info.startswith(reference)):
+        info = ''
+    out = _ce_describe(name, [info] if info else [])
+    typ = typ.lower()
+    if name.upper().startswith('CUMUL DES DEBITS DIFFERES'):
+        # A deferred card: one line for all its purchases, which the person
+        # may have entered one by one.
+        card = re.search(r'(\d{4})\s*$', simple)
+        out.update(kind='card_total', suggested_recipient="Caisse d'Epargne",
+                   description='Total of the card payments' + (f" (card …{card.group(1)})" if card else ''))
+    elif out['kind'] != 'other':
+        pass
+    elif typ.startswith('frais'):
+        out.update(kind='bank_fee', suggested_recipient="Caisse d'Epargne")
+    elif typ.startswith('virement'):
+        other = re.match(r'^(?:VIR\. (?:VERS|DE)|ENVOI WERO)\s+(?:(?:MME|MR|M)\s+)?(.+)$', name)
+        out.update(kind='transfer', suggested_recipient=other.group(1) if other else name)
+    elif typ.startswith('carte'):
+        out['kind'] = 'card'
+    return out
+
+
+def read_caisse_epargne_csv(text: str, filename: str = '') -> Dict[str, Any]:
+    """Caisse d'Épargne's CSV of one account. Its lines have no balance, so
+    they can be compared but not added up to anything."""
+    reader = _ce_csv_reader(text)
+    if not CE_CSV_COLUMNS <= set(reader.fieldnames):
+        raise StatementError("This is not a Caisse d'Épargne file")
+
+    def number(value: str) -> float:
+        try:
+            return abs(float(re.sub(r'[\s+]', '', value).replace(',', '.'))) if value else 0.0
+        except ValueError:
+            raise StatementError(f"An amount could not be read: {value!r}") from None
+
+    def iso(value: str) -> str:
+        try:
+            return datetime.strptime(value, '%d/%m/%Y').date().isoformat()
+        except ValueError:
+            raise StatementError(f"A line's date could not be read: {value!r}") from None
+
+    lines, booked_days = [], []
+    for row in reader:
+        row = {k: re.sub(r'\s+', ' ', v).strip() for k, v in row.items() if k and isinstance(v, str)}
+        if not any(row.values()):
+            continue
+        booked = iso(row.get('date de comptabilisation', ''))
+        day = iso(row.get('date operation') or row['date de comptabilisation'])
+        name = row.get('libelle operation') or row.get('libelle simplifie', '')
+        if not row.get('debit') and not row.get('credit'):
+            raise StatementError(f"The line of {day} \"{name[:40]}\" has no amount")
+        booked_days.append(booked)
+        lines.append({
+            'date': day,
+            'booked': booked,
+            'original_date': row.get('date operation') or row['date de comptabilisation'],
+            'type': row.get('type operation', ''),
+            'amount': round(number(row.get('credit', '')) - number(row.get('debit', '')), 2),
+            'balance': None,
+            **_ce_csv_describe(name, row.get('type operation', ''), row.get('libelle simplifie', ''),
+                               row.get('informations complementaires', ''), row.get('reference', '')),
+            'isin': None, 'quantity': None, 'security': None,
+        })
+    if not lines:
+        raise StatementError("No lines were found in this Caisse d'Épargne file")
+
+    start, end = min(booked_days), max(booked_days)
+    asked = re.search(r'operations_(\d{11})_(\d{8})_(\d{8})', filename or '', re.I)
+    if asked:
+        first, last = (f"{d[4:]}-{d[2:4]}-{d[:2]}" for d in asked.groups()[1:])
+        start, end = min(start, first), max(end, last)
+    for line in lines:
+        # Paid on the 31st, booked on the 2nd, in a file from the 1st: kept at
+        # its booking day, or it would fall outside the days compared.
+        booked = line.pop('booked')
+        if line['date'] < start:
+            line['date'] = booked
+    lines.reverse()
+    lines.sort(key=lambda l: l['date'])
+    return {
+        'bank': "Caisse d'Épargne",
+        'period_start': start,
+        'period_end': end,
+        'opening_balance': None,
+        'closing_balance': None,
+        'account_number': asked.group(1) if asked else None,
+        'lines': lines,
     }
 
 

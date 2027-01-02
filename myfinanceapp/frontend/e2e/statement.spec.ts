@@ -183,3 +183,34 @@ test("An old line entered twice is warned about, then named by the statement", a
   await expect(page.getByText(/The app agrees with the statement on/)).toBeVisible();
   await expect(before).toHaveCount(0);
 });
+
+// 2.82.0: Caisse d'Épargne's CSV (invented): no columns to choose, and as the
+// file gives no balance, "Mark as checked" asks for it instead of saving 0.
+test("A Caisse d'Épargne CSV is compared, and its balance is asked for", async ({ page }) => {
+  const day = (d: Date, sep = "/") =>
+    [String(d.getDate()).padStart(2, "0"), String(d.getMonth() + 1).padStart(2, "0"), d.getFullYear()].join(sep);
+  const csv =
+    "Date de comptabilisation;Libelle simplifie;Libelle operation;Reference;Informations complementaires;Type operation;Categorie;Sous categorie;Debit;Credit;Date operation;Date de valeur;Pointage operation\r\n" +
+    `${day(daysAgo(9))};GIFT;VIR SEPA MME JANE DOE;R1;Gift;Virement recu;C;S;;+50,00;${day(daysAgo(9))};${day(daysAgo(9))};0\r\n`;
+  const name = `operations_01234567890_${day(daysAgo(12), "")}_${day(daysAgo(2), "")}.csv`;
+
+  await signIn(page, "/reconcile");
+  await pick(page.locator("body"), "Account", "E2E Checking");
+  await page.locator("#csv-file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByTestId("statement-preview")).toContainText("Caisse d'Épargne statement from");
+  await page.getByRole("button", { name: "Upload and compare" }).click();
+
+  await expect(page.getByText(/Caisse d'Épargne statement, lines from/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/This file does not give the account's balance/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark as checked" }).click();
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Mark as checked" });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel(/Balance at your bank on/).fill("123.45");
+  await page.screenshot({ path: "test-results/ce-csv.png" });
+  const sent = page.waitForRequest((r) => r.url().includes("/reconciliation/complete"));
+  await save.click();
+  expect((await sent).postDataJSON().actual_balance).toBe(123.45);
+});

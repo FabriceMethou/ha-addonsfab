@@ -140,6 +140,12 @@ export default function StatementResults(props: Props) {
               </div>
             )}
 
+            {!reconciliationData.balance_check && reconciliationData.csv_ending_balance === null && (
+              <p className="mt-4 text-sm text-foreground-muted">
+                This file does not give the account's balance, so only the lines are compared. You type the balance at the end, with "Mark as checked".
+              </p>
+            )}
+
             {reconciliationData.before_start && (
               <BeforeStartCard
                 before={reconciliationData.before_start}
